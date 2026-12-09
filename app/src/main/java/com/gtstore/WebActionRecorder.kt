@@ -2,6 +2,9 @@ package com.gtstore
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -103,9 +106,41 @@ data class RecordedActionRecipe(
 object WebActionRecorder {
     private const val PREFS = "GTSTORE_WEB_ACTION_RECIPES"
     private const val KEY_RECIPES = "recipes_map"
+    private const val REQUIRED_ORIGIN_DOMAIN = "superpsx.com"
 
     private fun normalizeKey(url: String): String {
         return url.trim().removeSuffix("/")
+    }
+
+    fun isSuperPsxOrigin(url: String): Boolean {
+        val clean = url.trim()
+        if (!clean.startsWith("http://", ignoreCase = true) &&
+            !clean.startsWith("https://", ignoreCase = true)
+        ) {
+            return false
+        }
+        val host = extractHost(clean)?.removePrefix("www.").orEmpty()
+        if (host.isBlank()) return false
+        return host == REQUIRED_ORIGIN_DOMAIN || host.endsWith(".$REQUIRED_ORIGIN_DOMAIN")
+    }
+
+    private fun notifyRecipeNotSaved(context: Context, sourceUrl: String) {
+        val displayOrigin = sourceUrl.ifBlank { "(vazia)" }
+        val logMsg = "[WebActionRecorder] AVISO: Receita NÃO salva — a origem '$displayOrigin' não deriva de $REQUIRED_ORIGIN_DOMAIN."
+        AppLogger.log(logMsg)
+        runCatching {
+            LocalAIEngine.writeLogToDownloads(context.applicationContext, "[GTSTORE AI] $logMsg")
+        }
+
+        val toastText = "Receita não salva: a origem precisa derivar de $REQUIRED_ORIGIN_DOMAIN."
+        val appCtx = context.applicationContext
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runCatching { Toast.makeText(appCtx, toastText, Toast.LENGTH_LONG).show() }
+        } else {
+            Handler(Looper.getMainLooper()).post {
+                runCatching { Toast.makeText(appCtx, toastText, Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 
     fun normalizeMochaRef(ref: String): String {
@@ -148,9 +183,14 @@ object WebActionRecorder {
         context: Context,
         recipe: RecordedActionRecipe,
         mochaReference: String? = null
-    ) {
+    ): Boolean {
         val cleanSource = recipe.sourceUrl.trim()
-        if (cleanSource.isBlank() || recipe.steps.isEmpty()) return
+        if (cleanSource.isBlank() || recipe.steps.isEmpty()) return false
+
+        if (!isSuperPsxOrigin(cleanSource)) {
+            notifyRecipeNotSaved(context, cleanSource)
+            return false
+        }
 
         val all = loadAllInternal(context).toMutableMap()
         val resolvedRef = normalizeMochaRef(
@@ -196,6 +236,7 @@ object WebActionRecorder {
         AppLogger.log(
             "[WebActionRecorder] Receita salva por referência MoCha='$resolvedRef' (id=${targetId.take(8)}, origem='$cleanSource', passos=${finalRecipe.steps.size})."
         )
+        return true
     }
 
     @Synchronized
@@ -270,16 +311,24 @@ object WebActionRecorder {
             val root = JSONObject(rawJson)
             val current = loadAllInternal(context).toMutableMap()
             val keys = root.keys()
+            var ignoredCount = 0
             while (keys.hasNext()) {
                 val key = keys.next()
                 val obj = root.optJSONObject(key) ?: continue
                 val recipe = RecordedActionRecipe.fromJson(obj, fallbackId = key)
                 if (recipe.sourceUrl.isNotBlank() && recipe.steps.isNotEmpty()) {
-                    current[recipe.id] = recipe
+                    if (isSuperPsxOrigin(recipe.sourceUrl)) {
+                        current[recipe.id] = recipe
+                    } else {
+                        ignoredCount++
+                        AppLogger.log(
+                            "[WebActionRecorder] AVISO: Receita importada ignorada (origem '${recipe.sourceUrl}' não deriva de $REQUIRED_ORIGIN_DOMAIN)."
+                        )
+                    }
                 }
             }
             persistAllInternal(context, current)
-            AppLogger.log("[WebActionRecorder] ${current.size} receita(s) de automação restaurada(s).")
+            AppLogger.log("[WebActionRecorder] ${current.size} receita(s) de automação restaurada(s) (ignoradas: $ignoredCount).")
         } catch (e: Exception) {
             AppLogger.log("[WebActionRecorder] Erro ao importar receitas: ${e.message}")
         }
