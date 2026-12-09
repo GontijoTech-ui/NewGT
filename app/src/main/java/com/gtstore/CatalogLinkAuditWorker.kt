@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
+import android.webkit.URLUtil
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -139,12 +140,13 @@ class CatalogLinkAuditWorker(
                 if (capturedUrls.isNotEmpty()) {
                     capturedCount += capturedUrls.size
                     for (capturedUrl in capturedUrls) {
-                        val fileName = runCatching {
-                            Uri.parse(capturedUrl).lastPathSegment
-                        }.getOrNull()
-                            ?.substringBefore('?')
-                            ?.takeIf { it.isNotBlank() }
-                            ?: "update.pkg"
+                        val guessed = URLUtil.guessFileName(capturedUrl, null, null)
+                        val fileName = guessed.trim().takeIf { it.isNotBlank() }
+                            ?: runCatching { Uri.parse(capturedUrl).lastPathSegment }
+                                .getOrNull()
+                                ?.substringBefore('?')
+                                ?.takeIf { it.isNotBlank() }
+                            ?: "download.pkg"
 
                         val opResult = runCatching {
                             catalogManager.registerOrUpdateCaptured(originUrl, capturedUrl, fileName)
@@ -319,33 +321,51 @@ class CatalogLinkAuditWorker(
             .filter { it.isNotBlank() }
     }
 
-    private fun isDomainAllowed(
+    private fun isDomainPermitted(
         url: String,
-        sourceHost: String?,
-        recipeHosts: List<String>,
+        sourceHost: String,
+        sessionAllowedHosts: Set<String>,
         globalAllowedDomains: List<String>
     ): Boolean {
-        val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull() ?: return false
-        if (sourceHost != null && (host == sourceHost || host.endsWith(".$sourceHost"))) return true
+        val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull().orEmpty()
+        if (host.isBlank()) return true
+
+        val isSource = sourceHost.isNotEmpty() &&
+            (host.contains(sourceHost) || sourceHost.contains(host))
+
+        val isSessionHost = sessionAllowedHosts.any { allowed ->
+            allowed.isNotBlank() && (host.contains(allowed) || allowed.contains(host))
+        }
+
+        val isAllowed = globalAllowedDomains.any { domain ->
+            val cleanDomain = domain.trim().lowercase()
+            cleanDomain.isNotBlank() && host.contains(cleanDomain)
+        }
 
         val isCommonCdn = host.contains("filekeeper") ||
             host.contains("dlproxy") ||
             host.contains("akirabox") ||
             host.contains("mocha") ||
             host.contains("matchaup") ||
+            host.contains("zeppla") ||
             host.contains("cloudflare") ||
             host.contains("challenges.cloudflare") ||
             host.contains("hcaptcha")
-        if (isCommonCdn) return true
 
-        if (recipeHosts.any { d -> host == d || host.endsWith(".$d") || host.contains(d) }) return true
-        return globalAllowedDomains.any { d -> host == d || host.endsWith(".$d") || host.contains(d) }
+        return isSource || isSessionHost || isAllowed || isCommonCdn
+    }
+
+    private fun isHttpOrHttps(url: String): Boolean {
+        return url.startsWith("http://", ignoreCase = true) ||
+            url.startsWith("https://", ignoreCase = true)
     }
 
     private fun looksLikePkgUrl(url: String): Boolean {
+        if (!isHttpOrHttps(url)) return false
+        val cleanPath = url.substringBefore("?")
+        if (cleanPath.endsWith(".pkg", ignoreCase = true)) return true
         val lower = url.lowercase()
-        val path = runCatching { Uri.parse(url).path.orEmpty().lowercase() }.getOrDefault("")
-        return path.endsWith(".pkg") || lower.contains(".pkg?") || lower.contains("%2epkg")
+        return lower.contains(".pkg?") || lower.contains("%2epkg")
     }
 
     private fun buildReplayStepJs(step: RecordedWebStep): String {
@@ -371,6 +391,11 @@ class CatalogLinkAuditWorker(
                     if (!el) return false;
                     try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
                     try { el.focus(); } catch (e) {}
+                    try {
+                        ['pointerdown', 'mousedown', 'mouseup'].forEach(evtName => {
+                            el.dispatchEvent(new MouseEvent(evtName, { bubbles: true, cancelable: true, view: window }));
+                        });
+                    } catch (e) {}
                     try { el.click(); return true; } catch (e) {}
                     try {
                         el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
@@ -464,13 +489,20 @@ class CatalogLinkAuditWorker(
     ): List<String> = withContext(Dispatchers.Main) {
         val capturedUrls = Collections.synchronizedList(mutableListOf<String>())
         val expectedCount = recipe?.expectedPkgCount?.coerceAtLeast(1) ?: 1
-        val recipeHosts = recipe?.allowedHosts ?: emptyList()
-        val sourceHost = runCatching { Uri.parse(sourceUrl).host?.lowercase() }.getOrNull()
+        val sourceHost = runCatching { Uri.parse(sourceUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val sessionAllowedHosts = Collections.synchronizedSet(mutableSetOf<String>()).apply {
+            recipe?.allowedHosts?.forEach { h ->
+                val clean = h.trim().lowercase()
+                if (clean.isNotBlank()) add(clean)
+            }
+        }
 
-        var currentLoadedUrl = ""
+        var currentDisplayUrl = sourceUrl
+        var currentPageUrl = sourceUrl
         var isPageLoading = true
 
         fun registerCaptured(url: String) {
+            if (!isHttpOrHttps(url)) return
             val clean = url.trim()
             if (clean.isNotBlank() && !capturedUrls.contains(clean)) {
                 capturedUrls.add(clean)
@@ -486,7 +518,12 @@ class CatalogLinkAuditWorker(
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
+            settings.loadsImagesAutomatically = true
             settings.cacheMode = WebSettings.LOAD_DEFAULT
+            settings.allowContentAccess = true
+            settings.allowFileAccess = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
             settings.mediaPlaybackRequiresUserGesture = false
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.setSupportMultipleWindows(false)
@@ -498,6 +535,7 @@ class CatalogLinkAuditWorker(
 
             setDownloadListener(DownloadListener { url, _, _, _, _ ->
                 if (!url.isNullOrBlank()) {
+                    AppLogger.log("[CatalogLinkAuditWorker] DownloadListener disparado: $url")
                     registerCaptured(url)
                 }
             })
@@ -507,47 +545,79 @@ class CatalogLinkAuditWorker(
                     view: WebView?,
                     request: WebResourceRequest?
                 ): Boolean {
-                    val targetUrl = request?.url?.toString()?.trim().orEmpty()
-                    if (targetUrl.isBlank()) return false
+                    val urlString = request?.url?.toString()?.trim().orEmpty()
+                    if (urlString.isBlank()) return false
 
-                    if (looksLikePkgUrl(targetUrl)) {
-                        registerCaptured(targetUrl)
+                    if (urlString.contains("filekeeper.net", ignoreCase = true)) {
+                        currentDisplayUrl = urlString
+                        WebActionRecorder.extractHost(urlString)?.let { h ->
+                            sessionAllowedHosts.add(h.lowercase())
+                        }
+                        return false
+                    }
+
+                    if (looksLikePkgUrl(urlString)) {
+                        currentDisplayUrl = urlString
+                        registerCaptured(urlString)
                         return true
                     }
 
-                    val scheme = Uri.parse(targetUrl).scheme?.lowercase()
-                    if (scheme != "http" && scheme != "https") {
+                    if (!isDomainPermitted(urlString, sourceHost, sessionAllowedHosts, globalAllowedDomains)) {
+                        AppLogger.log("[CatalogLinkAuditWorker] Navegação bloqueada: $urlString")
                         return true
                     }
 
-                    val allowed = isDomainAllowed(targetUrl, sourceHost, recipeHosts, globalAllowedDomains)
-                    if (!allowed) {
-                        AppLogger.log("[CatalogLinkAuditWorker] Navegação bloqueada (domínio não permitido): $targetUrl")
+                    WebActionRecorder.extractHost(urlString)?.let { newHost ->
+                        sessionAllowedHosts.add(newHost.lowercase())
                     }
-                    return !allowed
+
+                    currentDisplayUrl = urlString
+                    return false
                 }
 
-                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                override fun onPageStarted(
+                    view: WebView?,
+                    url: String?,
+                    favicon: android.graphics.Bitmap?
+                ) {
                     super.onPageStarted(view, url, favicon)
                     isPageLoading = true
+                    val safeUrl = url.orEmpty()
+                    val isNotIntermediate = !safeUrl.contains("filekeeper.net", ignoreCase = true)
+                    val isPkg = looksLikePkgUrl(safeUrl)
+
+                    if (safeUrl.isNotBlank() && isNotIntermediate && !isPkg &&
+                        !isDomainPermitted(safeUrl, sourceHost, sessionAllowedHosts, globalAllowedDomains)
+                    ) {
+                        view?.stopLoading()
+                        if (currentPageUrl.isNotBlank() && view?.url != currentPageUrl) {
+                            view?.loadUrl(currentPageUrl)
+                        }
+                    }
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     isPageLoading = false
-                    if (!url.isNullOrBlank()) {
-                        currentLoadedUrl = url
+                    val safeUrl = url.orEmpty()
+                    if (safeUrl.isNotBlank()) {
+                        currentDisplayUrl = safeUrl
+                        val isPkg = looksLikePkgUrl(safeUrl)
+                        if (!isPkg && isDomainPermitted(safeUrl, sourceHost, sessionAllowedHosts, globalAllowedDomains)) {
+                            currentPageUrl = safeUrl
+                            WebActionRecorder.extractHost(safeUrl)?.let { h ->
+                                sessionAllowedHosts.add(h.lowercase())
+                            }
+                        }
                     }
                 }
             }
         }
 
         try {
-            // Sempre começa pelo Site A (sourceUrl) para garantir sessão e Referer válidos para o Site B
             AppLogger.log("[CatalogLinkAuditWorker] Abrindo Site A (origem): $sourceUrl")
             webView.loadUrl(sourceUrl)
 
-            // Aguarda carregamento inicial do Site A
             var initWait = 0L
             while (isPageLoading && initWait < 15_000L) {
                 delay(400L)
@@ -559,13 +629,15 @@ class CatalogLinkAuditWorker(
                 for ((stepIdx, step) in recipe.steps.withIndex()) {
                     if (capturedUrls.size >= expectedCount) break
 
-                    // Se este passo foi gravado em outro host (ex.: Site B), aguarda a transição Site A -> Site B concluir
-                    val stepHost = WebActionRecorder.extractHost(step.pageUrl)
+                    val stepHost = WebActionRecorder.extractHost(step.pageUrl)?.lowercase()
                     if (!stepHost.isNullOrBlank()) {
                         var hostWait = 0L
                         while (hostWait < 12_000L) {
-                            val activeHost = WebActionRecorder.extractHost(currentLoadedUrl.ifBlank { webView.url.orEmpty() })
-                            if (!isPageLoading && activeHost != null && (activeHost == stepHost || activeHost.endsWith(".$stepHost") || activeHost.contains(stepHost))) {
+                            val activeUrl = currentDisplayUrl.ifBlank { webView.url.orEmpty() }
+                            val activeHost = WebActionRecorder.extractHost(activeUrl)?.lowercase()
+                            if (!isPageLoading && activeHost != null &&
+                                (activeHost == stepHost || activeHost.endsWith(".$stepHost") || activeHost.contains(stepHost))
+                            ) {
                                 break
                             }
                             delay(500L)
@@ -574,7 +646,6 @@ class CatalogLinkAuditWorker(
                         delay(700L)
                     }
 
-                    // Tenta encontrar e clicar no elemento do passo (até 3 tentativas caso a página renderize botões via JS/timer)
                     var clicked = false
                     for (attempt in 1..4) {
                         if (capturedUrls.size >= expectedCount) {
@@ -598,22 +669,21 @@ class CatalogLinkAuditWorker(
                         )
                     }
 
-                    // Aguarda navegação para a próxima página (ex.: Site A -> Site B) ou disparo do download
-                    val previousUrl = currentLoadedUrl
+                    val previousUrl = currentDisplayUrl
                     var postClickWait = 0L
                     val maxPostWait = if (stepIdx == recipe.steps.lastIndex) 12_000L else 8_000L
                     while (postClickWait < maxPostWait && capturedUrls.size < expectedCount) {
                         delay(500L)
                         postClickWait += 500L
-                        if (stepIdx < recipe.steps.lastIndex && !isPageLoading && currentLoadedUrl != previousUrl && currentLoadedUrl.isNotBlank()) {
-                            // Já navegou para a próxima página (ex.: Site B), pode avançar para o próximo passo
+                        if (stepIdx < recipe.steps.lastIndex && !isPageLoading &&
+                            currentDisplayUrl != previousUrl && currentDisplayUrl.isNotBlank()
+                        ) {
                             delay(600L)
                             break
                         }
                     }
                 }
             } else {
-                // Fallback para itens antigos cadastrados sem receita gravada
                 withTimeoutOrNull(20_000L) {
                     var elapsed = 0L
                     while (capturedUrls.isEmpty()) {
@@ -626,7 +696,6 @@ class CatalogLinkAuditWorker(
                 }
             }
 
-            // Janela final curta caso o último clique dispare o download com leve atraso (ex.: contagem regressiva no Site B)
             var finalGrace = 0L
             while (capturedUrls.size < expectedCount && finalGrace < 8_000L) {
                 delay(500L)
