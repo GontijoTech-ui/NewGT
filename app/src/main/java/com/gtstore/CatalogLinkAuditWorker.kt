@@ -411,6 +411,14 @@ class CatalogLinkAuditWorker(
                 function triggerClick(el, mode) {
                     if (!el) return 'ERR_NULL';
                     const info = describeEl(el);
+                    const rawTarget = (el.getAttribute('target') || '').toLowerCase();
+                    const resolvedHref = el.href || el.getAttribute('href') || '';
+
+                    // Neutraliza target="_blank" para que o WebView navegue na mesma aba mantendo o Referer da página
+                    if (rawTarget === '_blank' || rawTarget === '_new') {
+                        try { el.removeAttribute('target'); } catch (e) {}
+                    }
+
                     try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
                     try { el.focus(); } catch (e) {}
                     try {
@@ -426,6 +434,11 @@ class CatalogLinkAuditWorker(
                         el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
                         return mode + '_DISPATCH | ' + info;
                     } catch (e) {}
+
+                    if (resolvedHref && resolvedHref.startsWith('http')) {
+                        window.location.href = resolvedHref;
+                        return mode + '_LOC_HREF | ' + info;
+                    }
                     return 'ERR_CLICK | ' + info;
                 }
 
@@ -493,6 +506,9 @@ class CatalogLinkAuditWorker(
                 const txt = (el.innerText || el.textContent || el.value || '').toLowerCase();
                 const href = (el.getAttribute('href') || '').toLowerCase();
                 if (href.includes('.pkg') || txt.includes('download') || txt.includes('baixar') || href.includes('download')) {
+                    if ((el.getAttribute('target') || '').toLowerCase() === '_blank') {
+                        try { el.removeAttribute('target'); } catch (e) {}
+                    }
                     el.click();
                     return 'OK_FALLBACK | href=' + href + ' txt=' + txt.trim().slice(0, 40);
                 }
@@ -745,6 +761,7 @@ class CatalogLinkAuditWorker(
                         delay(700L)
                     }
 
+                    val urlBeforeClick = currentDisplayUrl
                     var clicked = false
                     for (attempt in 1..4) {
                         if (capturedUrls.size >= expectedCount) {
@@ -768,19 +785,42 @@ class CatalogLinkAuditWorker(
                         )
                     }
 
-                    val previousUrl = currentDisplayUrl
                     var postClickWait = 0L
                     val maxPostWait = if (stepIdx == recipe.steps.lastIndex) 12_000L else 8_000L
                     while (postClickWait < maxPostWait && capturedUrls.size < expectedCount) {
                         delay(500L)
                         postClickWait += 500L
                         if (stepIdx < recipe.steps.lastIndex && !isPageLoading &&
-                            currentDisplayUrl != previousUrl && currentDisplayUrl.isNotBlank()
+                            currentDisplayUrl != urlBeforeClick && currentDisplayUrl.isNotBlank()
                         ) {
                             delay(600L)
                             break
                         }
                     }
+
+                    // Fallback caso o link clicado tivesse target="_blank" e não tenha navegado sozinho
+                    val targetHref = step.href.trim()
+                    if (clicked &&
+                        stepIdx < recipe.steps.lastIndex &&
+                        capturedUrls.size < expectedCount &&
+                        !isPageLoading &&
+                        currentDisplayUrl == urlBeforeClick &&
+                        isHttpOrHttps(targetHref) &&
+                        targetHref != urlBeforeClick
+                    ) {
+                        AppLogger.log(
+                            "[CatalogLinkAuditWorker][BLANK_FALLBACK] Clique não mudou URL; abrindo href via window.location.href mantendo Referer: $targetHref"
+                        )
+                        val escapedHref = JSONObject.quote(targetHref)
+                        evaluateJsResult(webView, "window.location.href = $escapedHref; 'NAVIGATING';")
+                        var fallbackNavWait = 0L
+                        while (fallbackNavWait < 10_000L && (isPageLoading || currentDisplayUrl == urlBeforeClick)) {
+                            delay(500L)
+                            fallbackNavWait += 500L
+                        }
+                        delay(700L)
+                    }
+
                     AppLogger.log(
                         "[CatalogLinkAuditWorker][STEP_END] ${stepIdx + 1}/${recipe.steps.size} | postWaitMs=$postClickWait | loading=$isPageLoading | webViewUrl='${webView.url.orEmpty()}' | displayUrl='$currentDisplayUrl' | captured=${capturedUrls.size}/$expectedCount"
                     )
