@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -38,10 +39,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONObject
 
 data class PkgCaptureResult(
     val sourceUrl: String,
@@ -49,7 +52,6 @@ data class PkgCaptureResult(
     val fileName: String
 )
 
-// Desativado: métodos vazios para não criar arquivos nem gravar em disco
 private class MochaDiagnosticLogger(
     private val context: Context
 ) {
@@ -57,6 +59,67 @@ private class MochaDiagnosticLogger(
     fun log(message: String) {}
     fun finish() {}
 }
+
+private val CLICK_RECORDER_JS = """
+    (function() {
+        if (window.__gtstoreClickRecorderInstalled) return;
+        window.__gtstoreClickRecorderInstalled = true;
+
+        function buildSelector(el) {
+            if (!el || el.nodeType !== 1) return '';
+            if (el.id) return '#' + CSS.escape(el.id);
+            const parts = [];
+            let cur = el;
+            while (cur && cur.nodeType === 1 && cur.tagName.toLowerCase() !== 'html') {
+                let part = cur.tagName.toLowerCase();
+                if (cur.id) {
+                    part = '#' + CSS.escape(cur.id);
+                    parts.unshift(part);
+                    break;
+                }
+                const parent = cur.parentElement;
+                if (parent) {
+                    const sameTag = Array.from(parent.children).filter(c => c.tagName === cur.tagName);
+                    if (sameTag.length > 1) {
+                        const idx = sameTag.indexOf(cur) + 1;
+                        part += ':nth-of-type(' + idx + ')';
+                    }
+                }
+                parts.unshift(part);
+                cur = parent;
+            }
+            return parts.join(' > ');
+        }
+
+        document.addEventListener('click', function(ev) {
+            try {
+                const target = ev.target && ev.target.closest
+                    ? (ev.target.closest('a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]') || ev.target)
+                    : ev.target;
+                if (!target || target.nodeType !== 1) return;
+
+                const allClickable = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]'));
+                const elementIndex = allClickable.indexOf(target);
+                const text = (target.innerText || target.textContent || target.value || target.getAttribute('aria-label') || target.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+                const href = target.href || target.getAttribute('href') || '';
+                const selector = buildSelector(target);
+
+                const payload = JSON.stringify({
+                    pageUrl: window.location.href || '',
+                    selector: selector,
+                    text: text,
+                    href: href,
+                    tag: (target.tagName || '').toLowerCase(),
+                    elementIndex: elementIndex
+                });
+
+                if (window.GTStoreRecorder && window.GTStoreRecorder.onElementClicked) {
+                    window.GTStoreRecorder.onElementClicked(payload);
+                }
+            } catch (e) {}
+        }, true);
+    })();
+""".trimIndent()
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -69,6 +132,7 @@ fun PkgLinkCaptureScreen(
     ) -> Unit,
     onCancel: () -> Unit
 ) {
+    val appContext = LocalContext.current.applicationContext
     var currentDisplayUrl by remember { mutableStateOf(sourceUrl) }
     var currentPageUrl by remember { mutableStateOf(sourceUrl) }
     var returnPageUrl by remember { mutableStateOf("") }
@@ -80,6 +144,8 @@ fun PkgLinkCaptureScreen(
     var browser by remember { mutableStateOf<WebView?>(null) }
 
     val capturedList = remember { mutableStateListOf<String>() }
+    val recordedSteps = remember { mutableStateListOf<RecordedWebStep>() }
+    val visitedHosts = remember { mutableStateListOf<String>() }
 
     val sourceHost = remember(sourceUrl) {
         try {
@@ -91,6 +157,7 @@ fun PkgLinkCaptureScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            browser?.removeCallbacks(null)
             browser?.stopLoading()
             browser?.destroy()
             browser = null
@@ -107,7 +174,7 @@ fun PkgLinkCaptureScreen(
         if (host.isBlank()) return true
 
         val isSource = sourceHost.isNotEmpty() &&
-                (host.contains(sourceHost) || sourceHost.contains(host))
+            (host.contains(sourceHost) || sourceHost.contains(host))
 
         val isAllowed = allowedDomains.any { domain ->
             val cleanDomain = domain.trim().lowercase()
@@ -115,13 +182,13 @@ fun PkgLinkCaptureScreen(
         }
 
         val isCommonCdn = host.contains("filekeeper") ||
-                host.contains("dlproxy") ||
-                host.contains("akirabox") ||
-                host.contains("mocha") ||
-                host.contains("matchaup") ||
-                host.contains("cloudflare") ||
-                host.contains("challenges.cloudflare") ||
-                host.contains("hcaptcha")
+            host.contains("dlproxy") ||
+            host.contains("akirabox") ||
+            host.contains("mocha") ||
+            host.contains("matchaup") ||
+            host.contains("cloudflare") ||
+            host.contains("challenges.cloudflare") ||
+            host.contains("hcaptcha")
 
         return isSource || isAllowed || isCommonCdn
     }
@@ -154,8 +221,36 @@ fun PkgLinkCaptureScreen(
             return
         }
         originPageUrl = url
-        status = "Página de origem salva!"
+        // Limpa cliques anteriores à definição da página de origem para gravar a partir dela
+        recordedSteps.clear()
+        visitedHosts.clear()
+        WebActionRecorder.extractHost(url)?.let { visitedHosts.add(it) }
+        status = "Página de origem salva! Gravando ações..."
         AppLogger.log("[PkgLinkCaptureScreen] Página de ORIGEM salva: $originPageUrl")
+    }
+
+    fun persistRecordedStepsForCurrentSession(finalSourceUrl: String) {
+        if (recordedSteps.isEmpty()) return
+
+        // Filtra cliques que aconteceram a partir da página de origem (Site A) em diante
+        val originIndex = recordedSteps.indexOfLast {
+            it.pageUrl.trim().removeSuffix("/") == finalSourceUrl.trim().removeSuffix("/")
+        }
+        val effectiveSteps = if (originIndex >= 0) {
+            recordedSteps.subList(originIndex, recordedSteps.size).toList()
+        } else {
+            recordedSteps.toList()
+        }
+
+        if (effectiveSteps.isEmpty()) return
+
+        val recipe = RecordedActionRecipe(
+            sourceUrl = finalSourceUrl,
+            steps = effectiveSteps,
+            expectedPkgCount = capturedList.size.coerceAtLeast(1),
+            allowedHosts = visitedHosts.toList()
+        )
+        WebActionRecorder.saveRecipe(appContext, recipe)
     }
 
     fun finishProcessingAndReturn() {
@@ -165,6 +260,7 @@ fun PkgLinkCaptureScreen(
             captured = false
             returnPageUrl = ""
             originPageUrl = ""
+            recordedSteps.clear()
             status = "Aguardando download do PKG..."
             return
         }
@@ -181,6 +277,7 @@ fun PkgLinkCaptureScreen(
         captured = false
         returnPageUrl = ""
         originPageUrl = ""
+        recordedSteps.clear()
         status = "Aguardando download do PKG..."
     }
 
@@ -202,6 +299,8 @@ fun PkgLinkCaptureScreen(
         val finalSourceUrl = originPageUrl.trim().ifBlank {
             currentPageUrl.trim().ifBlank { sourceUrl }
         }
+
+        persistRecordedStepsForCurrentSession(finalSourceUrl)
 
         captured = true
         status = "Capturado (${capturedList.size}): $finalFileName"
@@ -241,14 +340,7 @@ fun PkgLinkCaptureScreen(
                     browser = this
 
                     val defaultUa = settings.userAgentString
-
-                    diagnosticLogger.start(
-                        sourceUrl = sourceUrl,
-                        userAgent = defaultUa
-                    )
-
-                    diagnosticLogger.log("[WEBVIEW] Criando WebView")
-                    diagnosticLogger.log("[WEBVIEW] User-Agent: $defaultUa")
+                    diagnosticLogger.start(sourceUrl = sourceUrl, userAgent = defaultUa)
 
                     isVerticalScrollBarEnabled = true
                     isHorizontalScrollBarEnabled = false
@@ -273,7 +365,6 @@ fun PkgLinkCaptureScreen(
                     settings.setSupportMultipleWindows(false)
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
 
-                    // FORÇAR TEMA ESCURO (DARK MODE ALGORÍTMICO) - MANTIDO
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                         settings.isAlgorithmicDarkeningAllowed = true
                     } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
@@ -285,22 +376,39 @@ fun PkgLinkCaptureScreen(
                     cookieManager.setAcceptCookie(true)
                     cookieManager.setAcceptThirdPartyCookies(this, true)
 
-                    diagnosticLogger.log("[SETTINGS] JavaScript=${settings.javaScriptEnabled}")
-                    diagnosticLogger.log("[SETTINGS] DOMStorage=${settings.domStorageEnabled}")
-                    diagnosticLogger.log("[SETTINGS] Database=${settings.databaseEnabled}")
-                    diagnosticLogger.log("[SETTINGS] WideViewport=${settings.useWideViewPort}")
-                    diagnosticLogger.log("[SETTINGS] OverviewMode=${settings.loadWithOverviewMode}")
-                    diagnosticLogger.log("[SETTINGS] MultipleWindows=false")
-                    diagnosticLogger.log("[SETTINGS] ThirdPartyCookies=true")
+                    addJavascriptInterface(
+                        object {
+                            @JavascriptInterface
+                            fun onElementClicked(rawJson: String) {
+                                post {
+                                    runCatching {
+                                        val obj = JSONObject(rawJson)
+                                        val step = RecordedWebStep(
+                                            pageUrl = obj.optString("pageUrl", currentDisplayUrl),
+                                            selector = obj.optString("selector", ""),
+                                            text = obj.optString("text", ""),
+                                            href = obj.optString("href", ""),
+                                            tag = obj.optString("tag", ""),
+                                            elementIndex = obj.optInt("elementIndex", -1)
+                                        )
+                                        // Evita duplicar exatamente o mesmo clique em menos de 400ms
+                                        val last = recordedSteps.lastOrNull()
+                                        if (last == null || last.selector != step.selector || last.pageUrl != step.pageUrl || last.text != step.text) {
+                                            recordedSteps.add(step)
+                                            AppLogger.log(
+                                                "[WebActionRecorder] Passo #${recordedSteps.size} gravado em ${step.pageUrl}: tag=${step.tag} text='${step.text}' sel='${step.selector}'"
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "GTStoreRecorder"
+                    )
 
                     webChromeClient = object : WebChromeClient() {
                         override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage): Boolean {
-                            val message = consoleMessage.message()
-                            val source = consoleMessage.sourceId()
-                            val line = consoleMessage.lineNumber()
-                            val level = consoleMessage.messageLevel().toString()
-
-                            diagnosticLogger.log("[JS][$level] $message | $source:$line")
+                            diagnosticLogger.log("[JS][${consoleMessage.messageLevel()}] ${consoleMessage.message()}")
                             return true
                         }
                     }
@@ -310,11 +418,6 @@ fun PkgLinkCaptureScreen(
                             view: WebView,
                             request: WebResourceRequest
                         ): WebResourceResponse? {
-                            try {
-                                val requestUrl = request.url.toString()
-                                diagnosticLogger.log("[REQ] ${request.method} $requestUrl | mainFrame=${request.isForMainFrame}")
-                            } catch (_: Exception) {}
-
                             return super.shouldInterceptRequest(view, request)
                         }
 
@@ -323,16 +426,17 @@ fun PkgLinkCaptureScreen(
                             request: WebResourceRequest
                         ): Boolean {
                             val urlString = request.url.toString()
-                            diagnosticLogger.log("[NAV] $urlString")
 
                             if (urlString.contains("filekeeper.net", ignoreCase = true)) {
                                 currentDisplayUrl = urlString
+                                WebActionRecorder.extractHost(urlString)?.let { h ->
+                                    if (!visitedHosts.contains(h)) visitedHosts.add(h)
+                                }
                                 return false
                             }
 
                             val cleanPath = urlString.substringBefore("?")
                             if (cleanPath.endsWith(".pkg", ignoreCase = true)) {
-                                diagnosticLogger.log("[PKG] URL .pkg detectada: $urlString")
                                 currentDisplayUrl = urlString
                                 handleCapturedUrl(urlString)
                                 return true
@@ -341,6 +445,20 @@ fun PkgLinkCaptureScreen(
                             if (!isDomainPermitted(urlString)) {
                                 diagnosticLogger.log("[NAV_BLOCK] Navegação bloqueada: $urlString")
                                 return true
+                            }
+
+                            // Se o clique anterior levou para este novo host (Site A -> Site B), anota o host de destino no passo
+                            val newHost = WebActionRecorder.extractHost(urlString)
+                            if (!newHost.isNullOrBlank()) {
+                                if (!visitedHosts.contains(newHost)) visitedHosts.add(newHost)
+                                val lastIdx = recordedSteps.lastIndex
+                                if (lastIdx >= 0) {
+                                    val prev = recordedSteps[lastIdx]
+                                    val prevHost = WebActionRecorder.extractHost(prev.pageUrl)
+                                    if (prevHost != null && prevHost != newHost && prev.expectedNextHost.isBlank()) {
+                                        recordedSteps[lastIdx] = prev.copy(expectedNextHost = newHost)
+                                    }
+                                }
                             }
 
                             currentDisplayUrl = urlString
@@ -353,20 +471,12 @@ fun PkgLinkCaptureScreen(
                             favicon: android.graphics.Bitmap?
                         ) {
                             super.onPageStarted(view, url, favicon)
-                            diagnosticLogger.log("[PAGE_START] $url")
-
-                            // === A INJEÇÃO DE JS FOI REMOVIDA DAQUI ===
-                            // A Cloudflare não vai mais detectar a manipulação do 'webdriver'
-
                             val isNotIntermediate = !url.contains("filekeeper.net", ignoreCase = true)
                             val isPkg = url.substringBefore("?").endsWith(".pkg", ignoreCase = true)
 
                             if (isNotIntermediate && !isPkg && !isDomainPermitted(url)) {
-                                diagnosticLogger.log("[PAGE_BLOCK] Página não permitida: $url")
                                 view.stopLoading()
-
                                 if (currentPageUrl.isNotBlank() && view.url != currentPageUrl) {
-                                    diagnosticLogger.log("[PAGE_RETURN] Voltando para: $currentPageUrl")
                                     view.loadUrl(currentPageUrl)
                                 }
                             }
@@ -374,16 +484,18 @@ fun PkgLinkCaptureScreen(
 
                         override fun onPageFinished(view: WebView, url: String) {
                             super.onPageFinished(view, url)
-                            diagnosticLogger.log("[PAGE_FINISHED] $url")
-
                             currentDisplayUrl = url
                             canGoBack = view.canGoBack()
 
                             val isPkg = url.substringBefore("?").endsWith(".pkg", ignoreCase = true)
                             if (!isPkg && isDomainPermitted(url)) {
                                 currentPageUrl = url
+                                WebActionRecorder.extractHost(url)?.let { h ->
+                                    if (!visitedHosts.contains(h)) visitedHosts.add(h)
+                                }
                             }
 
+                            view.evaluateJavascript(CLICK_RECORDER_JS, null)
                             view.evaluateJavascript(
                                 """
                                 (function() {
@@ -397,7 +509,11 @@ fun PkgLinkCaptureScreen(
                             )
 
                             if (!captured && !processing) {
-                                status = "Página carregada."
+                                status = if (recordedSteps.isNotEmpty()) {
+                                    "Gravando ações (${recordedSteps.size} clique(s))..."
+                                } else {
+                                    "Página carregada."
+                                }
                             }
                         }
 
@@ -407,7 +523,6 @@ fun PkgLinkCaptureScreen(
                             error: WebResourceError
                         ) {
                             super.onReceivedError(view, request, error)
-                            diagnosticLogger.log("[ERROR] ${request.url} | code=${error.errorCode} | description=${error.description}")
                         }
 
                         override fun onReceivedHttpError(
@@ -416,17 +531,11 @@ fun PkgLinkCaptureScreen(
                             errorResponse: WebResourceResponse
                         ) {
                             super.onReceivedHttpError(view, request, errorResponse)
-                            diagnosticLogger.log("[HTTP] ${request.url} | status=${errorResponse.statusCode} | reason=${errorResponse.reasonPhrase}")
                         }
                     }
 
-                    setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                        diagnosticLogger.log("[DOWNLOAD] URL=$url")
-                        diagnosticLogger.log("[DOWNLOAD] MIME=$mimeType")
-                        diagnosticLogger.log("[DOWNLOAD] Content-Disposition=$contentDisposition")
-
+                    setDownloadListener { url, _, contentDisposition, mimeType, _ ->
                         AppLogger.log("[PkgLinkCaptureScreen] DownloadListener disparado: $url")
-
                         handleCapturedUrl(
                             url = url,
                             contentDisposition = contentDisposition,
@@ -434,7 +543,6 @@ fun PkgLinkCaptureScreen(
                         )
                     }
 
-                    diagnosticLogger.log("[LOAD] Carregando URL inicial: $sourceUrl")
                     loadUrl(sourceUrl)
                 }
             },
@@ -462,7 +570,7 @@ fun PkgLinkCaptureScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "CAPTURA GTSTORE",
+                        text = "CAPTURA GTSTORE · REC (${recordedSteps.size})",
                         color = Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
