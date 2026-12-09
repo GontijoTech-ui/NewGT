@@ -9,10 +9,15 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
+import android.os.Message
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.URLUtil
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -90,7 +95,7 @@ class CatalogLinkAuditWorker(
                 if (isStopped) {
                     LocalAIEngine.writeLogToDownloads(
                         applicationContext,
-                        "[GTSTORE AI] Worker interrompido; tentando novamente."
+                        "[GTSTORE AI] Worker interrompido (stopReason=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) stopReason else -1}); tentando novamente."
                     )
                     updateProgressNotification(
                         title = "GTSTORE Atualização de Links",
@@ -106,6 +111,10 @@ class CatalogLinkAuditWorker(
                 val originUrl = item.sourceUrl.trim()
                 val label = item.title.ifBlank { originUrl }
                 val recipe = WebActionRecorder.getRecipe(applicationContext, originUrl)
+
+                AppLogger.log(
+                    "[CatalogLinkAuditWorker] Item ${index + 1}/$total | title='$label' | originUrl='$originUrl' | hasRecipe=${recipe != null} | steps=${recipe?.steps?.size ?: 0} | expectedPkg=${recipe?.expectedPkgCount ?: 1} | allowedHosts=${recipe?.allowedHosts ?: emptyList()}"
+                )
 
                 updateProgressNotification(
                     title = "GTSTORE Atualização de Links (${index + 1}/$total)",
@@ -132,7 +141,7 @@ class CatalogLinkAuditWorker(
                 }.getOrElse { err ->
                     LocalAIEngine.writeLogToDownloads(
                         applicationContext,
-                        "[GTSTORE AI] Erro no WebView em $originUrl: ${err.message}"
+                        "[GTSTORE AI] Erro no WebView em $originUrl: ${err::class.java.simpleName}: ${err.message}"
                     )
                     emptyList()
                 }
@@ -200,7 +209,7 @@ class CatalogLinkAuditWorker(
         } catch (e: Exception) {
             LocalAIEngine.writeLogToDownloads(
                 applicationContext,
-                "[GTSTORE AI] Falha na varredura via WebView: ${e.message}"
+                "[GTSTORE AI] Falha na varredura via WebView: ${e::class.java.simpleName}: ${e.message}"
             )
             updateProgressNotification(
                 title = "GTSTORE Atualização de Links · Erro",
@@ -387,8 +396,21 @@ class CatalogLinkAuditWorker(
                     const rect = el.getBoundingClientRect();
                     return rect.width > 0 && rect.height > 0;
                 }
-                function triggerClick(el) {
-                    if (!el) return false;
+                function describeEl(el) {
+                    if (!el) return '';
+                    const href = el.href || el.getAttribute('href') || '';
+                    const target = el.getAttribute('target') || '';
+                    const onclick = el.getAttribute('onclick') || '';
+                    const txt = (el.innerText || el.textContent || el.value || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+                    return 'tag=' + (el.tagName || '').toLowerCase() +
+                        ' txt="' + txt + '"' +
+                        ' href="' + href + '"' +
+                        ' target="' + target + '"' +
+                        ' onclick="' + onclick.slice(0, 60) + '"';
+                }
+                function triggerClick(el, mode) {
+                    if (!el) return 'ERR_NULL';
+                    const info = describeEl(el);
                     try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
                     try { el.focus(); } catch (e) {}
                     try {
@@ -396,20 +418,27 @@ class CatalogLinkAuditWorker(
                             el.dispatchEvent(new MouseEvent(evtName, { bubbles: true, cancelable: true, view: window }));
                         });
                     } catch (e) {}
-                    try { el.click(); return true; } catch (e) {}
+                    try {
+                        el.click();
+                        return mode + ' | ' + info;
+                    } catch (e) {}
                     try {
                         el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-                        return true;
+                        return mode + '_DISPATCH | ' + info;
                     } catch (e) {}
-                    return false;
+                    return 'ERR_CLICK | ' + info;
                 }
 
                 // 1. Tenta pelo seletor CSS exato
                 if (step.selector) {
                     try {
                         const bySel = document.querySelector(step.selector);
-                        if (bySel && isVisible(bySel)) {
-                            return triggerClick(bySel) ? 'OK_SELECTOR' : 'ERR_CLICK';
+                        if (bySel) {
+                            if (isVisible(bySel)) {
+                                return triggerClick(bySel, 'OK_SELECTOR');
+                            } else {
+                                return 'HIDDEN_SELECTOR | ' + describeEl(bySel);
+                            }
                         }
                     } catch (e) {}
                 }
@@ -425,7 +454,7 @@ class CatalogLinkAuditWorker(
                         return h && (h === step.href || (cleanHref && h.includes(cleanHref)));
                     });
                     if (byHref) {
-                        return triggerClick(byHref) ? 'OK_HREF' : 'ERR_CLICK';
+                        return triggerClick(byHref, 'OK_HREF');
                     }
                 }
 
@@ -438,7 +467,7 @@ class CatalogLinkAuditWorker(
                         return t === targetText || (targetText.length >= 4 && t.includes(targetText));
                     });
                     if (byText) {
-                        return triggerClick(byText) ? 'OK_TEXT' : 'ERR_CLICK';
+                        return triggerClick(byText, 'OK_TEXT');
                     }
                 }
 
@@ -446,11 +475,11 @@ class CatalogLinkAuditWorker(
                 if (step.elementIndex >= 0 && step.elementIndex < candidates.length) {
                     const byIdx = candidates[step.elementIndex];
                     if (byIdx && isVisible(byIdx)) {
-                        return triggerClick(byIdx) ? 'OK_INDEX' : 'ERR_CLICK';
+                        return triggerClick(byIdx, 'OK_INDEX');
                     }
                 }
 
-                return 'NOT_FOUND';
+                return 'NOT_FOUND (totalCandidates=' + candidates.length + ', url=' + window.location.href + ')';
             })();
         """.trimIndent()
     }
@@ -465,7 +494,7 @@ class CatalogLinkAuditWorker(
                 const href = (el.getAttribute('href') || '').toLowerCase();
                 if (href.includes('.pkg') || txt.includes('download') || txt.includes('baixar') || href.includes('download')) {
                     el.click();
-                    return 'OK_FALLBACK';
+                    return 'OK_FALLBACK | href=' + href + ' txt=' + txt.trim().slice(0, 40);
                 }
             }
             return 'NOT_FOUND';
@@ -501,12 +530,12 @@ class CatalogLinkAuditWorker(
         var currentPageUrl = sourceUrl
         var isPageLoading = true
 
-        fun registerCaptured(url: String) {
+        fun registerCaptured(url: String, originTag: String) {
             if (!isHttpOrHttps(url)) return
             val clean = url.trim()
             if (clean.isNotBlank() && !capturedUrls.contains(clean)) {
                 capturedUrls.add(clean)
-                AppLogger.log("[CatalogLinkAuditWorker] PKG capturado (${capturedUrls.size}/$expectedCount): $clean")
+                AppLogger.log("[CatalogLinkAuditWorker][CAPTURED][$originTag] (${capturedUrls.size}/$expectedCount): $clean")
             }
         }
 
@@ -533,10 +562,29 @@ class CatalogLinkAuditWorker(
             cookieManager.setAcceptCookie(true)
             cookieManager.setAcceptThirdPartyCookies(this, true)
 
-            setDownloadListener(DownloadListener { url, _, _, _, _ ->
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                    AppLogger.log("[CatalogLinkAuditWorker][JS_CONSOLE][${consoleMessage.messageLevel()}] ${consoleMessage.message()}")
+                    return true
+                }
+
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean {
+                    AppLogger.log("[CatalogLinkAuditWorker][WINDOW] onCreateWindow disparado (isDialog=$isDialog, isUserGesture=$isUserGesture)")
+                    return false
+                }
+            }
+
+            setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
+                AppLogger.log(
+                    "[CatalogLinkAuditWorker][DOWNLOAD] url='$url' | mime='$mimeType' | disp='$contentDisposition' | len=$contentLength"
+                )
                 if (!url.isNullOrBlank()) {
-                    AppLogger.log("[CatalogLinkAuditWorker] DownloadListener disparado: $url")
-                    registerCaptured(url)
+                    registerCaptured(url, "DownloadListener")
                 }
             })
 
@@ -546,6 +594,14 @@ class CatalogLinkAuditWorker(
                     request: WebResourceRequest?
                 ): Boolean {
                     val urlString = request?.url?.toString()?.trim().orEmpty()
+                    val isMainFrame = request?.isForMainFrame ?: true
+                    val isRedirect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) request?.isRedirect ?: false else false
+                    val method = request?.method.orEmpty()
+
+                    AppLogger.log(
+                        "[CatalogLinkAuditWorker][NAV_REQ] mainFrame=$isMainFrame redirect=$isRedirect method=$method url='$urlString'"
+                    )
+
                     if (urlString.isBlank()) return false
 
                     if (urlString.contains("filekeeper.net", ignoreCase = true)) {
@@ -553,17 +609,18 @@ class CatalogLinkAuditWorker(
                         WebActionRecorder.extractHost(urlString)?.let { h ->
                             sessionAllowedHosts.add(h.lowercase())
                         }
+                        AppLogger.log("[CatalogLinkAuditWorker][NAV_ALLOW] Intermediário filekeeper permitido: $urlString")
                         return false
                     }
 
                     if (looksLikePkgUrl(urlString)) {
                         currentDisplayUrl = urlString
-                        registerCaptured(urlString)
+                        registerCaptured(urlString, "shouldOverrideUrlLoading")
                         return true
                     }
 
                     if (!isDomainPermitted(urlString, sourceHost, sessionAllowedHosts, globalAllowedDomains)) {
-                        AppLogger.log("[CatalogLinkAuditWorker] Navegação bloqueada: $urlString")
+                        AppLogger.log("[CatalogLinkAuditWorker][NAV_BLOCK] Navegação bloqueada: $urlString")
                         return true
                     }
 
@@ -572,6 +629,7 @@ class CatalogLinkAuditWorker(
                     }
 
                     currentDisplayUrl = urlString
+                    AppLogger.log("[CatalogLinkAuditWorker][NAV_ALLOW] Permitido: $urlString")
                     return false
                 }
 
@@ -583,12 +641,15 @@ class CatalogLinkAuditWorker(
                     super.onPageStarted(view, url, favicon)
                     isPageLoading = true
                     val safeUrl = url.orEmpty()
+                    AppLogger.log("[CatalogLinkAuditWorker][PAGE_START] url='$safeUrl'")
+
                     val isNotIntermediate = !safeUrl.contains("filekeeper.net", ignoreCase = true)
                     val isPkg = looksLikePkgUrl(safeUrl)
 
                     if (safeUrl.isNotBlank() && isNotIntermediate && !isPkg &&
                         !isDomainPermitted(safeUrl, sourceHost, sessionAllowedHosts, globalAllowedDomains)
                     ) {
+                        AppLogger.log("[CatalogLinkAuditWorker][PAGE_STOP] Domínio não permitido em onPageStarted: '$safeUrl' -> voltando para '$currentPageUrl'")
                         view?.stopLoading()
                         if (currentPageUrl.isNotBlank() && view?.url != currentPageUrl) {
                             view?.loadUrl(currentPageUrl)
@@ -600,6 +661,8 @@ class CatalogLinkAuditWorker(
                     super.onPageFinished(view, url)
                     isPageLoading = false
                     val safeUrl = url.orEmpty()
+                    AppLogger.log("[CatalogLinkAuditWorker][PAGE_FINISH] url='$safeUrl' | title='${view?.title.orEmpty()}'")
+
                     if (safeUrl.isNotBlank()) {
                         currentDisplayUrl = safeUrl
                         val isPkg = looksLikePkgUrl(safeUrl)
@@ -609,6 +672,32 @@ class CatalogLinkAuditWorker(
                                 sessionAllowedHosts.add(h.lowercase())
                             }
                         }
+                    }
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) error?.errorCode else -1
+                        val desc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) error?.description else ""
+                        AppLogger.log("[CatalogLinkAuditWorker][NET_ERR] code=$code desc='$desc' url='${request.url}'")
+                    }
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    errorResponse: WebResourceResponse?
+                ) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    if (request?.isForMainFrame == true) {
+                        AppLogger.log(
+                            "[CatalogLinkAuditWorker][HTTP_ERR] status=${errorResponse?.statusCode} reason='${errorResponse?.reasonPhrase}' url='${request.url}'"
+                        )
                     }
                 }
             }
@@ -623,11 +712,18 @@ class CatalogLinkAuditWorker(
                 delay(400L)
                 initWait += 400L
             }
+            AppLogger.log(
+                "[CatalogLinkAuditWorker][INIT_DONE] waitMs=$initWait loading=$isPageLoading webViewUrl='${webView.url.orEmpty()}' displayUrl='$currentDisplayUrl'"
+            )
             delay(800L)
 
             if (recipe != null && recipe.steps.isNotEmpty()) {
                 for ((stepIdx, step) in recipe.steps.withIndex()) {
                     if (capturedUrls.size >= expectedCount) break
+
+                    AppLogger.log(
+                        "[CatalogLinkAuditWorker][STEP_BEGIN] ${stepIdx + 1}/${recipe.steps.size} | stepPageUrl='${step.pageUrl}' | expectedNextHost='${step.expectedNextHost}' | tag='${step.tag}' | text='${step.text}' | href='${step.href}' | sel='${step.selector}'"
+                    )
 
                     val stepHost = WebActionRecorder.extractHost(step.pageUrl)?.lowercase()
                     if (!stepHost.isNullOrBlank()) {
@@ -643,6 +739,9 @@ class CatalogLinkAuditWorker(
                             delay(500L)
                             hostWait += 500L
                         }
+                        AppLogger.log(
+                            "[CatalogLinkAuditWorker][HOST_CHECK] esperado='$stepHost' | atualUrl='${webView.url.orEmpty()}' | displayUrl='$currentDisplayUrl' | loading=$isPageLoading | waitMs=$hostWait"
+                        )
                         delay(700L)
                     }
 
@@ -654,7 +753,7 @@ class CatalogLinkAuditWorker(
                         }
                         val clickOutcome = evaluateJsResult(webView, buildReplayStepJs(step))
                         AppLogger.log(
-                            "[CatalogLinkAuditWorker] Passo ${stepIdx + 1}/${recipe.steps.size} (tentativa $attempt): $clickOutcome | target='${step.text.ifBlank { step.selector }}'"
+                            "[CatalogLinkAuditWorker][CLICK] Passo ${stepIdx + 1}/${recipe.steps.size} (tentativa $attempt): $clickOutcome | target='${step.text.ifBlank { step.selector }}'"
                         )
                         if (clickOutcome.startsWith("OK_")) {
                             clicked = true
@@ -665,7 +764,7 @@ class CatalogLinkAuditWorker(
 
                     if (!clicked) {
                         AppLogger.log(
-                            "[CatalogLinkAuditWorker] Aviso: elemento do passo ${stepIdx + 1} não encontrado na página atual (${webView.url})."
+                            "[CatalogLinkAuditWorker][STEP_WARN] Elemento do passo ${stepIdx + 1} não encontrado/clicado na página atual (webViewUrl='${webView.url.orEmpty()}', displayUrl='$currentDisplayUrl')."
                         )
                     }
 
@@ -682,13 +781,17 @@ class CatalogLinkAuditWorker(
                             break
                         }
                     }
+                    AppLogger.log(
+                        "[CatalogLinkAuditWorker][STEP_END] ${stepIdx + 1}/${recipe.steps.size} | postWaitMs=$postClickWait | loading=$isPageLoading | webViewUrl='${webView.url.orEmpty()}' | displayUrl='$currentDisplayUrl' | captured=${capturedUrls.size}/$expectedCount"
+                    )
                 }
             } else {
                 withTimeoutOrNull(20_000L) {
                     var elapsed = 0L
                     while (capturedUrls.isEmpty()) {
                         if (!isPageLoading) {
-                            evaluateJsResult(webView, fallbackClickDownloadJs)
+                            val res = evaluateJsResult(webView, fallbackClickDownloadJs)
+                            AppLogger.log("[CatalogLinkAuditWorker][FALLBACK] elapsed=${elapsed}ms res=$res url='${webView.url.orEmpty()}'")
                         }
                         delay(2_000L)
                         elapsed += 2_000L
@@ -702,6 +805,9 @@ class CatalogLinkAuditWorker(
                 finalGrace += 500L
             }
 
+            AppLogger.log(
+                "[CatalogLinkAuditWorker][SUMMARY_ITEM] origin='$sourceUrl' | captured=${capturedUrls.size}/$expectedCount | finalWebViewUrl='${webView.url.orEmpty()}' | finalDisplayUrl='$currentDisplayUrl'"
+            )
             capturedUrls.toList()
         } finally {
             withContext(NonCancellable) {
