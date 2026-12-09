@@ -467,10 +467,7 @@ class CatalogLinkAuditWorker(
         val recipeHosts = recipe?.allowedHosts ?: emptyList()
         val sourceHost = runCatching { Uri.parse(sourceUrl).host?.lowercase() }.getOrNull()
 
-        @Volatile
         var currentLoadedUrl = ""
-
-        @Volatile
         var isPageLoading = true
 
         fun registerCaptured(url: String) {
