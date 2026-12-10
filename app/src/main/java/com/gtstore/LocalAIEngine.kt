@@ -396,22 +396,63 @@ object LocalAIEngine {
         prompt: String,
         maxTokens: Int = 256,
         temperature: Float = 0.2f
-    ): String = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            if (!hasEnoughMemoryForInference(context, minFreeMb = 500L)) {
-                writeLogToDownloads(context, "[LocalAIEngine] Inferência ignorada por segurança de memória.")
-                return@withContext ""
+    ): String {
+        val availBefore = availableRamMb(context)
+        val stBefore = _status.value
+        writeLogToDownloads(
+            context,
+            "[LocalAIEngine.generate] Solicitado: promptChars=${prompt.length}, maxTokens=$maxTokens, temp=$temperature, state=${stBefore.state}, handle=${nativeHandle != 0L}, ramLivre=${availBefore}MB, locked=${mutex.isLocked}"
+        )
+
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val t0 = System.currentTimeMillis()
+                if (!hasEnoughMemoryForInference(context, minFreeMb = 500L)) {
+                    val ramNow = availableRamMb(context)
+                    writeLogToDownloads(
+                        context,
+                        "[LocalAIEngine.generate] Ignorado por segurança de memória (ramLivre=${ramNow}MB < 500MB)."
+                    )
+                    return@withContext ""
+                }
+                if (nativeHandle == 0L || _status.value.state != LocalModelState.READY) {
+                    writeLogToDownloads(
+                        context,
+                        "[LocalAIEngine.generate] Motor não pronto: handle=${nativeHandle != 0L}, state=${_status.value.state}"
+                    )
+                    return@withContext ""
+                }
+
+                val safePrompt = prompt.take(6000)
+                val safeMax = maxTokens.coerceIn(16, 1024)
+                val safeTemp = temperature.coerceIn(0.0f, 1.5f)
+                writeLogToDownloads(
+                    context,
+                    "[LocalAIEngine.generate] Entrando em nativeGenerate: safePromptChars=${safePrompt.length}, maxTokens=$safeMax, temp=$safeTemp"
+                )
+
+                val out = try {
+                    nativeGenerate(
+                        handlePtr = nativeHandle,
+                        prompt = safePrompt,
+                        maxTokens = safeMax,
+                        temperature = safeTemp
+                    ).trim()
+                } catch (t: Throwable) {
+                    writeLogToDownloads(
+                        context,
+                        "[LocalAIEngine.generate] Exceção em nativeGenerate após ${System.currentTimeMillis() - t0}ms: ${t.javaClass.simpleName}: ${t.message}"
+                    )
+                    throw t
+                }
+
+                val elapsed = System.currentTimeMillis() - t0
+                writeLogToDownloads(
+                    context,
+                    "[LocalAIEngine.generate] Retornou em ${elapsed}ms: outChars=${out.length}, preview=${out.replace(Regex("\\s+"), " ").take(120)}"
+                )
+                out
             }
-            if (nativeHandle == 0L || _status.value.state != LocalModelState.READY) {
-                return@withContext ""
-            }
-            val safePrompt = prompt.take(6000)
-            nativeGenerate(
-                handlePtr = nativeHandle,
-                prompt = safePrompt,
-                maxTokens = maxTokens.coerceIn(16, 1024),
-                temperature = temperature.coerceIn(0.0f, 1.5f)
-            ).trim()
         }
     }
 
@@ -425,22 +466,51 @@ object LocalAIEngine {
         grammar: String,
         maxTokens: Int = 220,
         temperature: Float = 0.1f
-    ): String = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            if (!hasEnoughMemoryForInference(context, minFreeMb = 500L)) {
-                writeLogToDownloads(context, "[LocalAIEngine] Inferência ignorada por segurança de memória.")
-                return@withContext ""
+    ): String {
+        val availBefore = availableRamMb(context)
+        writeLogToDownloads(
+            context,
+            "[LocalAIEngine.generateConstrained] Solicitado: promptChars=${prompt.length}, grammarChars=${grammar.length}, maxTokens=$maxTokens, temp=$temperature, state=${_status.value.state}, handle=${nativeHandle != 0L}, ramLivre=${availBefore}MB, locked=${mutex.isLocked}"
+        )
+
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val t0 = System.currentTimeMillis()
+                if (!hasEnoughMemoryForInference(context, minFreeMb = 500L)) {
+                    writeLogToDownloads(context, "[LocalAIEngine.generateConstrained] Ignorado por segurança de memória.")
+                    return@withContext ""
+                }
+                if (nativeHandle == 0L || _status.value.state != LocalModelState.READY) {
+                    writeLogToDownloads(context, "[LocalAIEngine.generateConstrained] Motor não pronto.")
+                    return@withContext ""
+                }
+
+                val safeMax = maxTokens.coerceIn(16, 1024)
+                val safeTemp = temperature.coerceIn(0.0f, 1.5f)
+                writeLogToDownloads(context, "[LocalAIEngine.generateConstrained] Entrando em nativeGenerateConstrained...")
+
+                val out = try {
+                    nativeGenerateConstrained(
+                        handlePtr = nativeHandle,
+                        prompt = prompt,
+                        grammar = grammar,
+                        maxTokens = safeMax,
+                        temperature = safeTemp
+                    ).trim()
+                } catch (t: Throwable) {
+                    writeLogToDownloads(
+                        context,
+                        "[LocalAIEngine.generateConstrained] Exceção após ${System.currentTimeMillis() - t0}ms: ${t.javaClass.simpleName}: ${t.message}"
+                    )
+                    throw t
+                }
+
+                writeLogToDownloads(
+                    context,
+                    "[LocalAIEngine.generateConstrained] Retornou em ${System.currentTimeMillis() - t0}ms: outChars=${out.length}"
+                )
+                out
             }
-            if (nativeHandle == 0L || _status.value.state != LocalModelState.READY) {
-                return@withContext ""
-            }
-            nativeGenerateConstrained(
-                handlePtr = nativeHandle,
-                prompt = prompt,
-                grammar = grammar,
-                maxTokens = maxTokens.coerceIn(16, 1024),
-                temperature = temperature.coerceIn(0.0f, 1.5f)
-            ).trim()
         }
     }
 
