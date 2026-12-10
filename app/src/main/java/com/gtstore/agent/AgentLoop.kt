@@ -54,6 +54,7 @@ class AgentLoop(
         var lastVolatile: Turn? = null
         var currentPageUrl: String? = null
         val repeats = HashMap<String, Int>()
+        var consecutiveReads = 0
 
         val initialUrl = startUrl?.trim().orEmpty()
         if (initialUrl.isNotBlank()) {
@@ -119,9 +120,22 @@ class AgentLoop(
                 return@flow
             }
 
+            if (action is AgentAction.Read) {
+                consecutiveReads++
+                if (consecutiveReads >= READ_STOP) {
+                    emit(AgentEvent.Stopped(StopReason.LOOP_GUARD))
+                    return@flow
+                }
+            } else {
+                consecutiveReads = 0
+            }
+
             val key = repeatKeyFor(action, raw.trim())
-            val count = (repeats[key] ?: 0) + 1
-            repeats[key] = count
+            val count = if (action is AgentAction.Read) {
+                1
+            } else {
+                ((repeats[key] ?: 0) + 1).also { repeats[key] = it }
+            }
             if (count >= REPEAT_STOP) {
                 emit(AgentEvent.Stopped(StopReason.LOOP_GUARD))
                 return@flow
@@ -140,8 +154,8 @@ class AgentLoop(
             if (reopeningSamePage) {
                 observation = "Você JÁ está na página $currentPageUrl. Não chame open nela de novo: use click em um [ref] listado, type, scroll ou read."
                 ok = false
-            } else if (count >= REPEAT_WARN) {
-                observation = "Você repetiu a mesma ação sem progresso. Tente outro [ref], use open na URL de busca ?s=, scroll ou finish."
+            } else if (count >= REPEAT_WARN && action !is AgentAction.Read) {
+                observation = "Você repetiu a mesma ação sem progresso. Tente outro [ref] visível, use open na URL de busca ?s=, scroll ou finish."
                 ok = false
             } else {
                 when (action) {
@@ -187,8 +201,12 @@ class AgentLoop(
     private fun repeatKeyFor(action: AgentAction, fallbackRaw: String): String = when (action) {
         is AgentAction.Open -> "open:${normalizeUrl(action.url).lowercase()}"
         is AgentAction.SaveRecipe -> "save_recipe:${normalizeUrl(action.sourceUrl).lowercase()}"
-        is AgentAction.Click -> "click:${action.ref}:${fallbackRaw.length}"
-        else -> fallbackRaw
+        is AgentAction.Click -> "click:${action.ref}"
+        is AgentAction.Type -> "type:${action.ref}:${action.text.trim().lowercase()}:${action.submit}"
+        is AgentAction.Scroll -> "scroll:${action.down}"
+        is AgentAction.Back -> "back"
+        is AgentAction.Read -> "read"
+        is AgentAction.Finish -> fallbackRaw
     }
 
     private fun render(system: String, turns: List<Turn>): String =
@@ -205,6 +223,7 @@ class AgentLoop(
     companion object {
         private const val REPEAT_WARN = 2
         private const val REPEAT_STOP = 4
+        private const val READ_STOP = 5
         private const val MAX_PROMPT_CHARS = 11_000
     }
 }
