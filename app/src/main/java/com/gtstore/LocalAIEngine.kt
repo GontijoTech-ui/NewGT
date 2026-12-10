@@ -93,9 +93,18 @@ object LocalAIEngine {
     }
 
     fun writeLogToDownloads(context: Context, message: String) {
-        AppLogger.log(message)
+        writeLinesToDownloads(context, listOf(message))
+    }
+
+    private fun writeLinesToDownloads(context: Context, messages: List<String>) {
+        if (messages.isEmpty()) return
         val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(Date())
-        val line = "[$timestamp] $message\n"
+        val sb = StringBuilder(messages.size * 96)
+        for (msg in messages) {
+            AppLogger.log(msg)
+            sb.append('[').append(timestamp).append("] ").append(msg).append('\n')
+        }
+        val payload = sb.toString().toByteArray(Charsets.UTF_8)
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -130,7 +139,7 @@ object LocalAIEngine {
 
                 if (targetUri != null) {
                     resolver.openOutputStream(targetUri, "wa")?.use { out ->
-                        out.write(line.toByteArray(Charsets.UTF_8))
+                        out.write(payload)
                     }
                 }
             } else {
@@ -138,7 +147,7 @@ object LocalAIEngine {
                 val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                 if (!downloadsDir.exists()) downloadsDir.mkdirs()
                 val outFile = File(downloadsDir, LOG_FILE_NAME)
-                outFile.appendText(line, Charsets.UTF_8)
+                outFile.appendBytes(payload)
             }
         } catch (_: Exception) {
             // Evita falhar a operação principal caso não consiga gravar em Downloads
@@ -146,18 +155,18 @@ object LocalAIEngine {
     }
 
     /**
-     * Drena os logs acumulados no buffer nativo e os envia para o TXT em Downloads.
+     * Drena os logs acumulados no buffer nativo e os envia em lote para o TXT em Downloads.
      */
     fun flushNativeLogs(context: Context, tagPrefix: String = "Native") {
         if (!nativeLibraryLoaded) return
         val raw = runCatching { nativeDrainLogs() }.getOrDefault("")
         if (raw.isBlank()) return
-        raw.lineSequence()
+        val lines = raw.lineSequence()
             .map { it.trimEnd('\r') }
             .filter { it.isNotBlank() }
-            .forEach { line ->
-                writeLogToDownloads(context, "[$tagPrefix] $line")
-            }
+            .map { "[$tagPrefix] $it" }
+            .toList()
+        writeLinesToDownloads(context, lines)
     }
 
     fun createOpenDocumentIntent(): Intent {
@@ -364,7 +373,7 @@ object LocalAIEngine {
                     nCtx = nCtx,
                     nThreads = nThreads,
                     nBatch = nBatch,
-                    useMmap = false,
+                    useMmap = true,
                     useMlock = false
                 )
                 flushNativeLogs(context, "LoadModel")
@@ -434,11 +443,11 @@ object LocalAIEngine {
                 val tExec = System.currentTimeMillis()
                 flushNativeLogs(context, "PreGen")
 
-                if (!hasEnoughMemoryForInference(context, minFreeMb = 500L)) {
+                if (!hasEnoughMemoryForInference(context, minFreeMb = 250L)) {
                     val ramNow = availableRamMb(context)
                     writeLogToDownloads(
                         context,
-                        "[LocalAIEngine.generate] Abortado: memória baixa (ramLivre=${ramNow}MB < 500MB, lockWait=${lockWaitMs}ms)."
+                        "[LocalAIEngine.generate] Abortado: memória baixa (ramLivre=${ramNow}MB < 250MB, lockWait=${lockWaitMs}ms)."
                     )
                     return@withContext ""
                 }
@@ -450,18 +459,17 @@ object LocalAIEngine {
                     return@withContext ""
                 }
 
-                val safePrompt = prompt.take(6000)
                 val safeMax = maxTokens.coerceIn(16, 1024)
                 val safeTemp = temperature.coerceIn(0.0f, 1.5f)
                 writeLogToDownloads(
                     context,
-                    "[LocalAIEngine.generate] Chamando nativeGenerate: lockWait=${lockWaitMs}ms, safePromptChars=${safePrompt.length}, maxTokens=$safeMax, temp=$safeTemp"
+                    "[LocalAIEngine.generate] Chamando nativeGenerate: lockWait=${lockWaitMs}ms, promptChars=${prompt.length}, maxTokens=$safeMax, temp=$safeTemp"
                 )
 
                 val out = try {
                     nativeGenerate(
                         handlePtr = nativeHandle,
-                        prompt = safePrompt,
+                        prompt = prompt,
                         maxTokens = safeMax,
                         temperature = safeTemp
                     ).trim()
@@ -491,7 +499,7 @@ object LocalAIEngine {
 
     /**
      * Como generate(), mas o sampler só produz o que a gramática GBNF permite (ex.: ações do agente em JSON).
-     * Sem o corte de 6000 caracteres: o limite real é o n_ctx (o nativo avisa no log se não couber).
+     * Sem corte fixo de caracteres: o limite real é o n_ctx (o nativo avisa no log se não couber).
      */
     suspend fun generateConstrained(
         context: Context,
@@ -513,7 +521,7 @@ object LocalAIEngine {
                 val tExec = System.currentTimeMillis()
                 flushNativeLogs(context, "PreGenC")
 
-                if (!hasEnoughMemoryForInference(context, minFreeMb = 500L)) {
+                if (!hasEnoughMemoryForInference(context, minFreeMb = 250L)) {
                     writeLogToDownloads(context, "[LocalAIEngine.generateConstrained] Abortado por memória baixa.")
                     return@withContext ""
                 }
@@ -595,8 +603,10 @@ object LocalAIEngine {
 
         val sanitizedExcerpt = pageExcerpt
             .replace(Regex("[\\r\\n]+"), " ")
-            .take(1800)
-        val linksBlock = discoveredLinks.take(40).joinToString("\n") { "- $it" }
+            .take(1500)
+        val linksBlock = discoveredLinks
+            .take(30)
+            .joinToString("\n") { "- ${it.take(180)}" }
 
         val prompt = """
 <|system|>
