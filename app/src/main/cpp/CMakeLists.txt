@@ -20,9 +20,8 @@ set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 
 add_subdirectory("${LLAMA_CPP_DIR}" llama_build)
 
-# Coloca o teu ficheiro JNI aqui (ex.: gtstore_llama_jni.cpp)
 set(JNI_SOURCES
-    gtstore_llama_jni.cpp
+    llama_jni.cpp
 )
 
 add_library(gtstore_llama_jni SHARED
