@@ -3,7 +3,6 @@ package com.gtstore.agent
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -25,7 +24,8 @@ import java.net.URI
 /**
  * Controla o WebView do agente com as mesmas regras web do PkgLinkCaptureScreen:
  * mesmo User-Agent, cookies de terceiros, permissões de CDN/anti-bot, captura de .pkg
- * e gravação consistente de RecordedWebStep / RecordedActionRecipe.
+ * e gravação consistente de RecordedWebStep / RecordedActionRecipe (inclusive quando
+ * o clique dispara navegação imediata).
  */
 class BrowserController(
     private val appContext: Context,
@@ -37,6 +37,7 @@ class BrowserController(
     private var webView: WebView? = null
     private var nextId = 1
     @Volatile private var pending: Pending? = null
+    @Volatile private var pendingActionStep: JSONObject? = null
     @Volatile private var openMode = false
     @Volatile private var lastBlocked: String? = null
     @Volatile private var lastCapturedPkgUrl: String? = null
@@ -140,10 +141,16 @@ class BrowserController(
     fun detach() {
         pending?.result?.cancel()
         pending = null
+        pendingActionStep = null
         webView = null
     }
 
     private inner class Bridge {
+        @JavascriptInterface
+        fun onAction(json: String) {
+            pendingActionStep = try { JSONObject(json) } catch (_: Exception) { null }
+        }
+
         @JavascriptInterface
         fun post(json: String) {
             val o = try { JSONObject(json) } catch (_: Exception) { return }
@@ -223,6 +230,7 @@ class BrowserController(
         actions = 0
         lastBlocked = null
         lastCapturedPkgUrl = null
+        pendingActionStep = null
         pinnedSite = null
         recordedSteps.clear()
         visitedHosts.clear()
@@ -271,7 +279,6 @@ class BrowserController(
             return BrowserResult.Error("Nenhum passo de clique/ação foi gravado antes de save_recipe.")
         }
 
-        // Mesma regra do PkgLinkCaptureScreen: filtra passos a partir da página de origem
         val originNormalized = origin.trim().removeSuffix("/")
         val originIndex = recordedSteps.indexOfLast {
             it.pageUrl.trim().removeSuffix("/") == originNormalized
@@ -344,6 +351,7 @@ class BrowserController(
             val ok = askUser("O agente quer clicar em \"${el.label}\" em ${last?.url}. Permitir?", "Permitir")
             if (!ok) return BrowserResult.Error("O usuário negou esta ação. Não tente de novo; pergunte o que ele prefere.")
         }
+        pendingActionStep = null
         val cmd = JSONObject().put("op", "click").put("ref", a.ref).put("expectsNav", true)
         val snap = callPage(cmd, expectsNav = true)
         recordStepIfPresent(snap, el.href)
@@ -367,6 +375,7 @@ class BrowserController(
             val ok = askUser("O agente quer enviar o formulário em ${snap.url}. Permitir?", "Permitir")
             if (!ok) return BrowserResult.Error("O usuário negou esta ação. Não tente de novo; pergunte o que ele prefere.")
         }
+        pendingActionStep = null
         val cmd = JSONObject()
             .put("op", "type")
             .put("ref", a.ref)
@@ -374,12 +383,15 @@ class BrowserController(
             .put("submit", a.submit)
             .put("expectsNav", a.submit)
         val resultSnap = callPage(cmd, expectsNav = a.submit)
-        recordStepIfPresent(resultSnap, el.href)
+        if (a.submit) {
+            recordStepIfPresent(resultSnap, el.href)
+        }
         return page(resultSnap)
     }
 
     private fun recordStepIfPresent(snap: PageSnapshot, fallbackHref: String?) {
-        val stepObj = snap.rawLastAction ?: return
+        val stepObj = snap.rawLastAction ?: pendingActionStep ?: return
+        pendingActionStep = null
         val selector = stepObj.optString("selector", "")
         if (selector.isBlank()) return
         val stepPageUrl = stepObj.optString("pageUrl", snap.url)
@@ -390,17 +402,19 @@ class BrowserController(
         } else {
             ""
         }
-        recordedSteps.add(
-            RecordedWebStep(
-                pageUrl = stepPageUrl,
-                selector = selector,
-                text = stepObj.optString("text", ""),
-                href = stepObj.optString("href", fallbackHref.orEmpty()),
-                tag = stepObj.optString("tag", ""),
-                elementIndex = stepObj.optInt("elementIndex", -1),
-                expectedNextHost = expectedNext
-            )
+        val step = RecordedWebStep(
+            pageUrl = stepPageUrl,
+            selector = selector,
+            text = stepObj.optString("text", ""),
+            href = stepObj.optString("href", fallbackHref.orEmpty()),
+            tag = stepObj.optString("tag", ""),
+            elementIndex = stepObj.optInt("elementIndex", -1),
+            expectedNextHost = expectedNext
         )
+        val lastStep = recordedSteps.lastOrNull()
+        if (lastStep == null || lastStep.selector != step.selector || lastStep.pageUrl != step.pageUrl || lastStep.text != step.text) {
+            recordedSteps.add(step)
+        }
     }
 
     private fun newPending(expectsNav: Boolean): Pending {
