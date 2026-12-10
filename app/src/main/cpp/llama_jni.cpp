@@ -30,6 +30,7 @@ struct EngineHandle {
     int n_ctx = 2048;
     int n_threads = 4;
     int n_batch = 256;
+    std::vector<llama_token> last_tokens;
     std::atomic<bool> cancel_requested{false};
 };
 
@@ -144,6 +145,7 @@ void ensure_backend_init() {
 
 void free_handle_locked(EngineHandle* handle) {
     if (!handle) return;
+    handle->last_tokens.clear();
     if (handle->ctx) {
         llama_free(handle->ctx);
         handle->ctx = nullptr;
@@ -294,21 +296,52 @@ std::string run_generation_core(
     LOGI("run_gen[TOKENIZE]: concluido em %lld ms (tokens=%d, reserve_gen=%d, n_ctx=%d, n_batch=%d, thr=%d)",
          tok_ms, actual_tokens, reserve_gen, handle->n_ctx, handle->n_batch, handle->n_threads);
 
-    // 2. Prefill
+    // 2. Prefill com reuso de prefixo do KV cache
     const auto t_prefill_start = std::chrono::steady_clock::now();
     llama_memory_t mem = llama_get_memory(handle->ctx);
-    if (mem) {
-        llama_memory_clear(mem, true);
+
+    int common_prefix = 0;
+    const int max_shared = std::min(
+        static_cast<int>(prompt_tokens.size()),
+        static_cast<int>(handle->last_tokens.size())
+    );
+    while (common_prefix < max_shared &&
+           prompt_tokens[static_cast<size_t>(common_prefix)] ==
+           handle->last_tokens[static_cast<size_t>(common_prefix)]) {
+        common_prefix++;
+    }
+    if (common_prefix == static_cast<int>(prompt_tokens.size()) && common_prefix > 0) {
+        common_prefix--;
+    }
+
+    if (mem && common_prefix > 0) {
+        if (llama_memory_seq_rm(mem, 0, static_cast<llama_pos>(common_prefix), -1)) {
+            handle->last_tokens.resize(static_cast<size_t>(common_prefix));
+            LOGI("run_gen[PREFILL]: KV cache reaproveitado=%d/%d tokens",
+                 common_prefix, actual_tokens);
+        } else {
+            llama_memory_clear(mem, true);
+            handle->last_tokens.clear();
+            common_prefix = 0;
+        }
+    } else {
+        if (mem) {
+            llama_memory_clear(mem, true);
+        }
+        handle->last_tokens.clear();
+        common_prefix = 0;
     }
 
     llama_batch_ext* batch = llama_batch_ext_init(handle->ctx);
     if (!batch) {
         LOGE("run_gen[PREFILL]: falha em llama_batch_ext_init");
+        if (mem) llama_memory_clear(mem, true);
+        handle->last_tokens.clear();
         return "";
     }
 
-    llama_pos n_pos = 0;
-    int processed = 0;
+    llama_pos n_pos = static_cast<llama_pos>(common_prefix);
+    int processed = common_prefix;
     int chunk_idx = 0;
     while (processed < static_cast<int>(prompt_tokens.size())) {
         if (handle->cancel_requested.load()) {
@@ -326,9 +359,16 @@ std::string run_generation_core(
         const long long chunk_ms = elapsed_ms(t_chunk);
         if (rc != 0) {
             LOGE("run_gen[PREFILL]: ERRO llama_process rc=%d no chunk=%d apos %lld ms", rc, chunk_idx, chunk_ms);
+            if (mem) llama_memory_clear(mem, true);
+            handle->last_tokens.clear();
             llama_batch_ext_free(batch);
             return "";
         }
+        handle->last_tokens.insert(
+            handle->last_tokens.end(),
+            prompt_tokens.begin() + processed,
+            prompt_tokens.begin() + processed + chunk
+        );
         LOGI("run_gen[PREFILL]: chunk=%d ok em %lld ms (%.1f tok/s)",
              chunk_idx, chunk_ms, chunk_ms > 0 ? (chunk * 1000.0) / static_cast<double>(chunk_ms) : 0.0);
         n_pos += chunk;
@@ -336,8 +376,8 @@ std::string run_generation_core(
         chunk_idx++;
     }
     const long long prefill_ms = elapsed_ms(t_prefill_start);
-    LOGI("run_gen[PREFILL]: concluido em %lld ms (%d chunks, %d tokens)",
-         prefill_ms, chunk_idx, actual_tokens);
+    LOGI("run_gen[PREFILL]: concluido em %lld ms (%d chunks, %d novos de %d tokens)",
+         prefill_ms, chunk_idx, actual_tokens - common_prefix, actual_tokens);
 
     // 3. Geração
     auto resolve_special_token = [&](const char* tok_str) -> llama_token {
@@ -417,7 +457,6 @@ std::string run_generation_core(
         }
         generated_count++;
 
-        // Prepara o batch com o token recém-amostrado ANTES de decodificar
         fill_batch_ext(batch, &new_token_id, 1, n_pos, true);
         n_pos += 1;
 
@@ -427,8 +466,11 @@ std::string run_generation_core(
             stop_reason = "decode_error";
             LOGE("run_gen[GERACAO]: ERRO llama_process rc=%d no token=%d apos %lld ms",
                  rc, generated_count, step_ms);
+            if (mem) llama_memory_clear(mem, true);
+            handle->last_tokens.clear();
             break;
         }
+        handle->last_tokens.push_back(new_token_id);
 
         if (generated_count == 1 || generated_count % 8 == 0 || generated_count == reserve_gen) {
             const long long gen_elapsed = elapsed_ms(t_gen_start);
