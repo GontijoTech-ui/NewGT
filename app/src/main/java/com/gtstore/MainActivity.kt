@@ -76,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.gtstore.agent.AgentScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -97,6 +98,7 @@ enum class GTStoreScreen {
     DASHBOARD,
     CATALOGO,
     CATALOGO_CADASTRADO,
+    AGENTE,
     ADMIN,
     CONFIGURACOES
 }
@@ -426,6 +428,13 @@ fun Dashboard(
 
         item {
             RedMenuButton(
+                text = "AGENTE",
+                onClick = { onNavigate(GTStoreScreen.AGENTE) }
+            )
+        }
+
+        item {
+            RedMenuButton(
                 text = "ADMIN",
                 onClick = { onNavigate(GTStoreScreen.ADMIN) }
             )
@@ -459,6 +468,9 @@ fun GTStoreApp() {
         )
         GTStoreScreen.CATALOGO_CADASTRADO -> RegisteredCatalogScreen(
             onBack = { currentScreen = GTStoreScreen.DASHBOARD }
+        )
+        GTStoreScreen.AGENTE -> AgentScreen(
+            modifier = Modifier.fillMaxSize()
         )
         GTStoreScreen.ADMIN -> AdminScreen(
             onBack = { currentScreen = GTStoreScreen.DASHBOARD }
