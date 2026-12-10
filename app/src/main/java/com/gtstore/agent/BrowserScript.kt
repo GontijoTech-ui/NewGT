@@ -1,16 +1,15 @@
 package com.gtstore.agent
 
 /**
- * JS injetado no WebView. Gera um snapshot compacto da página (texto + até 60 elementos
- * numerados) e executa click/type/scroll por número. Além disso, grava cada ação usando
- * exatamente as mesmas regras de selector/text/href/elementIndex do PkgLinkCaptureScreen
- * e envia via AgentBridge.onAction antes que a navegação descarregue a página.
+ * JS injetado no WebView. Gera um snapshot compacto da página (texto + até 35 elementos
+ * úteis numerados) e executa click/type/scroll por número. Grava cada ação usando as
+ * mesmas regras de selector/text/href/elementIndex do PkgLinkCaptureScreen via onAction.
  */
 object BrowserScript {
     const val SOURCE = """
 (function () {
   if (window.__pp) { return; }
-  var MAX_EL = 60, MAX_TEXT = 2000;
+  var MAX_EL = 35, MAX_TEXT = 900;
   var SEL = 'a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[onclick]';
   var RECORDER_SEL = 'a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]';
 
@@ -19,9 +18,17 @@ object BrowserScript {
     var s = window.getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
   }
+  function isNoiseElement(el) {
+    var href = el.tagName === 'A' ? String(el.getAttribute('href') || '').toLowerCase() : '';
+    if (!href) return false;
+    if (href === '#' || href.indexOf('javascript:') === 0 || href.indexOf('mailto:') === 0) return true;
+    return /facebook\.com|twitter\.com|x\.com\/|instagram\.com|youtube\.com|t\.me\/|discord\.gg|whatsapp\.com|#respond|wp-login/i.test(href);
+  }
   function labelOf(el) {
+    var img = el.querySelector ? el.querySelector('img') : null;
+    var imgAlt = img ? (img.getAttribute('alt') || img.getAttribute('title') || '') : '';
     var t = el.getAttribute('aria-label') || el.innerText || el.value ||
-            el.placeholder || el.title || el.alt || '';
+            el.placeholder || el.title || el.alt || imgAlt || '';
     return String(t).replace(/\s+/g, ' ').trim().slice(0, 60);
   }
   function escapeCssId(id) {
@@ -85,15 +92,16 @@ object BrowserScript {
     var nodes = document.querySelectorAll(SEL), out = [], n = 0, i, el;
     for (i = 0; i < nodes.length && n < MAX_EL; i++) {
       el = nodes[i];
-      if (!visible(el)) { continue; }
+      if (!visible(el) || isNoiseElement(el)) { continue; }
       n++;
       el.setAttribute('data-pp', String(n));
+      var rawHref = el.tagName === 'A' ? (el.getAttribute('href') || '') : '';
       out.push({
         ref: n,
         tag: el.tagName.toLowerCase(),
         type: el.type ? String(el.type) : undefined,
         label: labelOf(el),
-        href: el.tagName === 'A' ? el.getAttribute('href') || undefined : undefined,
+        href: rawHref ? rawHref.slice(0, 100) : undefined,
         sensitive: sensitive(el),
         disabled: !!el.disabled
       });
