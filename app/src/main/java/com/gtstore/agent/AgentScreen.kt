@@ -1,7 +1,7 @@
 package com.gtstore.agent
 
-import android.net.Uri
 import android.graphics.Color
+import android.net.Uri
 import android.provider.OpenableColumns
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -61,6 +61,12 @@ private const val AGENT_CTX = 4096
 private const val AGENT_BATCH = 512
 private const val AGENT_THREADS = 6 // ~80% dos núcleos de um aparelho de 8 núcleos
 
+private val DEFAULT_AGENT_HOSTS = listOf(
+    "superpsx.com",
+    "mocha.my",
+    "akirabox.com"
+)
+
 private class AskState(
     val message: String,
     val positiveLabel: String,
@@ -69,7 +75,7 @@ private class AskState(
 
 private fun buildCatalogSummaryForAgent(
     catalogManager: CatalogManager,
-    maxItems: Int = 70
+    maxItems: Int = 5
 ): String {
     val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
     if (items.isEmpty()) {
@@ -169,6 +175,10 @@ fun AgentScreen(modifier: Modifier = Modifier) {
             running = true
             log.clear()
             try {
+                Allowlist.seed(task)
+                DEFAULT_AGENT_HOSTS.forEach { host -> Allowlist.allow(host) }
+                appendLog("Allowlist ativa: ${Allowlist.hosts().joinToString(", ")}")
+
                 val st = LocalAIEngine.status.value
                 if (st.nCtx < AGENT_CTX || st.nBatch < AGENT_BATCH || st.nThreads != AGENT_THREADS) {
                     LocalAIEngine.updateRuntimeConfig(
@@ -188,17 +198,20 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                     val stage = currentStage
                     val stageTask = FormiguinhaTask(title = task, stage = stage)
                     val baseStageGoal = FormiguinhaPlanner.buildStageGoal(stageTask, catalogManager)
-                    val catalogSummary = buildCatalogSummaryForAgent(catalogManager)
+                    val catalogSummary = buildCatalogSummaryForAgent(catalogManager, maxItems = 5)
                     val fullGoal = "$baseStageGoal\n\n$catalogSummary"
 
                     val llmBridge = object : AgentLlm {
                         override suspend fun next(prompt: String): String {
-                            return LocalAIEngine.generate(
+                            appendLog("A gerar resposta do LLM (prompt=${prompt.length} chars)...")
+                            val response = LocalAIEngine.generate(
                                 context = appContext,
                                 prompt = prompt,
-                                maxTokens = 512,
+                                maxTokens = 256,
                                 temperature = 0.2f
                             )
+                            appendLog("Resposta LLM recebida (${response.length} chars).")
+                            return response
                         }
 
                         override fun stop() {
@@ -389,7 +402,6 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                     )
                     isFocusable = false
                     isFocusableInTouchMode = false
-                    // WebView vazio é branco: nasce com fundo preto e conteúdo escuro.
                     setBackgroundColor(Color.BLACK)
                     runCatching { controller.attach(this) }
                         .onFailure { appendLog("Erro no attach do WebView: ${it.message}") }
