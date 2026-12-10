@@ -10,16 +10,21 @@ object Allowlist {
     private val hosts = LinkedHashSet<String>()
     private val URL_RE = Regex("https?://[^\\s<>\"')]+", RegexOption.IGNORE_CASE)
     private val DOMAIN_RE = Regex("\\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}\\b", RegexOption.IGNORE_CASE)
+    private val TRAILING_PUNCT = Regex("[,.;:!?\\])}>]+$")
 
-    private fun norm(h: String) = h.lowercase().removePrefix("www.")
+    private fun norm(h: String) = h.lowercase().removePrefix("www.").trimEnd('.')
 
     @Synchronized
     fun seed(userText: String) {
         hosts.clear()
         URL_RE.findAll(userText).forEach { m ->
-            try { URI(m.value).host?.let { hosts.add(norm(it)) } } catch (_: Exception) { }
+            val cleanedUrl = m.value.replace(TRAILING_PUNCT, "")
+            try { URI(cleanedUrl).host?.let { hosts.add(norm(it)) } } catch (_: Exception) { }
         }
-        DOMAIN_RE.findAll(userText).forEach { hosts.add(norm(it.value)) }
+        DOMAIN_RE.findAll(userText).forEach { m ->
+            val cleanedHost = norm(m.value)
+            if (cleanedHost.isNotBlank()) hosts.add(cleanedHost)
+        }
     }
 
     @Synchronized
@@ -37,4 +42,3 @@ object Allowlist {
         return hosts.any { h == it || h.endsWith(".$it") }
     }
 }
-
