@@ -1,447 +1,261 @@
 package com.gtstore.agent
 
-import android.graphics.Color
-import android.net.Uri
-import android.provider.OpenableColumns
-import android.view.ViewGroup
-import android.webkit.WebView
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import com.gtstore.AppLogger
-import com.gtstore.CardBlack
-import com.gtstore.CatalogManager
-import com.gtstore.LocalAIEngine
-import com.gtstore.PureBlack
-import com.gtstore.RedAccent
-import com.gtstore.TextMuted
-import com.gtstore.TextWhite
-import com.gtstore.WebActionRecorder
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.launch
+/**
+ * JS injetado no WebView. Ignora o topo/menus/rodapé (header/nav/footer/sidebar),
+ * unifica links duplicados do mesmo jogo (capa + título) em um único [ref] com o título
+ * visível e prioriza elementos na altura atual do scroll. Mantém 100% das regras de
+ * gravação do PkgLinkCaptureScreen via onAction.
+ */
+object BrowserScript {
+    const val SOURCE = """
+(function () {
+  if (window.__pp) { return; }
+  var MAX_EL = 35, MAX_TEXT = 900;
+  var SEL = 'a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[onclick]';
+  var RECORDER_SEL = 'a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]';
 
-/** Configuração para S25+ (12 GB RAM) com GBNF ativo. */
-private const val AGENT_CTX = 4096
-private const val AGENT_BATCH = 512
-private const val AGENT_THREADS = 4
-private const val AGENT_MAX_TOKENS = 220
-private const val AGENT_START_URL = "https://www.superpsx.com/category/ps4/"
-
-private val DEFAULT_AGENT_HOSTS = listOf(
-    "superpsx.com",
-    "mocha.my",
-    "akirabox.com"
-)
-
-private class AskState(
-    val message: String,
-    val positiveLabel: String,
-    val answer: CompletableDeferred<Boolean>
-)
-
-private fun buildCatalogSummaryForAgent(
-    catalogManager: CatalogManager,
-    maxItems: Int = 5
-): String {
-    val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
-    if (items.isEmpty()) {
-        return "Catálogo atual: vazio (nenhum jogo, update ou DLC cadastrado ainda)."
+  function visible(el) {
+    var r = el.getBoundingClientRect();
+    var s = window.getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+  }
+  function isNoiseElement(el) {
+    var href = el.tagName === 'A' ? String(el.getAttribute('href') || '').toLowerCase() : '';
+    if (!href) return false;
+    if (href === '#' || href.indexOf('javascript:') === 0 || href.indexOf('mailto:') === 0) return true;
+    return /facebook\.com|twitter\.com|x\.com\/|instagram\.com|youtube\.com|t\.me\/|discord\.gg|whatsapp\.com|#respond|wp-login/i.test(href);
+  }
+  function isChrome(el) {
+    return !!(el.closest && el.closest(
+      'header, nav, footer, aside, .header, #header, .footer, #footer, ' +
+      '.penci-header-wrap, .navigation, #navigation, .top-bar, .topbar, ' +
+      '.sidebar, [role="banner"], [role="navigation"], [role="contentinfo"]'
+    ));
+  }
+  function labelOf(el) {
+    var img = el.querySelector ? el.querySelector('img') : null;
+    var imgAlt = img ? (img.getAttribute('alt') || img.getAttribute('title') || '') : '';
+    var t = el.getAttribute('aria-label') || el.innerText || el.value ||
+            el.placeholder || el.title || el.alt || imgAlt || '';
+    return String(t).replace(/\s+/g, ' ').trim().slice(0, 60);
+  }
+  function escapeCssId(id) {
+    if (typeof CSS !== 'undefined' && CSS.escape) {
+      return CSS.escape(id);
     }
-
-    val preview = items.takeLast(maxItems).joinToString("\n") { item ->
-        val src = item.sourceUrl.takeIf { it.isNotBlank() }?.let { " | origem: $it" }.orEmpty()
-        "- [${item.type}] ${item.title} (${item.contentId}, v=${item.version.ifBlank { "-" }})$src"
-    }
-
-    val omitted = (items.size - maxItems).coerceAtLeast(0)
-    val extraNote = if (omitted > 0) "\n(+$omitted itens anteriores omitidos por limite de contexto)" else ""
-
-    return "Itens já existentes no catálogo (${items.size} no total) — evite duplicar ou cadastrar o que já consta aqui:\n$preview$extraNote"
-}
-
-@Composable
-fun AgentScreen(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val appContext = remember(context) { context.applicationContext }
-    val scope = rememberCoroutineScope()
-    val view = LocalView.current
-    val modelStatus by LocalAIEngine.status.collectAsState()
-
-    var goal by remember { mutableStateOf("") }
-    var autoChainStages by remember { mutableStateOf(true) }
-    var running by remember { mutableStateOf(false) }
-    var job by remember { mutableStateOf<Job?>(null) }
-    var ask by remember { mutableStateOf<AskState?>(null) }
-    val log = remember { mutableStateOf(listOf<String>()) }
-    val listState = rememberLazyListState()
-
-    fun appendLog(line: String) {
-        log.value = log.value + line
-        runCatching { LocalAIEngine.writeLogToDownloads(appContext, "[Agent] $line") }
-            .onFailure { runCatching { AppLogger.log("[Agent] $line") } }
-    }
-
-    val catalogManager = remember(appContext) { CatalogManager(appContext) }
-
-    val controller = remember(appContext) {
-        BrowserController(appContext) { message, positive ->
-            val answer = CompletableDeferred<Boolean>()
-            ask = AskState(message, positive, answer)
-            try {
-                answer.await()
-            } finally {
-                ask = null
-            }
+    return String(id).replace(/([^a-zA-Z0-9_-])/g, '\\$1');
+  }
+  function buildRecorderSelector(el) {
+    if (!el || el.nodeType !== 1) return '';
+    if (el.id) return '#' + escapeCssId(el.id);
+    var parts = [];
+    var cur = el;
+    while (cur && cur.nodeType === 1 && cur.tagName.toLowerCase() !== 'html') {
+      var part = cur.tagName.toLowerCase();
+      if (cur.id) {
+        part = '#' + escapeCssId(cur.id);
+        parts.unshift(part);
+        break;
+      }
+      var parent = cur.parentElement;
+      if (parent) {
+        var children = parent.children;
+        var sameTag = [];
+        for (var j = 0; j < children.length; j++) {
+          if (children[j].tagName === cur.tagName) sameTag.push(children[j]);
         }
-    }
-
-    fun resolveDisplayName(uri: Uri): String {
-        return runCatching {
-            appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                }
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: (uri.lastPathSegment ?: "model.gguf")
-    }
-
-    val pickModelLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val fileName = resolveDisplayName(uri)
-        LocalAIEngine.persistModelUri(appContext, uri, fileName)
-        scope.launch {
-            appendLog("A copiar e a carregar o modelo: $fileName…")
-            val loaded = LocalAIEngine.ensureModelLoaded(appContext)
-            appendLog(
-                if (loaded) "Modelo pronto na memória interna: $fileName"
-                else "Falha ao carregar o modelo: ${LocalAIEngine.status.value.detail}"
-            )
+        if (sameTag.length > 1) {
+          var idx = sameTag.indexOf(cur) + 1;
+          part += ':nth-of-type(' + idx + ')';
         }
+      }
+      parts.unshift(part);
+      cur = parent;
     }
-
-    LaunchedEffect(appContext) {
-        runCatching { LocalAIEngine.initializeFromPreferences(appContext) }
-            .onFailure { appendLog("Erro ao inicializar preferências do modelo: ${it.message}") }
+    return parts.join(' > ');
+  }
+  function recorderText(el) {
+    var t = el.innerText || el.textContent || el.value ||
+            el.getAttribute('aria-label') || el.getAttribute('title') || '';
+    return String(t).trim().replace(/\s+/g, ' ').slice(0, 120);
+  }
+  function recorderIndex(el) {
+    var allClickable = document.querySelectorAll(RECORDER_SEL);
+    for (var i = 0; i < allClickable.length; i++) {
+      if (allClickable[i] === el) return i;
     }
-
-    LaunchedEffect(running) { view.keepScreenOn = running }
-    LaunchedEffect(log.value.size) {
-        if (log.value.isNotEmpty()) listState.animateScrollToItem(log.value.size - 1)
+    return -1;
+  }
+  function sensitive(el) {
+    var t = String(el.type || '').toLowerCase();
+    var ac = String(el.getAttribute('autocomplete') || '').toLowerCase();
+    var id = String((el.name || '') + ' ' + (el.id || ''));
+    return t === 'password' || /^cc-|one-time-code/.test(ac) ||
+           /card|cvv|cvc|senha|password|cpf|token|otp/i.test(id);
+  }
+  function extractPageText() {
+    var root = document.querySelector('main, article, #spsx-v1-0, .penci-wrapper-posts-content, #main') || document.body;
+    var raw = String((root && root.innerText) ? root.innerText : (document.body ? document.body.innerText : ''))
+      .replace(/\n{3,}/g, '\n\n').trim();
+    if (raw.length < 80 && document.body) {
+      raw = String(document.body.innerText || '').replace(/\n{3,}/g, '\n\n').trim();
     }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            job?.cancel()
-            runCatching { LocalAIEngine.cancelGeneration() }
-        }
+    if (raw.length <= MAX_TEXT) return raw;
+    var de = document.documentElement;
+    var scrollMax = Math.max(1, de.scrollHeight - window.innerHeight);
+    if (window.scrollY > 80) {
+      var ratio = Math.min(0.85, Math.max(0, window.scrollY / scrollMax));
+      var start = Math.floor((raw.length - MAX_TEXT) * ratio);
+      return raw.slice(start, start + MAX_TEXT);
     }
-
-    fun start() {
-        val task = goal.trim()
-        if (task.isEmpty() || running) return
-        job = scope.launch {
-            running = true
-            log.value = emptyList()
-            try {
-                Allowlist.seed(task)
-                DEFAULT_AGENT_HOSTS.forEach { host -> Allowlist.allow(host) }
-                appendLog("Allowlist ativa: ${Allowlist.hosts().joinToString(", ")}")
-
-                val st = LocalAIEngine.status.value
-                if (st.nCtx != AGENT_CTX || st.nBatch != AGENT_BATCH || st.nThreads != AGENT_THREADS) {
-                    LocalAIEngine.updateRuntimeConfig(
-                        appContext, nCtx = AGENT_CTX, nThreads = AGENT_THREADS, nBatch = AGENT_BATCH
-                    )
-                }
-                appendLog("A carregar o modelo…")
-                if (!LocalAIEngine.ensureModelLoaded(appContext)) {
-                    appendLog("Modelo não carregou: ${LocalAIEngine.status.value.detail}")
-                    return@launch
-                }
-
-                var currentStage: FormiguinhaStage? = FormiguinhaStage.BASE
-                var completedAnyStage = false
-
-                while (currentStage != null) {
-                    val stage = currentStage
-                    val stageTask = FormiguinhaTask(title = task, stage = stage)
-                    val recipeHint = WebActionRecorder.buildAdaptiveModelHint(appContext)
-                    val baseStageGoal = FormiguinhaPlanner.buildStageGoal(
-                        task = stageTask,
-                        catalogManager = catalogManager,
-                        recipeModelHint = recipeHint
-                    )
-                    val catalogSummary = buildCatalogSummaryForAgent(catalogManager, maxItems = 5)
-                    val fullGoal = "$baseStageGoal\n\n$catalogSummary"
-
-                    val baseLlm = LocalAgentLlm(
-                        context = appContext,
-                        maxTokens = AGENT_MAX_TOKENS,
-                        temperature = 0.1f
-                    )
-
-                    val llmBridge = object : AgentLlm {
-                        override suspend fun next(prompt: String): String {
-                            appendLog("A gerar resposta do LLM com GBNF (prompt=${prompt.length} chars, maxTokens=$AGENT_MAX_TOKENS)...")
-                            val response = baseLlm.next(prompt)
-                            appendLog("Resposta LLM recebida (${response.length} chars).")
-                            return response
-                        }
-
-                        override fun stop() {
-                            baseLlm.stop()
-                        }
-                    }
-
-                    val loop = AgentLoop(
-                        llm = llmBridge,
-                        browser = controller,
-                        format = Phi4Format
-                    )
-
-                    var stageSucceeded = false
-                    loop.run(fullGoal, startUrl = AGENT_START_URL)
-                        .catch { e ->
-                            appendLog("Erro na execução: ${e.message ?: "falha desconhecida"}")
-                        }
-                        .collect { event ->
-                            when (event) {
-                                is AgentEvent.TurnStarted -> {
-                                    appendLog("Turno ${event.n + 1} [${stage.label}]")
-                                }
-                                is AgentEvent.Thought -> {
-                                    appendLog("Pensamento: ${event.text}")
-                                }
-                                is AgentEvent.ActionStarted -> {
-                                    appendLog("Ação: ${event.description}")
-                                }
-                                is AgentEvent.Observation -> {
-                                    val prefix = if (event.ok) "OK" else "Aviso"
-                                    appendLog("$prefix: ${event.preview}")
-                                }
-                                is AgentEvent.Final -> {
-                                    stageSucceeded = true
-                                    completedAnyStage = true
-                                    appendLog("Etapa concluída: ${event.summary}")
-                                }
-                                is AgentEvent.Stopped -> {
-                                    if (event.reason == StopReason.DONE) {
-                                        stageSucceeded = true
-                                        completedAnyStage = true
-                                    }
-                                    appendLog("Parado: ${event.reason.name}")
-                                }
-                                is AgentEvent.Failed -> {
-                                    appendLog("Falha: ${event.message}")
-                                }
-                            }
-                        }
-
-                    currentStage = if (autoChainStages && stageSucceeded) {
-                        stage.next()
-                    } else {
-                        null
-                    }
-                }
-
-                if (!completedAnyStage) {
-                    appendLog("Execução encerrada sem concluir etapas.")
-                }
-            } catch (e: CancellationException) {
-                appendLog("Execução cancelada.")
-                throw e
-            } catch (e: Exception) {
-                appendLog("Erro inesperado: ${e.message ?: "falha ao iniciar agente"}")
-            } finally {
-                running = false
-                job = null
-            }
-        }
+    return raw.slice(0, MAX_TEXT);
+  }
+  function pushDedup(list, seenHref, el) {
+    var rawHref = el.tagName === 'A' ? String(el.getAttribute('href') || '').trim() : '';
+    if (!rawHref || rawHref === '#') {
+      list.push(el);
+      return;
     }
-
-    val textFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = TextWhite,
-        unfocusedTextColor = TextWhite,
-        focusedBorderColor = RedAccent,
-        unfocusedBorderColor = TextMuted,
-        focusedLabelColor = RedAccent,
-        unfocusedLabelColor = TextMuted,
-        cursorColor = RedAccent
-    )
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PureBlack)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(text = "Agente Web / Catálogo", color = TextWhite)
-
-        Text(
-            text = "Modelo: ${modelStatus.displayName.ifBlank { "Nenhum selecionado" }} " +
-                "(ctx=${modelStatus.nCtx}, threads=${modelStatus.nThreads})",
-            color = TextMuted
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = { pickModelLauncher.launch(arrayOf("*/*")) },
-                enabled = !running,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Selecionar .gguf", color = TextWhite)
-            }
-
-            if (running) {
-                OutlinedButton(
-                    onClick = {
-                        job?.cancel()
-                        LocalAIEngine.cancelGeneration()
-                        running = false
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Parar", color = TextWhite)
-                }
-            } else {
-                Button(
-                    onClick = { start() },
-                    enabled = goal.isNotBlank(),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Executar", color = TextWhite)
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(
-                checked = autoChainStages,
-                onCheckedChange = { autoChainStages = it },
-                enabled = !running
-            )
-            Text(
-                text = "Encadear etapas automaticamente (Base / Update / DLC)",
-                color = TextWhite
-            )
-        }
-
-        OutlinedTextField(
-            value = goal,
-            onValueChange = { goal = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            enabled = !running,
-            colors = textFieldColors,
-            label = { Text("Objetivo / Jogo") },
-            placeholder = { Text("Ex.: God of War Ragnarök", color = TextMuted) }
-        )
-
-        val currentAsk = ask
-        if (currentAsk != null) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = CardBlack)
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(text = currentAsk.message, color = TextWhite)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { currentAsk.answer.complete(true) }) {
-                            Text(currentAsk.positiveLabel.ifBlank { "Confirmar" }, color = TextWhite)
-                        }
-                        OutlinedButton(onClick = { currentAsk.answer.complete(false) }) {
-                            Text("Cancelar", color = TextWhite)
-                        }
-                    }
-                }
-            }
-        }
-
-        AndroidView(
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    isFocusable = false
-                    isFocusableInTouchMode = false
-                    setBackgroundColor(Color.BLACK)
-                    runCatching { controller.attach(this) }
-                        .onFailure { appendLog("Erro no attach do WebView: ${it.message}") }
-                    loadDataWithBaseURL(
-                        null,
-                        "<html><body style='background:#000'></body></html>",
-                        "text/html", "utf-8", null
-                    )
-                }
-            },
-            onRelease = { wv ->
-                runCatching { controller.detach() }
-                runCatching { wv.destroy() }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(200.dp)
-        )
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items(log.value) { line ->
-                Text(text = line, color = TextWhite)
-            }
-        }
+    var key = 'u_' + rawHref;
+    if (typeof seenHref[key] === 'number') {
+      var prevIdx = seenHref[key];
+      var prevLabel = labelOf(list[prevIdx]);
+      var curLabel = labelOf(el);
+      if (curLabel.length > prevLabel.length) {
+        list[prevIdx] = el;
+      }
+      return;
     }
+    seenHref[key] = list.length;
+    list.push(el);
+  }
+  function snapshot(lastAction) {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-pp]'), function (e) {
+      e.removeAttribute('data-pp');
+    });
+    var nodes = document.querySelectorAll(SEL);
+    var mainNodes = [], chromeNodes = [];
+    var seenMain = {}, seenChrome = {};
+    var i, el;
+    var scrolled = window.scrollY > 60;
+    for (i = 0; i < nodes.length; i++) {
+      el = nodes[i];
+      if (!visible(el) || isNoiseElement(el)) { continue; }
+      if (isChrome(el)) {
+        pushDedup(chromeNodes, seenChrome, el);
+      } else {
+        if (scrolled) {
+          var r = el.getBoundingClientRect();
+          if (r.bottom < -40) continue;
+        }
+        pushDedup(mainNodes, seenMain, el);
+      }
+    }
+    var ordered = mainNodes.length > 0 ? mainNodes : chromeNodes;
+    var out = [], n = 0;
+    for (i = 0; i < ordered.length && n < MAX_EL; i++) {
+      el = ordered[i];
+      n++;
+      el.setAttribute('data-pp', String(n));
+      var rawHref = el.tagName === 'A' ? (el.getAttribute('href') || '') : '';
+      out.push({
+        ref: n,
+        tag: el.tagName.toLowerCase(),
+        type: el.type ? String(el.type) : undefined,
+        label: labelOf(el),
+        href: rawHref ? rawHref.slice(0, 100) : undefined,
+        sensitive: sensitive(el),
+        disabled: !!el.disabled
+      });
+    }
+    var de = document.documentElement;
+    return {
+      url: location.href,
+      title: document.title || '',
+      text: extractPageText(),
+      elements: out,
+      scrollY: Math.round(window.scrollY),
+      scrollMax: Math.max(0, de.scrollHeight - window.innerHeight),
+      lastAction: lastAction || null
+    };
+  }
+  function byRef(ref) {
+    var el = document.querySelector('[data-pp="' + ref + '"]');
+    if (!el) { throw new Error('elemento [' + ref + '] não existe; use read para atualizar a lista'); }
+    return el;
+  }
+  function setValue(el, text) {
+    var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    var setter = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (setter && setter.set) { setter.set.call(el, text); } else { el.value = text; }
+    el.dispatchEvent(new Event('input', {bubbles: true}));
+    el.dispatchEvent(new Event('change', {bubbles: true}));
+  }
+  function notifyAction(info) {
+    try {
+      if (window.AgentBridge && window.AgentBridge.onAction) {
+        window.AgentBridge.onAction(JSON.stringify(info));
+      }
+    } catch (e) {}
+  }
+  function run(cmd) {
+    if (cmd.op === 'click') {
+      var c = byRef(cmd.ref);
+      var target = (c.closest && c.closest(RECORDER_SEL)) ? c.closest(RECORDER_SEL) : c;
+      var info = {
+        pageUrl: location.href || '',
+        selector: buildRecorderSelector(target),
+        text: recorderText(target),
+        href: target.href || target.getAttribute('href') || '',
+        tag: (target.tagName || '').toLowerCase(),
+        elementIndex: recorderIndex(target)
+      };
+      notifyAction(info);
+      c.scrollIntoView({block: 'center'});
+      c.click();
+      return info;
+    } else if (cmd.op === 'type') {
+      var t = byRef(cmd.ref);
+      var infoType = {
+        pageUrl: location.href || '',
+        selector: buildRecorderSelector(t),
+        text: String(cmd.text).slice(0, 120),
+        href: '',
+        tag: (t.tagName || '').toLowerCase(),
+        elementIndex: recorderIndex(t)
+      };
+      if (cmd.submit) {
+        notifyAction(infoType);
+      }
+      t.focus();
+      setValue(t, String(cmd.text));
+      if (cmd.submit) {
+        if (t.form && t.form.requestSubmit) { t.form.requestSubmit(); }
+        else if (t.form) { t.form.submit(); }
+        else { t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', keyCode: 13, bubbles: true})); }
+      }
+      return infoType;
+    } else if (cmd.op === 'scroll') {
+      window.scrollBy(0, (cmd.direction === 'up' ? -1 : 1) * Math.round(window.innerHeight * 0.8));
+    }
+    return null;
+  }
+  window.__pp = function (id, cmd) {
+    var posted = false;
+    function post(p) {
+      if (posted) { return; }
+      posted = true;
+      AgentBridge.post(JSON.stringify(Object.assign({id: id}, p)));
+    }
+    try {
+      var actionInfo = run(cmd);
+      var delay = (cmd.op === 'read') ? 0 : (cmd.expectsNav ? 900 : 450);
+      setTimeout(function () {
+        try { post({ok: true, data: snapshot(actionInfo)}); } catch (e) { post({ok: false, error: String(e.message || e)}); }
+      }, delay);
+    } catch (e) { post({ok: false, error: String(e.message || e)}); }
+  };
+})();
+true;
+"""
 }
