@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.gtstore.CatalogManager
 import com.gtstore.LocalAIEngine
-import com.gtstore.LocalModelState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
@@ -171,131 +171,210 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                     val stageTask = FormiguinhaTask(title = task, stage = currentStage)
                     val baseStageGoal = FormiguinhaPlanner.buildStageGoal(stageTask, catalogManager)
                     val catalogSummary = buildCatalogSummaryForAgent(catalogManager)
-                    val enrichedGoal = buildString {
-                        append(baseStageGoal)
-                        append("\n\n")
-                        append(catalogSummary)
-                        append("\n\nInstruções adicionais: priorize jogos PS4, updates e DLCs que não estejam listados acima. ")
-                        append("Ao salvar uma receita com save_recipe, use sempre a URL da página do jogo em superpsx.com.")
+                    val fullGoal = "$baseStageGoal\n\n$catalogSummary"
+
+                    val llmBridge = object : AgentLlm {
+                        override suspend fun next(prompt: String): String {
+                            return LocalAIEngine.generate(
+                                context = appContext,
+                                prompt = prompt,
+                                maxTokens = 512,
+                                temperature = 0.2f
+                            )
+                        }
+
+                        override fun stop() {
+                            LocalAIEngine.cancelGeneration()
+                        }
                     }
 
-                    Allowlist.seed(enrichedGoal)
-                    log.add("── Etapa: ${currentStage.label} ($task) ──")
-                    log.add("Sites permitidos: " + Allowlist.hosts().joinToString(", ").ifEmpty { "nenhum (cite um site no pedido)" })
+                    val loop = AgentLoop(
+                        llm = llmBridge,
+                        browser = controller,
+                        format = Phi4Format
+                    )
 
-                    var stopReason: StopReason? = null
-                    var hadFailure = false
-
-                    AgentLoop(LocalAgentLlm(appContext), controller).run(enrichedGoal)
-                        .catch {
-                            hadFailure = true
-                            log.add("Erro: ${it.message}")
+                    var stageSucceeded = false
+                    loop.run(fullGoal)
+                        .catch { e ->
+                            log.add("Erro na execução: ${e.message ?: "falha desconhecida"}")
                         }
-                        .collect { ev ->
-                            when (ev) {
-                                is AgentEvent.TurnStarted -> Unit
-                                is AgentEvent.Thought -> log.add("💭 ${ev.text}")
-                                is AgentEvent.ActionStarted -> log.add("▶ ${ev.description}")
-                                is AgentEvent.Observation -> log.add((if (ev.ok) "✓ " else "✗ ") + ev.preview)
-                                is AgentEvent.Final -> log.add("✅ ${ev.summary}")
+                        .collect { event ->
+                            when (event) {
+                                is AgentEvent.TurnStarted -> {
+                                    log.add("Turno ${event.n + 1} [${currentStage.label}]")
+                                }
+                                is AgentEvent.Thought -> {
+                                    log.add("Pensamento: ${event.text}")
+                                }
+                                is AgentEvent.ActionStarted -> {
+                                    log.add("Ação: ${event.description}")
+                                }
+                                is AgentEvent.Observation -> {
+                                    val prefix = if (event.ok) "OK" else "Aviso"
+                                    log.add("$prefix: ${event.preview}")
+                                }
+                                is AgentEvent.Final -> {
+                                    stageSucceeded = true
+                                    completedAnyStage = true
+                                    log.add("Etapa concluída: ${event.summary}")
+                                }
                                 is AgentEvent.Stopped -> {
-                                    stopReason = ev.reason
-                                    log.add("Fim da etapa (${currentStage?.label}): ${ev.reason}")
+                                    if (event.reason == StopReason.DONE) {
+                                        stageSucceeded = true
+                                        completedAnyStage = true
+                                    }
+                                    log.add("Parado: ${event.reason.name}")
                                 }
                                 is AgentEvent.Failed -> {
-                                    hadFailure = true
-                                    log.add("Erro: ${ev.message}")
+                                    log.add("Falha: ${event.message}")
                                 }
                             }
                         }
 
-                    if (hadFailure || stopReason != StopReason.DONE) {
-                        log.add("Ciclo interrompido na etapa ${currentStage.label} (motivo: ${stopReason ?: "falha"}). ")
-                        break
+                    currentStage = if (autoChainStages && stageSucceeded) {
+                        currentStage.next()
+                    } else {
+                        null
                     }
-
-                    completedAnyStage = true
-                    currentStage = if (autoChainStages) currentStage.next() else null
                 }
 
-                if (completedAnyStage && currentStage == null) {
-                    log.add("🏁 Ciclo formiguinha concluído para: $task")
+                if (!completedAnyStage) {
+                    log.add("Execução encerrada sem concluir etapas.")
                 }
+            } catch (e: CancellationException) {
+                log.add("Execução cancelada.")
+                throw e
+            } catch (e: Exception) {
+                log.add("Erro inesperado: ${e.message ?: "falha ao iniciar agente"}")
             } finally {
                 running = false
+                job = null
             }
         }
     }
 
-    Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = goal,
-            onValueChange = { goal = it },
-            enabled = !running,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Título PS4 ou tarefa (cite o site)") },
-            minLines = 2
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(text = "Agente Web / Catálogo")
+
+        Text(
+            text = "Modelo: ${modelStatus.displayName.ifBlank { "Nenhum selecionado" }} " +
+                "(ctx=${modelStatus.nCtx}, threads=${modelStatus.nThreads})"
         )
+
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = { pickModelLauncher.launch(arrayOf("*/*")) },
+                enabled = !running,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Selecionar .gguf")
+            }
+
+            if (running) {
+                OutlinedButton(
+                    onClick = {
+                        job?.cancel()
+                        LocalAIEngine.cancelGeneration()
+                        running = false
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Parar")
+                }
+            } else {
+                Button(
+                    onClick = { start() },
+                    enabled = goal.isNotBlank(),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Executar")
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Checkbox(
                 checked = autoChainStages,
                 onCheckedChange = { autoChainStages = it },
                 enabled = !running
             )
-            Text("Encadear BASE → UPDATE → DLC automaticamente")
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!running) {
-                Button(onClick = { start() }, enabled = goal.isNotBlank()) { Text("Iniciar") }
-                OutlinedButton(
-                    onClick = {
-                        pickModelLauncher.launch(
-                            arrayOf("application/octet-stream", "application/x-gguf", "*/*")
-                        )
-                    }
-                ) {
-                    Text(
-                        if (modelStatus.state == LocalModelState.NOT_SELECTED && modelStatus.uriString.isBlank()) {
-                            "Escolher GGUF"
-                        } else {
-                            "Trocar GGUF"
-                        }
-                    )
-                }
-            } else {
-                OutlinedButton(onClick = {
-                    job?.cancel()
-                    LocalAIEngine.cancelGeneration()
-                }) { Text("Parar") }
-            }
-        }
-        Text(modelStatus.detail)
-
-        ask?.let { a ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(a.message)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { a.answer.complete(true) }) { Text(a.positiveLabel) }
-                        OutlinedButton(onClick = { a.answer.complete(false) }) { Text("Negar") }
-                    }
-                }
-            }
+            Text(text = "Encadear etapas automaticamente (Base / Update / DLC)")
         }
 
-        // Fica visível de propósito: acompanhas, resolves login/captcha e o Android não pausa o WebView.
-        AndroidView(
-            modifier = Modifier.fillMaxWidth().height(260.dp),
-            factory = { ctx -> WebView(ctx).also { controller.attach(it) } },
-            onRelease = { controller.detach(); it.destroy() }
+        OutlinedTextField(
+            value = goal,
+            onValueChange = { goal = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            enabled = !running,
+            label = { Text("Objetivo / Jogo") },
+            placeholder = { Text("Ex.: God of War Ragnarök") }
         )
 
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
-            items(log) { line -> Text(line, modifier = Modifier.padding(vertical = 2.dp)) }
+        val currentAsk = ask
+        if (currentAsk != null) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(text = currentAsk.message)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { currentAsk.answer.complete(true) }) {
+                            Text(currentAsk.positiveLabel.ifBlank { "Confirmar" })
+                        }
+                        OutlinedButton(onClick = { currentAsk.answer.complete(false) }) {
+                            Text("Cancelar")
+                        }
+                    }
+                }
+            }
+        }
+
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).also { wv ->
+                    controller.attach(wv)
+                }
+            },
+            onRelease = {
+                controller.detach()
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+        )
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            items(log) { line ->
+                Text(text = line)
+            }
         }
     }
 }
+```[span_4](start_span)[span_4](end_span)[span_5](start_span)[span_5](end_span)[span_6](start_span)[span_6](end_span)[span_7](start_span)[span_7](end_span)
+
+### O que foi reunido neste ficheiro
+* **Configuração e carregamento do modelo:** inicializa o `LocalAIEngine`, permite escolher o ficheiro `.gguf` via SAF e ajusta `nCtx = 4096`, `nBatch = 512` e `nThreads = 6` antes de iniciar[span_8](start_span)[span_8](end_span)[span_9](start_span)[span_9](end_span).
+* **Ciclo de etapas e `AgentLoop`:** encadeia `FormiguinhaStage` usando `FormiguinhaPlanner.buildStageGoal(...)`, o resumo actual do `CatalogManager` e o `AgentLoop` com `Phi4Format`[span_10](start_span)[span_10](end_span)[span_11](start_span)[span_11](end_span)[span_12](start_span)[span_12](end_span).
+* **Interface Compose:** inclui botões de **Selecionar .gguf**, **Executar** / **Parar**, caixa de encadeamento automático, campo de objetivo, diálogo de confirmação (`AskState`), `WebView` ligado via `controller.attach` / `controller.detach` e lista de logs[span_13](start_span)[span_13](end_span)[span_14](start_span)[span_14](end_span)[span_15](start_span)[span_15](end_span).
+
+Se quiser que eu gere também algum dos outros ficheiros completos (como `MainActivity.kt` com a rota `AGENTE`, `BrowserController.kt` ou `AgentProtocol.kt`), é só pedir.
