@@ -145,6 +145,21 @@ object LocalAIEngine {
         }
     }
 
+    /**
+     * Drena os logs acumulados no buffer nativo e os envia para o TXT em Downloads.
+     */
+    fun flushNativeLogs(context: Context, tagPrefix: String = "Native") {
+        if (!nativeLibraryLoaded) return
+        val raw = runCatching { nativeDrainLogs() }.getOrDefault("")
+        if (raw.isBlank()) return
+        raw.lineSequence()
+            .map { it.trimEnd('\r') }
+            .filter { it.isNotBlank() }
+            .forEach { line ->
+                writeLogToDownloads(context, "[$tagPrefix] $line")
+            }
+    }
+
     fun createOpenDocumentIntent(): Intent {
         return Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -341,6 +356,7 @@ object LocalAIEngine {
                     "[LocalAIEngine] Modelo interno: path=${modelFile.absolutePath}, size=${modelFile.length()}, canRead=${modelFile.canRead()}"
                 )
 
+                val tLoadStart = System.currentTimeMillis()
                 val handle = nativeCreateHandle()
                 val ok = nativeLoadModel(
                     handlePtr = handle,
@@ -351,9 +367,15 @@ object LocalAIEngine {
                     useMmap = false,
                     useMlock = false
                 )
+                flushNativeLogs(context, "LoadModel")
+                writeLogToDownloads(
+                    context,
+                    "[LocalAIEngine] nativeLoadModel terminou em ${System.currentTimeMillis() - tLoadStart}ms (ok=$ok)"
+                )
 
                 if (!ok) {
                     nativeDestroyHandle(handle)
+                    flushNativeLogs(context, "LoadModelErr")
                     throw IllegalStateException(
                         "llama.cpp falhou ao inicializar o modelo GGUF (ctx=$nCtx, batch=$nBatch, ram=${availMb}MB)."
                     )
@@ -374,6 +396,7 @@ object LocalAIEngine {
                 writeLogToDownloads(context, "[LocalAIEngine] Modelo pronto: $displayName")
                 true
             } catch (e: Exception) {
+                flushNativeLogs(context, "LoadModelEx")
                 closeCurrentNativeResourcesLocked()
                 val msg = e.message ?: "Erro desconhecido ao carregar GGUF"
                 _status.value = LocalModelStatus(
@@ -397,6 +420,7 @@ object LocalAIEngine {
         maxTokens: Int = 256,
         temperature: Float = 0.2f
     ): String {
+        val tReq = System.currentTimeMillis()
         val availBefore = availableRamMb(context)
         val stBefore = _status.value
         writeLogToDownloads(
@@ -406,19 +430,22 @@ object LocalAIEngine {
 
         return mutex.withLock {
             withContext(Dispatchers.IO) {
-                val t0 = System.currentTimeMillis()
+                val lockWaitMs = System.currentTimeMillis() - tReq
+                val tExec = System.currentTimeMillis()
+                flushNativeLogs(context, "PreGen")
+
                 if (!hasEnoughMemoryForInference(context, minFreeMb = 500L)) {
                     val ramNow = availableRamMb(context)
                     writeLogToDownloads(
                         context,
-                        "[LocalAIEngine.generate] Ignorado por segurança de memória (ramLivre=${ramNow}MB < 500MB)."
+                        "[LocalAIEngine.generate] Abortado: memória baixa (ramLivre=${ramNow}MB < 500MB, lockWait=${lockWaitMs}ms)."
                     )
                     return@withContext ""
                 }
                 if (nativeHandle == 0L || _status.value.state != LocalModelState.READY) {
                     writeLogToDownloads(
                         context,
-                        "[LocalAIEngine.generate] Motor não pronto: handle=${nativeHandle != 0L}, state=${_status.value.state}"
+                        "[LocalAIEngine.generate] Abortado: estado=${_status.value.state}, handle=${nativeHandle != 0L}, lockWait=${lockWaitMs}ms"
                     )
                     return@withContext ""
                 }
@@ -428,7 +455,7 @@ object LocalAIEngine {
                 val safeTemp = temperature.coerceIn(0.0f, 1.5f)
                 writeLogToDownloads(
                     context,
-                    "[LocalAIEngine.generate] Entrando em nativeGenerate: safePromptChars=${safePrompt.length}, maxTokens=$safeMax, temp=$safeTemp"
+                    "[LocalAIEngine.generate] Chamando nativeGenerate: lockWait=${lockWaitMs}ms, safePromptChars=${safePrompt.length}, maxTokens=$safeMax, temp=$safeTemp"
                 )
 
                 val out = try {
@@ -439,17 +466,23 @@ object LocalAIEngine {
                         temperature = safeTemp
                     ).trim()
                 } catch (t: Throwable) {
+                    flushNativeLogs(context, "GenEx")
                     writeLogToDownloads(
                         context,
-                        "[LocalAIEngine.generate] Exceção em nativeGenerate após ${System.currentTimeMillis() - t0}ms: ${t.javaClass.simpleName}: ${t.message}"
+                        "[LocalAIEngine.generate] Exceção em nativeGenerate após ${System.currentTimeMillis() - tExec}ms: ${t.javaClass.simpleName}: ${t.message}"
                     )
                     throw t
+                } finally {
+                    flushNativeLogs(context, "Gen")
                 }
 
-                val elapsed = System.currentTimeMillis() - t0
+                val execMs = System.currentTimeMillis() - tExec
+                val totalMs = System.currentTimeMillis() - tReq
+                val ramAfter = availableRamMb(context)
+                val preview = out.replace(Regex("\\s+"), " ").take(140)
                 writeLogToDownloads(
                     context,
-                    "[LocalAIEngine.generate] Retornou em ${elapsed}ms: outChars=${out.length}, preview=${out.replace(Regex("\\s+"), " ").take(120)}"
+                    "[LocalAIEngine.generate] Concluído: execMs=${execMs}ms, totalMs=${totalMs}ms, outChars=${out.length}, ramLivre=${ramAfter}MB, preview=\"$preview\""
                 )
                 out
             }
@@ -467,6 +500,7 @@ object LocalAIEngine {
         maxTokens: Int = 220,
         temperature: Float = 0.1f
     ): String {
+        val tReq = System.currentTimeMillis()
         val availBefore = availableRamMb(context)
         writeLogToDownloads(
             context,
@@ -475,19 +509,25 @@ object LocalAIEngine {
 
         return mutex.withLock {
             withContext(Dispatchers.IO) {
-                val t0 = System.currentTimeMillis()
+                val lockWaitMs = System.currentTimeMillis() - tReq
+                val tExec = System.currentTimeMillis()
+                flushNativeLogs(context, "PreGenC")
+
                 if (!hasEnoughMemoryForInference(context, minFreeMb = 500L)) {
-                    writeLogToDownloads(context, "[LocalAIEngine.generateConstrained] Ignorado por segurança de memória.")
+                    writeLogToDownloads(context, "[LocalAIEngine.generateConstrained] Abortado por memória baixa.")
                     return@withContext ""
                 }
                 if (nativeHandle == 0L || _status.value.state != LocalModelState.READY) {
-                    writeLogToDownloads(context, "[LocalAIEngine.generateConstrained] Motor não pronto.")
+                    writeLogToDownloads(context, "[LocalAIEngine.generateConstrained] Abortado: motor não pronto.")
                     return@withContext ""
                 }
 
                 val safeMax = maxTokens.coerceIn(16, 1024)
                 val safeTemp = temperature.coerceIn(0.0f, 1.5f)
-                writeLogToDownloads(context, "[LocalAIEngine.generateConstrained] Entrando em nativeGenerateConstrained...")
+                writeLogToDownloads(
+                    context,
+                    "[LocalAIEngine.generateConstrained] Chamando nativeGenerateConstrained: lockWait=${lockWaitMs}ms, maxTokens=$safeMax, temp=$safeTemp"
+                )
 
                 val out = try {
                     nativeGenerateConstrained(
@@ -498,16 +538,19 @@ object LocalAIEngine {
                         temperature = safeTemp
                     ).trim()
                 } catch (t: Throwable) {
+                    flushNativeLogs(context, "GenCEx")
                     writeLogToDownloads(
                         context,
-                        "[LocalAIEngine.generateConstrained] Exceção após ${System.currentTimeMillis() - t0}ms: ${t.javaClass.simpleName}: ${t.message}"
+                        "[LocalAIEngine.generateConstrained] Exceção após ${System.currentTimeMillis() - tExec}ms: ${t.javaClass.simpleName}: ${t.message}"
                     )
                     throw t
+                } finally {
+                    flushNativeLogs(context, "GenC")
                 }
 
                 writeLogToDownloads(
                     context,
-                    "[LocalAIEngine.generateConstrained] Retornou em ${System.currentTimeMillis() - t0}ms: outChars=${out.length}"
+                    "[LocalAIEngine.generateConstrained] Concluído: execMs=${System.currentTimeMillis() - tExec}ms, totalMs=${System.currentTimeMillis() - tReq}ms, outChars=${out.length}"
                 )
                 out
             }
@@ -534,6 +577,7 @@ object LocalAIEngine {
                 }
             )
             context?.let {
+                flushNativeLogs(it, "Unload")
                 writeLogToDownloads(it, "[LocalAIEngine] Modelo descarregado da memória.")
             }
         }
@@ -735,4 +779,5 @@ $linksBlock
     private external fun nativeCancelGeneration(handlePtr: Long)
     private external fun nativeUnloadModel(handlePtr: Long)
     private external fun nativeDestroyHandle(handlePtr: Long)
+    private external fun nativeDrainLogs(): String
 }
