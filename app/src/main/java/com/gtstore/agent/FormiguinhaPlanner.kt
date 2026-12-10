@@ -25,27 +25,29 @@ object FormiguinhaPlanner {
     fun buildStageGoal(
         task: FormiguinhaTask,
         catalogManager: CatalogManager,
-        maxCatalogItems: Int = 50
+        maxCatalogItems: Int = 10
     ): String {
         val existing = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
-        val alreadyHasStage = existing.any { item ->
-            val matchesTitle = item.title.contains(task.title, ignoreCase = true) ||
+        val relatedItems = existing.filter { item ->
+            item.title.contains(task.title, ignoreCase = true) ||
                 (!task.sourceUrl.isNullOrBlank() && item.sourceUrl.equals(task.sourceUrl, ignoreCase = true))
-            val matchesType = when (task.stage) {
+        }
+
+        val alreadyHasStage = relatedItems.any { item ->
+            when (task.stage) {
                 FormiguinhaStage.BASE -> item.type.equals("GAME", ignoreCase = true) || item.category.equals("gd", ignoreCase = true)
                 FormiguinhaStage.UPDATE -> item.type.equals("UPDATE", ignoreCase = true) || item.category.equals("gp", ignoreCase = true)
                 FormiguinhaStage.DLC -> item.type.equals("DLC", ignoreCase = true) || item.category.equals("ac", ignoreCase = true)
             }
-            matchesTitle && matchesType
         }
 
-        val catalogHint = if (existing.isEmpty()) {
-            "Catálogo atual: vazio."
+        val catalogHint = if (relatedItems.isEmpty()) {
+            "Catálogo: nenhum registro prévio para \"${task.title}\"."
         } else {
-            val sample = existing.takeLast(maxCatalogItems).joinToString(" | ") {
+            val sample = relatedItems.takeLast(maxCatalogItems).joinToString(" | ") {
                 "${it.title} [${it.type} v${it.version.ifBlank { "-" }}]"
             }
-            "Itens recentes no catálogo (evite duplicar): $sample"
+            "Registros já salvos para este jogo (evite duplicar): $sample"
         }
 
         val targetHint = if (!task.sourceUrl.isNullOrBlank()) {
@@ -56,21 +58,21 @@ object FormiguinhaPlanner {
 
         val stageInstruction = when (task.stage) {
             FormiguinhaStage.BASE ->
-                "Foque EXCLUSIVAMENTE no JOGO BASE (PKG). Vá até a aba/seção de links, siga até o destino/host do jogo base e chame save_recipe usando a URL do jogo em superpsx.com. Depois chame finish."
+                "Foque EXCLUSIVAMENTE no JOGO BASE (PKG). Primeiro navegue e clique passo a passo nos links/botões da página até chegar ao destino/host final do jogo base (mocha.my, akirabox.com ou .pkg). NÃO chame save_recipe nem finish antes de executar cliques reais até o destino."
             FormiguinhaStage.UPDATE ->
-                "Foque EXCLUSIVAMENTE no UPDATE MAIS ATUAL disponível para \"${task.title}\". Vá até a aba/seção de links, escolha a versão de update mais recente, siga até o destino/host e chame save_recipe usando a URL do jogo em superpsx.com. Se não houver update, use finish informando que não há update. Depois chame finish."
+                "Foque EXCLUSIVAMENTE no UPDATE MAIS ATUAL disponível para \"${task.title}\". Primeiro navegue e clique passo a passo na seção de links até chegar ao destino/host da versão de update mais recente. NÃO chame save_recipe antes de clicar até o destino (só use finish direto se confirmar na página que não existe update)."
             FormiguinhaStage.DLC ->
-                "Foque EXCLUSIVAMENTE nas DLCs disponíveis para \"${task.title}\". Vá até a aba/seção de links, siga até o destino/host da DLC disponível e chame save_recipe usando a URL do jogo em superpsx.com. Se não houver DLCs, use finish informando que não há DLCs. Depois chame finish."
+                "Foque EXCLUSIVAMENTE nas DLCs disponíveis para \"${task.title}\". Primeiro navegue e clique passo a passo na seção de links até chegar ao destino/host da DLC disponível. NÃO chame save_recipe antes de clicar até o destino (só use finish direto se confirmar na página que não existem DLCs)."
         }
 
         return buildString {
-            append("Modo formiguinha (um passo por vez, sem pressa).\n")
+            append("Modo formiguinha (execute um clique/navegação por turno, sem pular etapas).\n")
             append("Domínios autorizados: superpsx.com, mocha.my, akirabox.com\n")
             append("Título alvo: ${task.title} | Etapa atual: ${task.stage.label}\n")
             append(targetHint).append("\n")
             append(stageInstruction).append("\n")
             if (alreadyHasStage) {
-                append("Aviso: já existe um registro semelhante para ${task.stage.label} no catálogo — confirme se há versão nova/diferente ou finalize com finish.\n")
+                append("Aviso: já existe um registro semelhante para ${task.stage.label} no catálogo — confirme na página se há versão nova antes de salvar, ou finalize com finish.\n")
             }
             append(catalogHint)
         }
