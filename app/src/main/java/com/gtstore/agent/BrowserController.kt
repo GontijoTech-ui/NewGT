@@ -2,6 +2,8 @@ package com.gtstore.agent
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -21,9 +23,9 @@ import org.json.JSONObject
 import java.net.URI
 
 /**
- * Controla o WebView que está na tela (AndroidView). Aplica a BrowserPolicy:
- * só https público, só sites autorizados, confirmação em ações de risco e entrega de
- * campos sensíveis ao usuário.
+ * Controla o WebView do agente com as mesmas regras web do PkgLinkCaptureScreen:
+ * mesmo User-Agent, cookies de terceiros, permissões de CDN/anti-bot, captura de .pkg
+ * e gravação consistente de RecordedWebStep / RecordedActionRecipe.
  */
 class BrowserController(
     private val appContext: Context,
@@ -37,31 +39,95 @@ class BrowserController(
     @Volatile private var pending: Pending? = null
     @Volatile private var openMode = false
     @Volatile private var lastBlocked: String? = null
+    @Volatile private var lastCapturedPkgUrl: String? = null
     private var pinnedSite: String? = null
     private var actions = 0
     private var last: PageSnapshot? = null
     private val recordedSteps = mutableListOf<RecordedWebStep>()
+    private val visitedHosts = mutableListOf<String>()
 
     @SuppressLint("SetJavaScriptEnabled")
     fun attach(wv: WebView) {
         webView = wv
+        val defaultUa = wv.settings.userAgentString
         wv.settings.apply {
+            userAgentString = defaultUa
+                .replace("; wv", "")
+                .replace("Version/4.0 ", "")
+
             javaScriptEnabled = true
             domStorageEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            databaseEnabled = true
+            loadsImagesAutomatically = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+            allowFileAccess = true
+            allowContentAccess = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
             setGeolocationEnabled(false)
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, false)
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        cookieManager.setAcceptThirdPartyCookies(wv, true)
+
         wv.addJavascriptInterface(Bridge(), "AgentBridge")
+
+        wv.setDownloadListener { url, _, _, _, _ ->
+            handleCapturedPkgNavigation(url)
+        }
+
         wv.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                !allowNavigation(request.url.toString())
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val urlString = request.url.toString()
+
+                if (urlString.contains("filekeeper.net", ignoreCase = true)) {
+                    trackHostAndNextHost(urlString)
+                    return false
+                }
+
+                val cleanPath = urlString.substringBefore("?")
+                if (cleanPath.endsWith(".pkg", ignoreCase = true)) {
+                    handleCapturedPkgNavigation(urlString)
+                    return true
+                }
+
+                if (!allowNavigation(urlString)) {
+                    return true
+                }
+
+                trackHostAndNextHost(urlString)
+                return false
+            }
+
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                val isNotIntermediate = !url.contains("filekeeper.net", ignoreCase = true)
+                val isPkg = url.substringBefore("?").endsWith(".pkg", ignoreCase = true)
+                if (isNotIntermediate && !isPkg && !allowNavigation(url)) {
+                    view.stopLoading()
+                    val fallback = last?.url.orEmpty()
+                    if (fallback.isNotBlank() && view.url != fallback) {
+                        view.loadUrl(fallback)
+                    }
+                }
+            }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                if (!url.isNullOrBlank()) {
+                    val isPkg = url.substringBefore("?").endsWith(".pkg", ignoreCase = true)
+                    if (!isPkg && allowNavigation(url)) {
+                        WebActionRecorder.extractHost(url)?.let { h ->
+                            if (!visitedHosts.contains(h)) visitedHosts.add(h)
+                        }
+                    }
+                }
+                view.evaluateJavascript(
+                    "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
+                    null
+                )
                 val p = pending ?: return
                 if (p.expectsNav) {
                     val cmd = JSONObject().put("op", "read").put("expectsNav", false)
@@ -93,6 +159,46 @@ class BrowserController(
         webView?.evaluateJavascript(BrowserScript.SOURCE + "\n" + call + "\ntrue;", null)
     }
 
+    private fun isCommonCdnOrAntiBot(host: String): Boolean {
+        val h = host.lowercase()
+        return h.contains("filekeeper") ||
+            h.contains("dlproxy") ||
+            h.contains("akirabox") ||
+            h.contains("mocha") ||
+            h.contains("matchaup") ||
+            h.contains("cloudflare") ||
+            h.contains("challenges.cloudflare") ||
+            h.contains("hcaptcha")
+    }
+
+    private fun trackHostAndNextHost(urlString: String) {
+        val newHost = WebActionRecorder.extractHost(urlString) ?: return
+        if (!visitedHosts.contains(newHost)) visitedHosts.add(newHost)
+        val lastIdx = recordedSteps.lastIndex
+        if (lastIdx >= 0) {
+            val prev = recordedSteps[lastIdx]
+            val prevHost = WebActionRecorder.extractHost(prev.pageUrl)
+            if (prevHost != null && prevHost != newHost && prev.expectedNextHost.isBlank()) {
+                recordedSteps[lastIdx] = prev.copy(expectedNextHost = newHost)
+            }
+        }
+    }
+
+    private fun handleCapturedPkgNavigation(urlString: String) {
+        if (!urlString.startsWith("http://", ignoreCase = true) &&
+            !urlString.startsWith("https://", ignoreCase = true)
+        ) {
+            return
+        }
+        lastCapturedPkgUrl = urlString
+        trackHostAndNextHost(urlString)
+        val p = pending
+        if (p != null && p.expectsNav) {
+            val cmd = JSONObject().put("op", "read").put("expectsNav", false)
+            webView?.post { runScript("window.__pp(${p.id}, $cmd);") }
+        }
+    }
+
     private fun allowNavigation(raw: String): Boolean {
         if (raw == "about:blank") return true
         val u = BrowserPolicy.parseHttpsUrl(raw)
@@ -100,9 +206,12 @@ class BrowserController(
             lastBlocked = raw
             return false
         }
+        val host = u.host.lowercase()
+        if (isCommonCdnOrAntiBot(host)) return true
+
         val pinned = pinnedSite
         if (openMode || pinned == null) return true
-        val targetSite = BrowserPolicy.siteOf(u.host)
+        val targetSite = BrowserPolicy.siteOf(host)
         if (targetSite == pinned) return true
         val allowedHosts = Allowlist.hosts().map { BrowserPolicy.siteOf(it) }.toSet()
         if (targetSite in allowedHosts) return true
@@ -113,8 +222,10 @@ class BrowserController(
     override fun resetRun() {
         actions = 0
         lastBlocked = null
+        lastCapturedPkgUrl = null
         pinnedSite = null
         recordedSteps.clear()
+        visitedHosts.clear()
     }
 
     override suspend fun execute(action: AgentAction): BrowserResult {
@@ -159,9 +270,23 @@ class BrowserController(
         if (recordedSteps.isEmpty()) {
             return BrowserResult.Error("Nenhum passo de clique/ação foi gravado antes de save_recipe.")
         }
+
+        // Mesma regra do PkgLinkCaptureScreen: filtra passos a partir da página de origem
+        val originNormalized = origin.trim().removeSuffix("/")
+        val originIndex = recordedSteps.indexOfLast {
+            it.pageUrl.trim().removeSuffix("/") == originNormalized
+        }
+        val effectiveSteps = if (originIndex >= 0) {
+            recordedSteps.subList(originIndex, recordedSteps.size).toList()
+        } else {
+            recordedSteps.toList()
+        }
+
         val recipe = RecordedActionRecipe(
             sourceUrl = origin,
-            steps = recordedSteps.toList()
+            steps = effectiveSteps,
+            expectedPkgCount = 1,
+            allowedHosts = visitedHosts.toList()
         )
         val saved = WebActionRecorder.saveRecipe(appContext, recipe)
         return if (saved) {
@@ -175,16 +300,18 @@ class BrowserController(
 
     private fun page(s: PageSnapshot): BrowserResult {
         last = s
-        val notice = lastBlocked?.let {
+        val pkgNote = lastCapturedPkgUrl?.let { "PKG final detectado: $it." }
+        val blockNote = lastBlocked?.let {
             "Navegação bloqueada para \"$it\" (fora do site atual/autorizado)."
         }
+        val notice = listOfNotNull(pkgNote, blockNote).joinToString(" ").ifBlank { null }
         return BrowserResult.Page(s.format(), s.url, notice)
     }
 
     private suspend fun open(raw: String): BrowserResult {
         val u = BrowserPolicy.parseHttpsUrl(raw)
             ?: return BrowserResult.Error("Só são aceitas URLs https públicas (sem usuário/senha, sem rede local).")
-        if (!Allowlist.isAllowed(u.toString())) {
+        if (!Allowlist.isAllowed(u.toString()) && !isCommonCdnOrAntiBot(u.host)) {
             return BrowserResult.Error("URL não autorizada. Só abra sites que o usuário citou no pedido.")
         }
         openMode = true
@@ -193,6 +320,9 @@ class BrowserController(
             onMain { webView?.loadUrl(u.toString()) }
             val snap = await(p, BrowserPolicy.LOAD_TIMEOUT_MS)
             pinnedSite = BrowserPolicy.siteOf(runCatching { URI(snap.url).host }.getOrNull() ?: u.host)
+            WebActionRecorder.extractHost(snap.url)?.let { h ->
+                if (!visitedHosts.contains(h)) visitedHosts.add(h)
+            }
             return page(snap)
         } finally {
             openMode = false
@@ -252,15 +382,23 @@ class BrowserController(
         val stepObj = snap.rawLastAction ?: return
         val selector = stepObj.optString("selector", "")
         if (selector.isBlank()) return
+        val stepPageUrl = stepObj.optString("pageUrl", snap.url)
+        val prevHost = WebActionRecorder.extractHost(stepPageUrl)
+        val nextHost = WebActionRecorder.extractHost(snap.url)
+        val expectedNext = if (prevHost != null && nextHost != null && prevHost != nextHost) {
+            nextHost
+        } else {
+            ""
+        }
         recordedSteps.add(
             RecordedWebStep(
-                pageUrl = stepObj.optString("pageUrl", snap.url),
+                pageUrl = stepPageUrl,
                 selector = selector,
                 text = stepObj.optString("text", ""),
                 href = stepObj.optString("href", fallbackHref.orEmpty()),
                 tag = stepObj.optString("tag", ""),
                 elementIndex = stepObj.optInt("elementIndex", -1),
-                expectedNextHost = WebActionRecorder.extractHost(snap.url).orEmpty()
+                expectedNextHost = expectedNext
             )
         )
     }
