@@ -49,6 +49,7 @@ import com.gtstore.PureBlack
 import com.gtstore.RedAccent
 import com.gtstore.TextMuted
 import com.gtstore.TextWhite
+import com.gtstore.WebActionRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -200,7 +201,12 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                 while (currentStage != null) {
                     val stage = currentStage
                     val stageTask = FormiguinhaTask(title = task, stage = stage)
-                    val baseStageGoal = FormiguinhaPlanner.buildStageGoal(stageTask, catalogManager)
+                    val recipeHint = WebActionRecorder.buildAdaptiveModelHint(appContext)
+                    val baseStageGoal = FormiguinhaPlanner.buildStageGoal(
+                        task = stageTask,
+                        catalogManager = catalogManager,
+                        recipeModelHint = recipeHint
+                    )
                     val catalogSummary = buildCatalogSummaryForAgent(catalogManager, maxItems = 5)
                     val fullGoal = "$baseStageGoal\n\n$catalogSummary"
 
