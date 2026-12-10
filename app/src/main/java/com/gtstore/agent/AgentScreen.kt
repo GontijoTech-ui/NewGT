@@ -1,5 +1,6 @@
 package com.gtstore.agent
 
+import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -8,13 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +27,9 @@ import com.gtstore.RedAccent
 import com.gtstore.TextMuted
 import com.gtstore.TextWhite
 import kotlinx.coroutines.CompletableDeferred
+
+// Mude para false depois de confirmar que o WebView renderiza.
+private const val DEBUG_LOAD_TEST_PAGE = true
 
 @Composable
 fun AgentScreen(modifier: Modifier = Modifier) {
@@ -54,17 +55,13 @@ fun AgentScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    DisposableEffect(controller) {
-        onDispose {
-            runCatching { controller?.detach() }
-        }
-    }
+    // detach() agora é chamado só no onRelease do AndroidView (sem DisposableEffect duplicado).
 
+    // Sem verticalScroll: AndroidView + WebView dentro de scroll vertical pode renderizar em branco.
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(PureBlack)
-            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -100,22 +97,32 @@ fun AgentScreen(modifier: Modifier = Modifier) {
         if (controller != null) {
             AndroidView(
                 factory = { ctx ->
+                    val wv = WebView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        // Evita que o WebView roube foco e abra o teclado sozinho.
+                        isFocusable = false
+                        isFocusableInTouchMode = false
+                    }
                     runCatching {
-                        AppLogger.log("[AgentTest] Criando WebView...")
-                        val wv = WebView(ctx)
                         AppLogger.log("[AgentTest] Chamando controller.attach...")
                         controller.attach(wv)
                         AppLogger.log("[AgentTest] controller.attach concluído.")
-                        wv
-                    }.getOrElse { ex ->
+                    }.onFailure { ex ->
                         val msg = "Erro WebView/attach: ${ex.javaClass.simpleName}: ${ex.message}"
                         runCatching { AppLogger.log("[AgentTest] $msg") }
                         initError = msg
-                        WebView(ctx)
                     }
+                    if (DEBUG_LOAD_TEST_PAGE) {
+                        runCatching { wv.loadUrl("https://example.com") }
+                    }
+                    wv
                 },
-                onRelease = {
+                onRelease = { wv ->
                     runCatching { controller.detach() }
+                    runCatching { wv.destroy() }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
