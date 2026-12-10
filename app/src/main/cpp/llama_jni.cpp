@@ -2,6 +2,7 @@
 #include <android/log.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -32,6 +33,14 @@ struct EngineHandle {
 
 static std::mutex g_init_mutex;
 static bool g_backend_initialized = false;
+
+long long elapsed_ms(const std::chrono::steady_clock::time_point& start) {
+    return static_cast<long long>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start
+        ).count()
+    );
+}
 
 // Redireciona os logs internos do llama.cpp/ggml para o logcat (tag "llama.cpp").
 void llama_log_cb(ggml_log_level level, const char* text, void* /*user*/) {
@@ -91,6 +100,7 @@ Java_com_gtstore_LocalAIEngine_nativeCreateHandle(JNIEnv* env, jobject thiz) {
     (void)thiz;
     ensure_backend_init();
     auto* handle = new EngineHandle();
+    LOGI("nativeCreateHandle -> %p", static_cast<void*>(handle));
     return reinterpret_cast<jlong>(handle);
 }
 
@@ -127,28 +137,22 @@ Java_com_gtstore_LocalAIEngine_nativeLoadModel(
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
-    // Esta versao do llama.cpp nao expoe use_mmap/use_mlock em llama_model_params;
-    // os parametros useMmap/useMlock do Kotlin sao mantidos na assinatura, mas ignorados.
     (void)useMmap;
     (void)useMlock;
 
     LOGI("Carregando GGUF em: %s", modelPath.c_str());
 
-    // Diagnóstico: o código nativo consegue abrir e ler o arquivo?
     {
         FILE* f = fopen(modelPath.c_str(), "rb");
         if (!f) {
-            LOGE("fopen falhou: %s (errno=%d). O arquivo nao e acessivel pelo codigo nativo.",
-                 strerror(errno), errno);
+            LOGE("fopen falhou: %s (errno=%d)", strerror(errno), errno);
             return JNI_FALSE;
         }
         char magic[4] = {0, 0, 0, 0};
         size_t n = fread(magic, 1, 4, f);
         fclose(f);
         if (n != 4 || memcmp(magic, "GGUF", 4) != 0) {
-            LOGE("Arquivo nao parece GGUF (lidos=%zu bytes, magic=%02x%02x%02x%02x)",
-                 n, (unsigned char)magic[0], (unsigned char)magic[1],
-                 (unsigned char)magic[2], (unsigned char)magic[3]);
+            LOGE("Arquivo nao parece GGUF (lidos=%zu bytes)", n);
             return JNI_FALSE;
         }
         LOGI("fopen OK e magic GGUF valido");
@@ -209,20 +213,30 @@ Java_com_gtstore_LocalAIEngine_nativeGenerate(
         jint maxTokens,
         jfloat temperature) {
     (void)thiz;
+    const auto t_start = std::chrono::steady_clock::now();
     auto* handle = reinterpret_cast<EngineHandle*>(handlePtr);
     if (!handle || !promptJ) {
+        LOGE("nativeGenerate: handle ou promptJ nulo");
         return env->NewStringUTF("");
     }
 
     const char* promptChars = env->GetStringUTFChars(promptJ, nullptr);
     if (!promptChars) {
+        LOGE("nativeGenerate: GetStringUTFChars retornou nulo");
         return env->NewStringUTF("");
     }
     std::string prompt(promptChars);
     env->ReleaseStringUTFChars(promptJ, promptChars);
 
+    LOGI("nativeGenerate: aguardando mutex handle=%p (prompt_bytes=%zu, maxTokens=%d, temp=%.2f)",
+         static_cast<void*>(handle), prompt.size(), static_cast<int>(maxTokens), static_cast<double>(temperature));
+
     std::lock_guard<std::mutex> lock(handle->mtx);
+    LOGI("nativeGenerate: mutex adquirido em %lld ms", elapsed_ms(t_start));
+
     if (!handle->model || !handle->ctx || !handle->vocab) {
+        LOGE("nativeGenerate: estado nativo invalido (model=%p, ctx=%p, vocab=%p)",
+             static_cast<void*>(handle->model), static_cast<void*>(handle->ctx), static_cast<const void*>(handle->vocab));
         return env->NewStringUTF("");
     }
 
@@ -239,7 +253,9 @@ Java_com_gtstore_LocalAIEngine_nativeGenerate(
         true
     );
 
+    LOGI("nativeGenerate: contagem tokens prompt=%d (em %lld ms)", n_prompt_tokens, elapsed_ms(t_start));
     if (n_prompt_tokens <= 0) {
+        LOGE("nativeGenerate: falha na contagem de tokens");
         return env->NewStringUTF("");
     }
 
@@ -248,6 +264,7 @@ Java_com_gtstore_LocalAIEngine_nativeGenerate(
         reserve_gen = std::max(32, handle->n_ctx - n_prompt_tokens - 16);
     }
     if (reserve_gen <= 0) {
+        LOGE("nativeGenerate: sem espaco no contexto (n_prompt=%d, n_ctx=%d)", n_prompt_tokens, handle->n_ctx);
         return env->NewStringUTF("");
     }
 
@@ -262,9 +279,11 @@ Java_com_gtstore_LocalAIEngine_nativeGenerate(
         true
     );
     if (actual_tokens <= 0) {
+        LOGE("nativeGenerate: falha ao tokenizar prompt");
         return env->NewStringUTF("");
     }
     prompt_tokens.resize(static_cast<size_t>(actual_tokens));
+    LOGI("nativeGenerate: tokenizados %d tokens; gerando ate %d tokens", actual_tokens, reserve_gen);
 
     llama_memory_t mem = llama_get_memory(handle->ctx);
     if (mem) {
@@ -273,27 +292,33 @@ Java_com_gtstore_LocalAIEngine_nativeGenerate(
 
     llama_batch_ext* batch = llama_batch_ext_init(handle->ctx);
     if (!batch) {
-        LOGE("Falha ao inicializar llama_batch_ext");
+        LOGE("nativeGenerate: falha ao inicializar llama_batch_ext");
         return env->NewStringUTF("");
     }
 
     llama_pos n_pos = 0;
     int processed = 0;
+    int chunk_idx = 0;
     while (processed < static_cast<int>(prompt_tokens.size())) {
         if (handle->cancel_requested.load()) {
+            LOGW("nativeGenerate: cancelado durante prefill em %lld ms", elapsed_ms(t_start));
             llama_batch_ext_free(batch);
             return env->NewStringUTF("");
         }
         int chunk = std::min(handle->n_batch, static_cast<int>(prompt_tokens.size()) - processed);
         fill_batch_ext(batch, prompt_tokens.data() + processed, chunk, n_pos, true);
+        LOGI("nativeGenerate: prefill chunk=%d (%d..%d de %d) n_pos=%d",
+             chunk_idx, processed, processed + chunk, static_cast<int>(prompt_tokens.size()), static_cast<int>(n_pos));
         if (llama_process(handle->ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
-            LOGE("Falha em llama_process durante prompt");
+            LOGE("nativeGenerate: falha em llama_process durante prefill chunk=%d", chunk_idx);
             llama_batch_ext_free(batch);
             return env->NewStringUTF("");
         }
         n_pos += chunk;
         processed += chunk;
+        chunk_idx++;
     }
+    LOGI("nativeGenerate: prefill concluido em %lld ms", elapsed_ms(t_start));
 
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
     llama_sampler* smpl = llama_sampler_chain_init(sparams);
@@ -308,14 +333,17 @@ Java_com_gtstore_LocalAIEngine_nativeGenerate(
 
     std::string output;
     output.reserve(static_cast<size_t>(reserve_gen) * 4);
+    int generated_count = 0;
 
     for (int i = 0; i < reserve_gen; ++i) {
         if (handle->cancel_requested.load()) {
+            LOGW("nativeGenerate: cancelado na geracao token=%d em %lld ms", i, elapsed_ms(t_start));
             break;
         }
 
         llama_token new_token_id = llama_sampler_sample(smpl, handle->ctx, -1);
         if (llama_vocab_is_eog(handle->vocab, new_token_id)) {
+            LOGI("nativeGenerate: EOG atingido no token=%d em %lld ms", i, elapsed_ms(t_start));
             break;
         }
 
@@ -331,10 +359,16 @@ Java_com_gtstore_LocalAIEngine_nativeGenerate(
         if (n_chars > 0) {
             output.append(piece, static_cast<size_t>(n_chars));
         }
+        generated_count++;
+
+        if (generated_count == 1 || generated_count % 16 == 0) {
+            LOGI("nativeGenerate: gerados=%d/%d tokens em %lld ms",
+                 generated_count, reserve_gen, elapsed_ms(t_start));
+        }
 
         fill_batch_ext(batch, &new_token_id, 1, n_pos, true);
         if (llama_process(handle->ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
-            LOGE("Falha em llama_process durante geração");
+            LOGE("nativeGenerate: falha em llama_process durante geracao token=%d", i);
             break;
         }
         n_pos += 1;
@@ -342,6 +376,8 @@ Java_com_gtstore_LocalAIEngine_nativeGenerate(
 
     llama_batch_ext_free(batch);
     llama_sampler_free(smpl);
+    LOGI("nativeGenerate: finalizado em %lld ms (tokens=%d, output_bytes=%zu)",
+         elapsed_ms(t_start), generated_count, output.size());
     return env->NewStringUTF(output.c_str());
 }
 
@@ -351,6 +387,7 @@ Java_com_gtstore_LocalAIEngine_nativeCancelGeneration(JNIEnv* env, jobject thiz,
     (void)thiz;
     auto* handle = reinterpret_cast<EngineHandle*>(handlePtr);
     if (handle) {
+        LOGW("nativeCancelGeneration solicitado para handle=%p", static_cast<void*>(handle));
         handle->cancel_requested.store(true);
     }
 }
