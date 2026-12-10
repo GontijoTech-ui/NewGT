@@ -1,80 +1,65 @@
-package com.gtstore.agent
+cmake_minimum_required(VERSION 3.22.1)
+project(gtstore_llama_jni LANGUAGES C CXX)
 
-import com.gtstore.CatalogManager
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-enum class FormiguinhaStage(val label: String) {
-    BASE("JOGO BASE (PKG)"),
-    UPDATE("UPDATE MAIS ATUAL"),
-    DLC("DLCs");
+# Forca otimizacao -O3 mesmo quando o Gradle/Actions compila em Debug
+if(CMAKE_C_FLAGS_DEBUG)
+    string(REPLACE "-O0" "-O3" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+endif()
+if(CMAKE_CXX_FLAGS_DEBUG)
+    string(REPLACE "-O0" "-O3" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+endif()
+set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -O3")
+set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -O3")
+add_compile_options(-O3)
 
-    fun next(): FormiguinhaStage? = when (this) {
-        BASE -> UPDATE
-        UPDATE -> DLC
-        DLC -> null
-    }
-}
+set(LLAMA_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/llama.cpp")
 
-data class FormiguinhaTask(
-    val title: String,
-    val sourceUrl: String? = null,
-    val stage: FormiguinhaStage = FormiguinhaStage.BASE
+if(NOT EXISTS "${LLAMA_CPP_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "Diretorio llama.cpp nao encontrado em ${LLAMA_CPP_DIR}")
+endif()
+
+# Opcoes alinhadas com build Android NDK estatico para S25+ / ARMv8.6+
+set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
+set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(GGML_CPU_ARM_ARCH "armv8.6-a+dotprod+i8mm+fp16" CACHE STRING "" FORCE)
+    set(GGML_CPU_KLEIDIAI ON CACHE BOOL "" FORCE)
+endif()
+
+add_subdirectory("${LLAMA_CPP_DIR}" llama_build)
+
+set(JNI_SOURCES
+    llama_jni.cpp
 )
 
-object FormiguinhaPlanner {
+add_library(gtstore_llama_jni SHARED
+    ${JNI_SOURCES}
+)
 
-    fun buildStageGoal(
-        task: FormiguinhaTask,
-        catalogManager: CatalogManager,
-        maxCatalogItems: Int = 10
-    ): String {
-        val existing = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
-        val relatedItems = existing.filter { item ->
-            item.title.contains(task.title, ignoreCase = true) ||
-                (!task.sourceUrl.isNullOrBlank() && item.sourceUrl.equals(task.sourceUrl, ignoreCase = true))
-        }
+target_include_directories(gtstore_llama_jni PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${LLAMA_CPP_DIR}/include"
+    "${LLAMA_CPP_DIR}/ggml/include"
+)
 
-        val alreadyHasStage = relatedItems.any { item ->
-            when (task.stage) {
-                FormiguinhaStage.BASE -> item.type.equals("GAME", ignoreCase = true) || item.category.equals("gd", ignoreCase = true)
-                FormiguinhaStage.UPDATE -> item.type.equals("UPDATE", ignoreCase = true) || item.category.equals("gp", ignoreCase = true)
-                FormiguinhaStage.DLC -> item.type.equals("DLC", ignoreCase = true) || item.category.equals("ac", ignoreCase = true)
-            }
-        }
+find_library(log-lib log)
 
-        val catalogHint = if (relatedItems.isEmpty()) {
-            "Catálogo: nenhum registro prévio para \"${task.title}\"."
-        } else {
-            val sample = relatedItems.takeLast(maxCatalogItems).joinToString(" | ") {
-                "${it.title} [${it.type} v${it.version.ifBlank { "-" }}]"
-            }
-            "Registros já salvos para este jogo (evite duplicar): $sample"
-        }
-
-        val targetHint = if (!task.sourceUrl.isNullOrBlank()) {
-            "Abra ou localize a página do jogo em ${task.sourceUrl} (ou busque \"${task.title}\" na categoria PS4 de superpsx.com)."
-        } else {
-            "Acesse https://www.superpsx.com, vá na categoria PS4 e abra a página do jogo \"${task.title}\"."
-        }
-
-        val stageInstruction = when (task.stage) {
-            FormiguinhaStage.BASE ->
-                "Foque EXCLUSIVAMENTE no JOGO BASE (PKG). Primeiro navegue e clique passo a passo nos links/botões da página até chegar ao destino/host final do jogo base (mocha.my, akirabox.com ou .pkg). NÃO chame save_recipe nem finish antes de executar cliques reais até o destino."
-            FormiguinhaStage.UPDATE ->
-                "Foque EXCLUSIVAMENTE no UPDATE MAIS ATUAL disponível para \"${task.title}\". Primeiro navegue e clique passo a passo na seção de links até chegar ao destino/host da versão de update mais recente. NÃO chame save_recipe antes de clicar até o destino (só use finish direto se confirmar na página que não existe update)."
-            FormiguinhaStage.DLC ->
-                "Foque EXCLUSIVAMENTE nas DLCs disponíveis para \"${task.title}\". Primeiro navegue e clique passo a passo na seção de links até chegar ao destino/host da DLC disponível. NÃO chame save_recipe antes de clicar até o destino (só use finish direto se confirmar na página que não existem DLCs)."
-        }
-
-        return buildString {
-            append("Modo formiguinha (execute um clique/navegação por turno, sem pular etapas).\n")
-            append("Domínios autorizados: superpsx.com, mocha.my, akirabox.com\n")
-            append("Título alvo: ${task.title} | Etapa atual: ${task.stage.label}\n")
-            append(targetHint).append("\n")
-            append(stageInstruction).append("\n")
-            if (alreadyHasStage) {
-                append("Aviso: já existe um registro semelhante para ${task.stage.label} no catálogo — confirme na página se há versão nova antes de salvar, ou finalize com finish.\n")
-            }
-            append(catalogHint)
-        }
-    }
-}
+target_link_libraries(gtstore_llama_jni PRIVATE
+    llama
+    ggml
+    ${log-lib}
+)
