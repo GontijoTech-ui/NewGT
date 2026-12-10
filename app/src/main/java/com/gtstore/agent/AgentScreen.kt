@@ -168,7 +168,8 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                 var completedAnyStage = false
 
                 while (currentStage != null) {
-                    val stageTask = FormiguinhaTask(title = task, stage = currentStage)
+                    val stage = currentStage
+                    val stageTask = FormiguinhaTask(title = task, stage = stage)
                     val baseStageGoal = FormiguinhaPlanner.buildStageGoal(stageTask, catalogManager)
                     val catalogSummary = buildCatalogSummaryForAgent(catalogManager)
                     val fullGoal = "$baseStageGoal\n\n$catalogSummary"
@@ -202,7 +203,7 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                         .collect { event ->
                             when (event) {
                                 is AgentEvent.TurnStarted -> {
-                                    log.add("Turno ${event.n + 1} [${currentStage.label}]")
+                                    log.add("Turno ${event.n + 1} [${stage.label}]")
                                 }
                                 is AgentEvent.Thought -> {
                                     log.add("Pensamento: ${event.text}")
@@ -233,7 +234,7 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                         }
 
                     currentStage = if (autoChainStages && stageSucceeded) {
-                        currentStage.next()
+                        stage.next()
                     } else {
                         null
                     }
@@ -370,11 +371,3 @@ fun AgentScreen(modifier: Modifier = Modifier) {
         }
     }
 }
-```[span_4](start_span)[span_4](end_span)[span_5](start_span)[span_5](end_span)[span_6](start_span)[span_6](end_span)[span_7](start_span)[span_7](end_span)
-
-### O que foi reunido neste ficheiro
-* **Configuração e carregamento do modelo:** inicializa o `LocalAIEngine`, permite escolher o ficheiro `.gguf` via SAF e ajusta `nCtx = 4096`, `nBatch = 512` e `nThreads = 6` antes de iniciar[span_8](start_span)[span_8](end_span)[span_9](start_span)[span_9](end_span).
-* **Ciclo de etapas e `AgentLoop`:** encadeia `FormiguinhaStage` usando `FormiguinhaPlanner.buildStageGoal(...)`, o resumo actual do `CatalogManager` e o `AgentLoop` com `Phi4Format`[span_10](start_span)[span_10](end_span)[span_11](start_span)[span_11](end_span)[span_12](start_span)[span_12](end_span).
-* **Interface Compose:** inclui botões de **Selecionar .gguf**, **Executar** / **Parar**, caixa de encadeamento automático, campo de objetivo, diálogo de confirmação (`AskState`), `WebView` ligado via `controller.attach` / `controller.detach` e lista de logs[span_13](start_span)[span_13](end_span)[span_14](start_span)[span_14](end_span)[span_15](start_span)[span_15](end_span).
-
-Se quiser que eu gere também algum dos outros ficheiros completos (como `MainActivity.kt` com a rota `AGENTE`, `BrowserController.kt` ou `AgentProtocol.kt`), é só pedir.
