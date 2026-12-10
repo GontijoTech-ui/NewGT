@@ -87,11 +87,41 @@ long long elapsed_ms(const std::chrono::steady_clock::time_point& start) {
     );
 }
 
+jstring std_string_to_jstring(JNIEnv* env, const std::string& str) {
+    if (str.empty()) {
+        return env->NewStringUTF("");
+    }
+    jbyteArray bytes = env->NewByteArray(static_cast<jsize>(str.size()));
+    if (!bytes) {
+        return env->NewStringUTF("");
+    }
+    env->SetByteArrayRegion(
+        bytes,
+        0,
+        static_cast<jsize>(str.size()),
+        reinterpret_cast<const jbyte*>(str.data())
+    );
+    jclass strClass = env->FindClass("java/lang/String");
+    jmethodID ctor = env->GetMethodID(strClass, "<init>", "([BLjava/lang/String;)V");
+    jstring charset = env->NewStringUTF("UTF-8");
+    jstring result = static_cast<jstring>(env->NewObject(strClass, ctor, bytes, charset));
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        result = nullptr;
+    }
+    env->DeleteLocalRef(charset);
+    env->DeleteLocalRef(strClass);
+    env->DeleteLocalRef(bytes);
+    return result ? result : env->NewStringUTF("");
+}
+
 void llama_log_cb(ggml_log_level level, const char* text, void* /*user*/) {
     if (!text) return;
-    const char* prio = (level == GGML_LOG_LEVEL_ERROR) ? "E"
-                     : (level == GGML_LOG_LEVEL_WARN)  ? "W"
-                                                       : "I";
+    // Filtra logs verbosos (ex.: graph_reserve), mantendo apenas WARN e ERROR do llama.cpp
+    if (level != GGML_LOG_LEVEL_ERROR && level != GGML_LOG_LEVEL_WARN) {
+        return;
+    }
+    const char* prio = (level == GGML_LOG_LEVEL_ERROR) ? "E" : "W";
     std::string trimmed(text);
     while (!trimmed.empty() && (trimmed.back() == '\n' || trimmed.back() == '\r')) {
         trimmed.pop_back();
@@ -105,8 +135,10 @@ void ensure_backend_init() {
     std::lock_guard<std::mutex> lock(g_init_mutex);
     if (!g_backend_initialized) {
         llama_log_set(llama_log_cb, nullptr);
-        ggml_backend_load_all();
         llama_backend_init();
+        if (ggml_backend_reg_count() == 0) {
+            ggml_backend_load_all();
+        }
         g_backend_initialized = true;
     }
 }
@@ -134,6 +166,7 @@ void fill_batch_ext(
     llama_batch_ext_clear(batch);
     for (int32_t i = 0; i < n_tokens; ++i) {
         const int32_t idx = llama_batch_ext_add_token(batch, 0, tokens[i]);
+        if (idx < 0) continue;
         const llama_pos pos = pos_0 + i;
         llama_batch_ext_set_pos(batch, idx, &pos);
         const bool out_logits = logits_last_only ? (i == n_tokens - 1) : true;
@@ -141,14 +174,18 @@ void fill_batch_ext(
     }
 }
 
-llama_sampler* build_sampler(float temperature, const char* grammar_str) {
+llama_sampler* build_sampler(
+    const llama_vocab* vocab,
+    float temperature,
+    const char* grammar_str
+) {
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
     llama_sampler* smpl = llama_sampler_chain_init(sparams);
     if (!smpl) return nullptr;
 
     if (grammar_str && grammar_str[0] != '\0') {
         llama_sampler* grammar_smpl = llama_sampler_init_grammar(
-            /* vocab */ nullptr,
+            vocab,
             grammar_str,
             "root"
         );
@@ -162,7 +199,9 @@ llama_sampler* build_sampler(float temperature, const char* grammar_str) {
     if (temperature <= 0.01f) {
         llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
     } else {
+        llama_sampler_chain_add(smpl, llama_sampler_init_penalties(64, 1.12f, 0.0f, 0.0f));
         llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
+        llama_sampler_chain_add(smpl, llama_sampler_init_min_p(0.05f, 1));
         llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.9f, 1));
         llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
         llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
@@ -223,15 +262,14 @@ std::string run_generation_core(
         return "";
     }
 
-    int reserve_gen = maxTokens > 1 ? maxTokens : 256;
-    if (n_prompt_tokens + reserve_gen >= handle->n_ctx) {
-        reserve_gen = std::max(32, handle->n_ctx - n_prompt_tokens - 16);
-    }
-    if (reserve_gen <= 0) {
+    const int requested_gen = maxTokens > 1 ? maxTokens : 256;
+    const int available_ctx = handle->n_ctx - n_prompt_tokens - 4;
+    if (available_ctx <= 0) {
         LOGE("run_gen[TOKENIZE]: sem espaco no contexto (prompt_tokens=%d, n_ctx=%d)",
              n_prompt_tokens, handle->n_ctx);
         return "";
     }
+    const int reserve_gen = std::min(requested_gen, available_ctx);
 
     std::vector<llama_token> prompt_tokens(static_cast<size_t>(n_prompt_tokens));
     int actual_tokens = llama_tokenize(
@@ -298,8 +336,25 @@ std::string run_generation_core(
          prefill_ms, chunk_idx, actual_tokens);
 
     // 3. Geração
+    auto resolve_special_token = [&](const char* tok_str) -> llama_token {
+        llama_token tok = LLAMA_TOKEN_NULL;
+        int n = llama_tokenize(
+            handle->vocab,
+            tok_str,
+            static_cast<int32_t>(std::strlen(tok_str)),
+            &tok,
+            1,
+            false,
+            true
+        );
+        return (n == 1) ? tok : LLAMA_TOKEN_NULL;
+    };
+    const llama_token phi_end_tok = resolve_special_token("<|end|>");
+    const llama_token phi_eot_tok = resolve_special_token("<|endoftext|>");
+    const llama_token im_end_tok  = resolve_special_token("<|im_end|>");
+
     const auto t_gen_start = std::chrono::steady_clock::now();
-    llama_sampler* smpl = build_sampler(temperature, grammar_str);
+    llama_sampler* smpl = build_sampler(handle->vocab, temperature, grammar_str);
     if (!smpl) {
         LOGE("run_gen[GERACAO]: falha ao criar sampler");
         llama_batch_ext_free(batch);
@@ -320,7 +375,11 @@ std::string run_generation_core(
 
         const auto t_step = std::chrono::steady_clock::now();
         llama_token new_token_id = llama_sampler_sample(smpl, handle->ctx, -1);
-        if (llama_vocab_is_eog(handle->vocab, new_token_id)) {
+
+        if (llama_vocab_is_eog(handle->vocab, new_token_id) ||
+            (phi_end_tok != LLAMA_TOKEN_NULL && new_token_id == phi_end_tok) ||
+            (phi_eot_tok != LLAMA_TOKEN_NULL && new_token_id == phi_eot_tok) ||
+            (im_end_tok  != LLAMA_TOKEN_NULL && new_token_id == im_end_tok)) {
             stop_reason = "eog";
             LOGI("run_gen[GERACAO]: EOG no passo=%d (gerados=%d) em %lld ms",
                  i, generated_count, elapsed_ms(t_gen_start));
@@ -334,12 +393,29 @@ std::string run_generation_core(
             piece,
             static_cast<int32_t>(sizeof(piece)),
             0,
-            true
+            false
         );
         if (n_chars > 0) {
             output.append(piece, static_cast<size_t>(n_chars));
+        } else if (n_chars < 0) {
+            std::vector<char> big_piece(static_cast<size_t>(-n_chars));
+            int n2 = llama_token_to_piece(
+                handle->vocab,
+                new_token_id,
+                big_piece.data(),
+                static_cast<int32_t>(big_piece.size()),
+                0,
+                false
+            );
+            if (n2 > 0) {
+                output.append(big_piece.data(), static_cast<size_t>(n2));
+            }
         }
         generated_count++;
+
+        // Prepara o batch com o token recém-amostrado ANTES de decodificar
+        fill_batch_ext(batch, &new_token_id, 1, n_pos, true);
+        n_pos += 1;
 
         int rc = llama_process(handle->ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
         const long long step_ms = elapsed_ms(t_step);
@@ -349,10 +425,6 @@ std::string run_generation_core(
                  rc, generated_count, step_ms);
             break;
         }
-
-        // Nota: preenche o batch para o próximo passo após decodificar o token atual
-        fill_batch_ext(batch, &new_token_id, 1, n_pos, true);
-        n_pos += 1;
 
         if (generated_count == 1 || generated_count % 8 == 0 || generated_count == reserve_gen) {
             const long long gen_elapsed = elapsed_ms(t_gen_start);
@@ -419,10 +491,13 @@ Java_com_gtstore_LocalAIEngine_nativeLoadModel(
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
-    (void)useMmap;
-    (void)useMlock;
+    model_params.use_mmap = (useMmap == JNI_TRUE);
+    model_params.use_mlock = (useMlock == JNI_TRUE);
 
-    LOGI("nativeLoadModel: carregando GGUF em %s", modelPath.c_str());
+    LOGI("nativeLoadModel: carregando GGUF em %s (mmap=%s, mlock=%s)",
+         modelPath.c_str(),
+         model_params.use_mmap ? "sim" : "nao",
+         model_params.use_mlock ? "sim" : "nao");
 
     {
         FILE* f = fopen(modelPath.c_str(), "rb");
@@ -520,7 +595,7 @@ Java_com_gtstore_LocalAIEngine_nativeGenerate(
         static_cast<float>(temperature),
         nullptr
     );
-    return env->NewStringUTF(out.c_str());
+    return std_string_to_jstring(env, out);
 }
 
 JNIEXPORT jstring JNICALL
@@ -562,7 +637,7 @@ Java_com_gtstore_LocalAIEngine_nativeGenerateConstrained(
         static_cast<float>(temperature),
         grammar.empty() ? nullptr : grammar.c_str()
     );
-    return env->NewStringUTF(out.c_str());
+    return std_string_to_jstring(env, out);
 }
 
 JNIEXPORT void JNICALL
@@ -605,7 +680,7 @@ JNIEXPORT jstring JNICALL
 Java_com_gtstore_LocalAIEngine_nativeDrainLogs(JNIEnv* env, jobject thiz) {
     (void)thiz;
     std::string drained = drain_log_buffer();
-    return env->NewStringUTF(drained.c_str());
+    return std_string_to_jstring(env, drained);
 }
 
 } // extern "C"
