@@ -31,7 +31,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,10 +55,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
-/** Valores que o agente precisa (ctx menor que 4096 não comporta a página + histórico). */
-private const val AGENT_CTX = 4096
-private const val AGENT_BATCH = 512
-private const val AGENT_THREADS = 6 // ~80% dos núcleos de um aparelho de 8 núcleos
+/** Valores leves para o teste de diagnóstico do Turno 1. */
+private const val AGENT_CTX = 2048
+private const val AGENT_BATCH = 256
+private const val AGENT_THREADS = 4
+private const val TEST_MAX_TOKENS = 64
 
 private val DEFAULT_AGENT_HOSTS = listOf(
     "superpsx.com",
@@ -106,12 +106,13 @@ fun AgentScreen(modifier: Modifier = Modifier) {
     var running by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var ask by remember { mutableStateOf<AskState?>(null) }
-    val log = remember { mutableStateListOf<String>() }
+    val log = remember { mutableStateOf(listOf<String>()) }
     val listState = rememberLazyListState()
 
     fun appendLog(line: String) {
-        log.add(line)
-        runCatching { AppLogger.log("[Agent] $line") }
+        log.value = log.value + line
+        runCatching { LocalAIEngine.writeLogToDownloads(appContext, "[Agent] $line") }
+            .onFailure { runCatching { AppLogger.log("[Agent] $line") } }
     }
 
     val catalogManager = remember(appContext) { CatalogManager(appContext) }
@@ -159,7 +160,9 @@ fun AgentScreen(modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(running) { view.keepScreenOn = running }
-    LaunchedEffect(log.size) { if (log.isNotEmpty()) listState.animateScrollToItem(log.size - 1) }
+    LaunchedEffect(log.value.size) {
+        if (log.value.isNotEmpty()) listState.animateScrollToItem(log.value.size - 1)
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -173,14 +176,14 @@ fun AgentScreen(modifier: Modifier = Modifier) {
         if (task.isEmpty() || running) return
         job = scope.launch {
             running = true
-            log.clear()
+            log.value = emptyList()
             try {
                 Allowlist.seed(task)
                 DEFAULT_AGENT_HOSTS.forEach { host -> Allowlist.allow(host) }
                 appendLog("Allowlist ativa: ${Allowlist.hosts().joinToString(", ")}")
 
                 val st = LocalAIEngine.status.value
-                if (st.nCtx < AGENT_CTX || st.nBatch < AGENT_BATCH || st.nThreads != AGENT_THREADS) {
+                if (st.nCtx != AGENT_CTX || st.nBatch != AGENT_BATCH || st.nThreads != AGENT_THREADS) {
                     LocalAIEngine.updateRuntimeConfig(
                         appContext, nCtx = AGENT_CTX, nThreads = AGENT_THREADS, nBatch = AGENT_BATCH
                     )
@@ -203,11 +206,11 @@ fun AgentScreen(modifier: Modifier = Modifier) {
 
                     val llmBridge = object : AgentLlm {
                         override suspend fun next(prompt: String): String {
-                            appendLog("A gerar resposta do LLM (prompt=${prompt.length} chars)...")
+                            appendLog("A gerar resposta do LLM (prompt=${prompt.length} chars, maxTokens=$TEST_MAX_TOKENS)...")
                             val response = LocalAIEngine.generate(
                                 context = appContext,
                                 prompt = prompt,
-                                maxTokens = 256,
+                                maxTokens = TEST_MAX_TOKENS,
                                 temperature = 0.2f
                             )
                             appendLog("Resposta LLM recebida (${response.length} chars).")
@@ -428,7 +431,7 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                 .weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            items(log) { line ->
+            items(log.value) { line ->
                 Text(text = line, color = TextWhite)
             }
         }
