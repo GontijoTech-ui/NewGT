@@ -108,10 +108,6 @@ object WebActionRecorder {
     private const val KEY_RECIPES = "recipes_map"
     private const val REQUIRED_ORIGIN_DOMAIN = "superpsx.com"
 
-    private fun normalizeKey(url: String): String {
-        return url.trim().removeSuffix("/")
-    }
-
     fun isSuperPsxOrigin(url: String): Boolean {
         val clean = url.trim()
         if (!clean.startsWith("http://", ignoreCase = true) &&
@@ -209,8 +205,6 @@ object WebActionRecorder {
             }
         }.toList()
 
-        // Usa a referência do MoCha como chave principal; se já existir outra receita com a mesma
-        // referência MoCha, gera um id independente para não sobrescrever.
         val existingWithSameRef = all.values.firstOrNull {
             normalizeMochaRef(it.mochaRef).equals(resolvedRef, ignoreCase = true)
         }
@@ -240,43 +234,8 @@ object WebActionRecorder {
     }
 
     @Synchronized
-    fun getRecipeByMochaRef(context: Context, mochaRef: String): RecordedActionRecipe? {
-        val target = normalizeMochaRef(mochaRef)
-        if (target.isBlank()) return null
-        return loadAllInternal(context).values
-            .lastOrNull { normalizeMochaRef(it.mochaRef).equals(target, ignoreCase = true) }
-    }
-
-    @Synchronized
-    fun getRecipes(context: Context, sourceUrl: String): List<RecordedActionRecipe> {
-        val clean = sourceUrl.trim()
-        if (clean.isBlank()) return emptyList()
-        val norm = normalizeKey(clean)
-        return loadAllInternal(context).values
-            .filter { normalizeKey(it.sourceUrl) == norm }
-            .sortedBy { it.updatedAt }
-    }
-
-    @Synchronized
     fun getAllRecipes(context: Context): List<RecordedActionRecipe> {
         return loadAllInternal(context).values.sortedBy { it.updatedAt }
-    }
-
-    @Synchronized
-    fun getRecipe(context: Context, sourceUrl: String): RecordedActionRecipe? {
-        return getRecipes(context, sourceUrl).lastOrNull()
-    }
-
-    @Synchronized
-    fun deleteRecipeByMochaRef(context: Context, mochaRef: String) {
-        val target = normalizeMochaRef(mochaRef)
-        if (target.isBlank()) return
-        val all = loadAllInternal(context).toMutableMap()
-        val keysToRemove = all.filterValues {
-            normalizeMochaRef(it.mochaRef).equals(target, ignoreCase = true)
-        }.keys.toList()
-        keysToRemove.forEach { all.remove(it) }
-        persistAllInternal(context, all)
     }
 
     @Synchronized
@@ -284,54 +243,6 @@ object WebActionRecorder {
         val all = loadAllInternal(context).toMutableMap()
         all.remove(recipeId.trim())
         persistAllInternal(context, all)
-    }
-
-    @Synchronized
-    fun deleteRecipe(context: Context, sourceUrl: String) {
-        val norm = normalizeKey(sourceUrl)
-        val all = loadAllInternal(context).toMutableMap()
-        val keysToRemove = all.filterValues { normalizeKey(it.sourceUrl) == norm }.keys.toList()
-        keysToRemove.forEach { all.remove(it) }
-        persistAllInternal(context, all)
-    }
-
-    @Synchronized
-    fun exportToJsonString(context: Context): String {
-        val root = JSONObject()
-        loadAllInternal(context).forEach { (key, recipe) ->
-            root.put(key, recipe.toJson())
-        }
-        return root.toString()
-    }
-
-    @Synchronized
-    fun importFromJsonString(context: Context, rawJson: String) {
-        if (rawJson.isBlank()) return
-        try {
-            val root = JSONObject(rawJson)
-            val current = loadAllInternal(context).toMutableMap()
-            val keys = root.keys()
-            var ignoredCount = 0
-            while (keys.hasNext()) {
-                val key = keys.next()
-                val obj = root.optJSONObject(key) ?: continue
-                val recipe = RecordedActionRecipe.fromJson(obj, fallbackId = key)
-                if (recipe.sourceUrl.isNotBlank() && recipe.steps.isNotEmpty()) {
-                    if (isSuperPsxOrigin(recipe.sourceUrl)) {
-                        current[recipe.id] = recipe
-                    } else {
-                        ignoredCount++
-                        AppLogger.log(
-                            "[WebActionRecorder] AVISO: Receita importada ignorada (origem '${recipe.sourceUrl}' não deriva de $REQUIRED_ORIGIN_DOMAIN)."
-                        )
-                    }
-                }
-            }
-            persistAllInternal(context, current)
-            AppLogger.log("[WebActionRecorder] ${current.size} receita(s) de automação restaurada(s) (ignoradas: $ignoredCount).")
-        } catch (e: Exception) {
-            AppLogger.log("[WebActionRecorder] Erro ao importar receitas: ${e.message}")
-        }
     }
 
     private fun loadAllInternal(context: Context): Map<String, RecordedActionRecipe> {
