@@ -2,9 +2,9 @@ package com.gtstore.agent
 
 /**
  * JS injetado no WebView. Gera um snapshot compacto da página (texto + até 60 elementos
- * numerados) e executa click/type/scroll por número. O resultado volta por
- * AgentBridge.post(json), que é a @JavascriptInterface do BrowserController.
- * ES5 de propósito (WebViews antigos).
+ * numerados) e executa click/type/scroll por número. Além disso, grava cada ação usando
+ * exatamente as mesmas regras de selector/text/href/elementIndex do PkgLinkCaptureScreen
+ * e envia via AgentBridge.onAction antes que a navegação descarregue a página.
  */
 object BrowserScript {
     const val SOURCE = """
@@ -12,6 +12,7 @@ object BrowserScript {
   if (window.__pp) { return; }
   var MAX_EL = 60, MAX_TEXT = 2000;
   var SEL = 'a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[onclick]';
+  var RECORDER_SEL = 'a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]';
 
   function visible(el) {
     var r = el.getBoundingClientRect();
@@ -23,26 +24,52 @@ object BrowserScript {
             el.placeholder || el.title || el.alt || '';
     return String(t).replace(/\s+/g, ' ').trim().slice(0, 60);
   }
-  function cssPath(el) {
+  function escapeCssId(id) {
+    if (typeof CSS !== 'undefined' && CSS.escape) {
+      return CSS.escape(id);
+    }
+    return String(id).replace(/([^a-zA-Z0-9_-])/g, '\\$1');
+  }
+  function buildRecorderSelector(el) {
     if (!el || el.nodeType !== 1) return '';
-    if (el.id) return '#' + el.id;
-    var parts = [], cur = el, depth = 0;
-    while (cur && cur.nodeType === 1 && depth < 5) {
-      var tag = cur.tagName.toLowerCase();
-      if (tag === 'html' || tag === 'body') {
-        parts.unshift(tag);
+    if (el.id) return '#' + escapeCssId(el.id);
+    var parts = [];
+    var cur = el;
+    while (cur && cur.nodeType === 1 && cur.tagName.toLowerCase() !== 'html') {
+      var part = cur.tagName.toLowerCase();
+      if (cur.id) {
+        part = '#' + escapeCssId(cur.id);
+        parts.unshift(part);
         break;
       }
-      var idx = 1, sib = cur.previousElementSibling;
-      while (sib) {
-        if (sib.tagName === cur.tagName) idx++;
-        sib = sib.previousElementSibling;
+      var parent = cur.parentElement;
+      if (parent) {
+        var children = parent.children;
+        var sameTag = [];
+        for (var j = 0; j < children.length; j++) {
+          if (children[j].tagName === cur.tagName) sameTag.push(children[j]);
+        }
+        if (sameTag.length > 1) {
+          var idx = sameTag.indexOf(cur) + 1;
+          part += ':nth-of-type(' + idx + ')';
+        }
       }
-      parts.unshift(tag + ':nth-of-type(' + idx + ')');
-      cur = cur.parentElement;
-      depth++;
+      parts.unshift(part);
+      cur = parent;
     }
     return parts.join(' > ');
+  }
+  function recorderText(el) {
+    var t = el.innerText || el.textContent || el.value ||
+            el.getAttribute('aria-label') || el.getAttribute('title') || '';
+    return String(t).trim().replace(/\s+/g, ' ').slice(0, 120);
+  }
+  function recorderIndex(el) {
+    var allClickable = document.querySelectorAll(RECORDER_SEL);
+    for (var i = 0; i < allClickable.length; i++) {
+      if (allClickable[i] === el) return i;
+    }
+    return -1;
   }
   function sensitive(el) {
     var t = String(el.type || '').toLowerCase();
@@ -95,35 +122,50 @@ object BrowserScript {
     el.dispatchEvent(new Event('input', {bubbles: true}));
     el.dispatchEvent(new Event('change', {bubbles: true}));
   }
+  function notifyAction(info) {
+    try {
+      if (window.AgentBridge && window.AgentBridge.onAction) {
+        window.AgentBridge.onAction(JSON.stringify(info));
+      }
+    } catch (e) {}
+  }
   function run(cmd) {
     if (cmd.op === 'click') {
       var c = byRef(cmd.ref);
+      var target = (c.closest && c.closest(RECORDER_SEL)) ? c.closest(RECORDER_SEL) : c;
       var info = {
-        pageUrl: location.href,
-        selector: cssPath(c),
-        text: labelOf(c),
-        href: c.tagName === 'A' ? (c.href || c.getAttribute('href') || '') : '',
-        tag: c.tagName.toLowerCase(),
-        elementIndex: Number(cmd.ref)
+        pageUrl: location.href || '',
+        selector: buildRecorderSelector(target),
+        text: recorderText(target),
+        href: target.href || target.getAttribute('href') || '',
+        tag: (target.tagName || '').toLowerCase(),
+        elementIndex: recorderIndex(target)
       };
+      notifyAction(info);
       c.scrollIntoView({block: 'center'});
       c.click();
       return info;
     } else if (cmd.op === 'type') {
-      var t = byRef(cmd.ref); t.focus(); setValue(t, String(cmd.text));
+      var t = byRef(cmd.ref);
+      var infoType = {
+        pageUrl: location.href || '',
+        selector: buildRecorderSelector(t),
+        text: String(cmd.text).slice(0, 120),
+        href: '',
+        tag: (t.tagName || '').toLowerCase(),
+        elementIndex: recorderIndex(t)
+      };
+      if (cmd.submit) {
+        notifyAction(infoType);
+      }
+      t.focus();
+      setValue(t, String(cmd.text));
       if (cmd.submit) {
         if (t.form && t.form.requestSubmit) { t.form.requestSubmit(); }
         else if (t.form) { t.form.submit(); }
         else { t.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', keyCode: 13, bubbles: true})); }
       }
-      return {
-        pageUrl: location.href,
-        selector: cssPath(t),
-        text: String(cmd.text).slice(0, 60),
-        href: '',
-        tag: t.tagName.toLowerCase(),
-        elementIndex: Number(cmd.ref)
-      };
+      return infoType;
     } else if (cmd.op === 'scroll') {
       window.scrollBy(0, (cmd.direction === 'up' ? -1 : 1) * Math.round(window.innerHeight * 0.8));
     }
