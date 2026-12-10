@@ -348,7 +348,7 @@ object LocalAIEngine {
                     nCtx = nCtx,
                     nThreads = nThreads,
                     nBatch = nBatch,
-                    useMmap = true,
+                    useMmap = false,
                     useMlock = false
                 )
 
@@ -409,6 +409,35 @@ object LocalAIEngine {
             nativeGenerate(
                 handlePtr = nativeHandle,
                 prompt = safePrompt,
+                maxTokens = maxTokens.coerceIn(16, 1024),
+                temperature = temperature.coerceIn(0.0f, 1.5f)
+            ).trim()
+        }
+    }
+
+    /**
+     * Como generate(), mas o sampler só produz o que a gramática GBNF permite (ex.: ações do agente em JSON).
+     * Sem o corte de 6000 caracteres: o limite real é o n_ctx (o nativo avisa no log se não couber).
+     */
+    suspend fun generateConstrained(
+        context: Context,
+        prompt: String,
+        grammar: String,
+        maxTokens: Int = 220,
+        temperature: Float = 0.1f
+    ): String = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (!hasEnoughMemoryForInference(context, minFreeMb = 500L)) {
+                writeLogToDownloads(context, "[LocalAIEngine] Inferência ignorada por segurança de memória.")
+                return@withContext ""
+            }
+            if (nativeHandle == 0L || _status.value.state != LocalModelState.READY) {
+                return@withContext ""
+            }
+            nativeGenerateConstrained(
+                handlePtr = nativeHandle,
+                prompt = prompt,
+                grammar = grammar,
                 maxTokens = maxTokens.coerceIn(16, 1024),
                 temperature = temperature.coerceIn(0.0f, 1.5f)
             ).trim()
@@ -623,6 +652,13 @@ $linksBlock
     private external fun nativeGenerate(
         handlePtr: Long,
         prompt: String,
+        maxTokens: Int,
+        temperature: Float
+    ): String
+    private external fun nativeGenerateConstrained(
+        handlePtr: Long,
+        prompt: String,
+        grammar: String,
         maxTokens: Int,
         temperature: Float
     ): String
