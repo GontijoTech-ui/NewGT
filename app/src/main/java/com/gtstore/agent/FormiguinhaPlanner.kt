@@ -25,7 +25,8 @@ object FormiguinhaPlanner {
     fun buildStageGoal(
         task: FormiguinhaTask,
         catalogManager: CatalogManager,
-        maxCatalogItems: Int = 10
+        maxCatalogItems: Int = 10,
+        recipeModelHint: String = ""
     ): String {
         val existing = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
         val relatedItems = existing.filter { item ->
@@ -75,6 +76,9 @@ object FormiguinhaPlanner {
                 append("Aviso: já existe um registro semelhante para ${task.stage.label} no catálogo — confirme na página se há versão nova antes de salvar, ou finalize com finish.\n")
             }
             append(catalogHint)
+            if (recipeModelHint.isNotBlank()) {
+                append("\n\n").append(recipeModelHint.trim())
+            }
         }
     }
 }
