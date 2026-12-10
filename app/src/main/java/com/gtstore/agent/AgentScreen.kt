@@ -55,11 +55,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
-/** Valores leves para o teste de diagnóstico do Turno 1. */
-private const val AGENT_CTX = 2048
-private const val AGENT_BATCH = 256
+/** Configuração para S25+ (12 GB RAM) com GBNF ativo. */
+private const val AGENT_CTX = 4096
+private const val AGENT_BATCH = 512
 private const val AGENT_THREADS = 4
-private const val TEST_MAX_TOKENS = 64
+private const val AGENT_MAX_TOKENS = 220
 
 private val DEFAULT_AGENT_HOSTS = listOf(
     "superpsx.com",
@@ -204,21 +204,22 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                     val catalogSummary = buildCatalogSummaryForAgent(catalogManager, maxItems = 5)
                     val fullGoal = "$baseStageGoal\n\n$catalogSummary"
 
+                    val baseLlm = LocalAgentLlm(
+                        context = appContext,
+                        maxTokens = AGENT_MAX_TOKENS,
+                        temperature = 0.1f
+                    )
+
                     val llmBridge = object : AgentLlm {
                         override suspend fun next(prompt: String): String {
-                            appendLog("A gerar resposta do LLM (prompt=${prompt.length} chars, maxTokens=$TEST_MAX_TOKENS)...")
-                            val response = LocalAIEngine.generate(
-                                context = appContext,
-                                prompt = prompt,
-                                maxTokens = TEST_MAX_TOKENS,
-                                temperature = 0.2f
-                            )
+                            appendLog("A gerar resposta do LLM com GBNF (prompt=${prompt.length} chars, maxTokens=$AGENT_MAX_TOKENS)...")
+                            val response = baseLlm.next(prompt)
                             appendLog("Resposta LLM recebida (${response.length} chars).")
                             return response
                         }
 
                         override fun stop() {
-                            LocalAIEngine.cancelGeneration()
+                            baseLlm.stop()
                         }
                     }
 
