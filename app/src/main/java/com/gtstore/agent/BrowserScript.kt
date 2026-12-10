@@ -110,13 +110,18 @@ object BrowserScript {
     }
     return raw.slice(0, MAX_TEXT);
   }
-  function pushDedup(list, seenHref, el) {
+  function normalizeHrefKey(el) {
     var rawHref = el.tagName === 'A' ? String(el.getAttribute('href') || '').trim() : '';
-    if (!rawHref || rawHref === '#') {
+    if (!rawHref || rawHref === '#') return '';
+    return rawHref.split('#')[0].replace(/\/+$/, '').toLowerCase();
+  }
+  function pushDedup(list, seenHref, el) {
+    var normHref = normalizeHrefKey(el);
+    if (!normHref) {
       list.push(el);
       return;
     }
-    var key = 'u_' + rawHref;
+    var key = 'u_' + normHref;
     if (typeof seenHref[key] === 'number') {
       var prevIdx = seenHref[key];
       var prevLabel = labelOf(list[prevIdx]);
@@ -155,14 +160,17 @@ object BrowserScript {
     var out = [], n = 0;
     for (i = 0; i < ordered.length && n < MAX_EL; i++) {
       el = ordered[i];
+      var lbl = labelOf(el);
+      var rawHref = el.tagName === 'A' ? (el.getAttribute('href') || '') : '';
+      var isInputLike = /^(INPUT|SELECT|TEXTAREA|BUTTON)$/i.test(el.tagName);
+      if (!lbl && !rawHref && !isInputLike) { continue; }
       n++;
       el.setAttribute('data-pp', String(n));
-      var rawHref = el.tagName === 'A' ? (el.getAttribute('href') || '') : '';
       out.push({
         ref: n,
         tag: el.tagName.toLowerCase(),
         type: el.type ? String(el.type) : undefined,
-        label: labelOf(el),
+        label: lbl || (rawHref ? rawHref.split('/').filter(Boolean).pop() || 'link' : el.tagName.toLowerCase()),
         href: rawHref ? rawHref.slice(0, 100) : undefined,
         sensitive: sensitive(el),
         disabled: !!el.disabled
