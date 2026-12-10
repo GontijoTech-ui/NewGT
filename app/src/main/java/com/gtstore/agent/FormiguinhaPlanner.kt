@@ -68,16 +68,16 @@ object FormiguinhaPlanner {
             "Abra ou localize a página do jogo em ${task.sourceUrl} (ou use open em $searchUrl)."
         } else {
             "A página inicial já abre em https://www.superpsx.com/category/ps4/. " +
-                "Procure \"${task.title}\" nos links/textos listados. Se NÃO aparecer na lista atual, NÃO clique em [ref] aleatórios de menu: chame open em $searchUrl para buscar o jogo diretamente!"
+                "Procure \"${task.title}\" nos links/textos listados. Se NÃO aparecer na lista atual, NÃO chute [ref] inexistentes e NÃO clique em [ref] aleatórios de menu: chame open em \"$searchUrl\" para buscar o jogo diretamente!"
         }
 
         val stageInstruction = when (task.stage) {
             FormiguinhaStage.BASE ->
-                "Foque EXCLUSIVAMENTE no JOGO BASE (PKG). Primeiro abra o post do jogo, clique em Download, depois clique no link do host (Mocha / Akirabox) do jogo base e siga até o destino final (.pkg). NÃO chame save_recipe nem finish antes dos cliques chegarem ao destino."
+                "Foque EXCLUSIVAMENTE no JOGO BASE (PKG). Use apenas um [ref] que exista na leitura atual. Primeiro abra o post do jogo, clique em Download, depois clique no link do host (Mocha / Akirabox) do jogo base e siga até o destino final (.pkg). NÃO chame save_recipe nem finish antes dos cliques chegarem ao destino."
             FormiguinhaStage.UPDATE ->
-                "Foque EXCLUSIVAMENTE no UPDATE MAIS ATUAL disponível para \"${task.title}\". Abra o post do jogo -> Download -> link do host da versão de update mais recente até o destino final. NÃO chame save_recipe antes de clicar até o destino (só use finish direto se confirmar na página que não existe update)."
+                "Foque EXCLUSIVAMENTE no UPDATE MAIS ATUAL disponível para \"${task.title}\". Use apenas um [ref] que exista na leitura atual. Abra o post do jogo -> Download -> link do host da versão de update mais recente até o destino final. NÃO chame save_recipe antes de clicar até o destino (só use finish direto se confirmar na página que não existe update)."
             FormiguinhaStage.DLC ->
-                "Foque EXCLUSIVAMENTE nas DLCs disponíveis para \"${task.title}\". Abra o post do jogo -> Download -> link do host da DLC disponível até o destino final. NÃO chame save_recipe antes de clicar até o destino (só use finish direto se confirmar na página que não existem DLCs)."
+                "Foque EXCLUSIVAMENTE nas DLCs disponíveis para \"${task.title}\". Use apenas um [ref] que exista na leitura atual. Abra o post do jogo -> Download -> link do host da DLC disponível até o destino final. NÃO chame save_recipe antes de clicar até o destino (só use finish direto se confirmar na página que não existem DLCs)."
         }
 
         return buildString {
