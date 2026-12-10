@@ -1,7 +1,10 @@
 package com.gtstore.agent
 
 import android.net.Uri
+import android.graphics.Color
 import android.provider.OpenableColumns
+import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.gtstore.AppLogger
 import com.gtstore.CardBlack
 import com.gtstore.CatalogManager
@@ -375,8 +380,34 @@ fun AgentScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        // TESTE: AndroidView/WebView removido para isolar a tela branca.
-        // Sem attach, o agente responde "O painel do navegador não está aberto" ao tentar navegar.
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    // WebView vazio é branco: nasce com fundo preto e conteúdo escuro.
+                    setBackgroundColor(Color.BLACK)
+                    runCatching { controller.attach(this) }
+                        .onFailure { appendLog("Erro no attach do WebView: ${it.message}") }
+                    loadDataWithBaseURL(
+                        null,
+                        "<html><body style='background:#000'></body></html>",
+                        "text/html", "utf-8", null
+                    )
+                }
+            },
+            onRelease = { wv ->
+                runCatching { controller.detach() }
+                runCatching { wv.destroy() }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(200.dp)
+        )
 
         LazyColumn(
             state = listState,
