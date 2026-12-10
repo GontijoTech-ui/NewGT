@@ -5,6 +5,7 @@ import android.provider.OpenableColumns
 import android.webkit.WebView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,9 +18,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,8 +40,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.gtstore.CardBlack
 import com.gtstore.CatalogManager
 import com.gtstore.LocalAIEngine
+import com.gtstore.PureBlack
+import com.gtstore.RedAccent
+import com.gtstore.TextMuted
+import com.gtstore.TextWhite
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -255,17 +263,29 @@ fun AgentScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    val textFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = TextWhite,
+        unfocusedTextColor = TextWhite,
+        focusedBorderColor = RedAccent,
+        unfocusedBorderColor = TextMuted,
+        focusedLabelColor = RedAccent,
+        unfocusedLabelColor = TextMuted,
+        cursorColor = RedAccent
+    )
+
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(PureBlack)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(text = "Agente Web / Catálogo")
+        Text(text = "Agente Web / Catálogo", color = TextWhite)
 
         Text(
             text = "Modelo: ${modelStatus.displayName.ifBlank { "Nenhum selecionado" }} " +
-                "(ctx=${modelStatus.nCtx}, threads=${modelStatus.nThreads})"
+                "(ctx=${modelStatus.nCtx}, threads=${modelStatus.nThreads})",
+            color = TextMuted
         )
 
         Row(
@@ -277,7 +297,7 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                 enabled = !running,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Selecionar .gguf")
+                Text("Selecionar .gguf", color = TextWhite)
             }
 
             if (running) {
@@ -289,7 +309,7 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Parar")
+                    Text("Parar", color = TextWhite)
                 }
             } else {
                 Button(
@@ -297,7 +317,7 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                     enabled = goal.isNotBlank(),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Executar")
+                    Text("Executar", color = TextWhite)
                 }
             }
         }
@@ -311,7 +331,10 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                 onCheckedChange = { autoChainStages = it },
                 enabled = !running
             )
-            Text(text = "Encadear etapas automaticamente (Base / Update / DLC)")
+            Text(
+                text = "Encadear etapas automaticamente (Base / Update / DLC)",
+                color = TextWhite
+            )
         }
 
         OutlinedTextField(
@@ -320,24 +343,28 @@ fun AgentScreen(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             enabled = !running,
+            colors = textFieldColors,
             label = { Text("Objetivo / Jogo") },
-            placeholder = { Text("Ex.: God of War Ragnarök") }
+            placeholder = { Text("Ex.: God of War Ragnarök", color = TextMuted) }
         )
 
         val currentAsk = ask
         if (currentAsk != null) {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = CardBlack)
+            ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(text = currentAsk.message)
+                    Text(text = currentAsk.message, color = TextWhite)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { currentAsk.answer.complete(true) }) {
-                            Text(currentAsk.positiveLabel.ifBlank { "Confirmar" })
+                            Text(currentAsk.positiveLabel.ifBlank { "Confirmar" }, color = TextWhite)
                         }
                         OutlinedButton(onClick = { currentAsk.answer.complete(false) }) {
-                            Text("Cancelar")
+                            Text("Cancelar", color = TextWhite)
                         }
                     }
                 }
@@ -366,7 +393,7 @@ fun AgentScreen(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items(log) { line ->
-                Text(text = line)
+                Text(text = line, color = TextWhite)
             }
         }
     }
