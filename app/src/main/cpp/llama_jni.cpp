@@ -117,7 +117,6 @@ jstring std_string_to_jstring(JNIEnv* env, const std::string& str) {
 
 void llama_log_cb(ggml_log_level level, const char* text, void* /*user*/) {
     if (!text) return;
-    // Filtra logs verbosos (ex.: graph_reserve), mantendo apenas WARN e ERROR do llama.cpp
     if (level != GGML_LOG_LEVEL_ERROR && level != GGML_LOG_LEVEL_WARN) {
         return;
     }
@@ -199,7 +198,12 @@ llama_sampler* build_sampler(
     if (temperature <= 0.01f) {
         llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
     } else {
-        llama_sampler_chain_add(smpl, llama_sampler_init_penalties(64, 1.12f, 0.0f, 0.0f));
+        if (vocab) {
+            llama_sampler_chain_add(
+                smpl,
+                llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.12f, 0.0f, 0.0f)
+            );
+        }
         llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
         llama_sampler_chain_add(smpl, llama_sampler_init_min_p(0.05f, 1));
         llama_sampler_chain_add(smpl, llama_sampler_init_top_p(0.9f, 1));
@@ -491,13 +495,17 @@ Java_com_gtstore_LocalAIEngine_nativeLoadModel(
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
-    model_params.use_mmap = (useMmap == JNI_TRUE);
-    model_params.use_mlock = (useMlock == JNI_TRUE);
+    if (useMmap == JNI_TRUE) {
+        model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
+    } else if (useMlock == JNI_TRUE) {
+        model_params.load_mode = LLAMA_LOAD_MODE_MLOCK;
+    } else {
+        model_params.load_mode = LLAMA_LOAD_MODE_NONE;
+    }
 
-    LOGI("nativeLoadModel: carregando GGUF em %s (mmap=%s, mlock=%s)",
+    LOGI("nativeLoadModel: carregando GGUF em %s (load_mode=%s)",
          modelPath.c_str(),
-         model_params.use_mmap ? "sim" : "nao",
-         model_params.use_mlock ? "sim" : "nao");
+         llama_load_mode_name(model_params.load_mode));
 
     {
         FILE* f = fopen(modelPath.c_str(), "rb");
