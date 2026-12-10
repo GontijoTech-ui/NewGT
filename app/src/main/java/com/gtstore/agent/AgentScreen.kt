@@ -185,15 +185,24 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                 appendLog("Allowlist ativa: ${Allowlist.hosts().joinToString(", ")}")
 
                 val st = LocalAIEngine.status.value
-                if (st.nCtx != AGENT_CTX || st.nBatch != AGENT_BATCH || st.nThreads != AGENT_THREADS) {
+                val configChanged = st.nCtx != AGENT_CTX || st.nBatch != AGENT_BATCH || st.nThreads != AGENT_THREADS
+                if (configChanged) {
                     LocalAIEngine.updateRuntimeConfig(
                         appContext, nCtx = AGENT_CTX, nThreads = AGENT_THREADS, nBatch = AGENT_BATCH
                     )
                 }
-                appendLog("A carregar o modelo…")
-                if (!LocalAIEngine.ensureModelLoaded(appContext)) {
-                    appendLog("Modelo não carregou: ${LocalAIEngine.status.value.detail}")
-                    return@launch
+                val alreadyReady = !configChanged &&
+                    st.state.name.equals("READY", ignoreCase = true) &&
+                    st.displayName.isNotBlank()
+
+                if (alreadyReady) {
+                    appendLog("Modelo já carregado (${st.displayName}).")
+                } else {
+                    appendLog("A carregar o modelo…")
+                    if (!LocalAIEngine.ensureModelLoaded(appContext)) {
+                        appendLog("Modelo não carregou: ${LocalAIEngine.status.value.detail}")
+                        return@launch
+                    }
                 }
 
                 var currentStage: FormiguinhaStage? = FormiguinhaStage.BASE
