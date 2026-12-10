@@ -30,8 +30,10 @@ data class PageSnapshot(
                 else -> e.tag
             }
             val flags = (if (e.sensitive) " [SENSÍVEL]" else "") + (if (e.disabled) " [off]" else "")
-            val href = if (!e.href.isNullOrEmpty()) " -> ${e.href.take(80)}" else ""
-            "[${e.ref}] $kind \"${e.label}\"$flags$href"
+            val cleanLabel = e.label.ifBlank {
+                e.href?.substringBefore("?")?.trimEnd('/')?.substringAfterLast('/')?.ifBlank { "item" } ?: "item"
+            }
+            "[${e.ref}] $kind \"$cleanLabel\"$flags"
         }
         return "URL: $url\nTÍTULO: $title\nTEXTO:\n$text\nELEMENTOS:\n${els.ifEmpty { "(nenhum)" }}\nROLAGEM: $scrollY/$scrollMax"
     }
@@ -43,13 +45,15 @@ data class PageSnapshot(
             if (arr != null) {
                 for (i in 0 until arr.length()) {
                     val e = arr.optJSONObject(i) ?: continue
+                    val rawType = if (e.has("type") && !e.isNull("type")) e.optString("type", "") else ""
+                    val rawHref = if (e.has("href") && !e.isNull("href")) e.optString("href", "") else ""
                     els.add(
                         PageElement(
                             ref = e.optInt("ref"),
-                            tag = e.optString("tag"),
-                            type = if (e.has("type") && !e.isNull("type")) e.optString("type") else null,
-                            label = e.optString("label"),
-                            href = if (e.has("href") && !e.isNull("href")) e.optString("href") else null,
+                            tag = e.optString("tag", ""),
+                            type = rawType.ifBlank { null },
+                            label = e.optString("label", ""),
+                            href = rawHref.ifBlank { null },
                             sensitive = e.optBoolean("sensitive"),
                             disabled = e.optBoolean("disabled")
                         )
@@ -57,9 +61,9 @@ data class PageSnapshot(
                 }
             }
             return PageSnapshot(
-                url = o.optString("url"),
-                title = o.optString("title"),
-                text = o.optString("text"),
+                url = o.optString("url", ""),
+                title = o.optString("title", ""),
+                text = o.optString("text", ""),
                 elements = els,
                 scrollY = o.optInt("scrollY"),
                 scrollMax = o.optInt("scrollMax"),
@@ -68,4 +72,3 @@ data class PageSnapshot(
         }
     }
 }
-
