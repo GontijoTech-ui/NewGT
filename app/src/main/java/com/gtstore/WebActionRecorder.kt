@@ -238,6 +238,38 @@ object WebActionRecorder {
         return loadAllInternal(context).values.sortedBy { it.updatedAt }
     }
 
+    /**
+     * Gera um guia semântico curto a partir da última receita gravada (sem expor [ref] fixos
+     * nem URLs de outro jogo) para orientar o agente a adaptar o fluxo à página atual.
+     */
+    fun buildAdaptiveModelHint(context: Context, maxSteps: Int = 6): String {
+        val seed = getAllRecipes(context).lastOrNull()
+        if (seed == null || seed.steps.isEmpty()) {
+            return """
+                Receita modelo de referência (adapte à página atual, não invente [ref]):
+                1) open na URL de superpsx.com -> read
+                2) navegar/buscar até a página do jogo alvo -> read
+                3) localizar a seção da etapa (Base PKG / Update / DLC) e clicar no link do host (mocha.my / akirabox.com) -> read
+                4) ao confirmar o destino final após os cliques, chamar save_recipe com a URL do jogo em superpsx.com -> finish
+            """.trimIndent()
+        }
+
+        val stepsSummary = seed.steps.take(maxSteps).mapIndexed { index, step ->
+            val fromHost = extractHost(step.pageUrl)?.removePrefix("www.") ?: "página"
+            val label = step.text.replace(Regex("\\s+"), " ").trim().take(40).ifBlank { step.tag.ifBlank { "elemento" } }
+            val nextHost = step.expectedNextHost.ifBlank { extractHost(step.href).orEmpty() }
+                .removePrefix("www.")
+            val dest = if (nextHost.isNotBlank()) " -> destino $nextHost" else ""
+            "${index + 1}) em $fromHost: clicar em \"$label\"$dest"
+        }.joinToString("\n")
+
+        return buildString {
+            append("Receita modelo gravada anteriormente (use APENAS como referência de estratégia; os textos, links e [ref] da página atual são diferentes — adapte sozinho e NUNCA reutilize URLs antigas):\n")
+            append(stepsSummary).append("\n")
+            append("Após seguir até o host final pelos cliques reais, chame save_recipe com a URL do jogo atual em superpsx.com e depois finish.")
+        }
+    }
+
     @Synchronized
     fun deleteRecipeById(context: Context, recipeId: String) {
         val all = loadAllInternal(context).toMutableMap()
