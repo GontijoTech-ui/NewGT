@@ -37,9 +37,12 @@ object FormiguinhaPlanner {
 
         val alreadyHasStage = relatedItems.any { item ->
             when (task.stage) {
-                FormiguinhaStage.BASE -> item.type.equals("GAME", ignoreCase = true) || item.category.equals("gd", ignoreCase = true)
-                FormiguinhaStage.UPDATE -> item.type.equals("UPDATE", ignoreCase = true) || item.category.equals("gp", ignoreCase = true)
-                FormiguinhaStage.DLC -> item.type.equals("DLC", ignoreCase = true) || item.category.equals("ac", ignoreCase = true)
+                FormiguinhaStage.BASE ->
+                    item.type.equals("GAME", ignoreCase = true) || item.category.equals("gd", ignoreCase = true)
+                FormiguinhaStage.UPDATE ->
+                    item.type.equals("UPDATE", ignoreCase = true) || item.category.equals("gp", ignoreCase = true)
+                FormiguinhaStage.DLC ->
+                    item.type.equals("DLC", ignoreCase = true) || item.category.equals("ac", ignoreCase = true)
             }
         }
 
@@ -56,7 +59,9 @@ object FormiguinhaPlanner {
             .replace(Regex("\\bPS4\\b", RegexOption.IGNORE_CASE), "")
             .trim()
             .ifBlank { task.title.trim() }
-        val encodedQuery = runCatching { URLEncoder.encode(cleanQuery, "UTF-8") }.getOrDefault(cleanQuery.replace(" ", "+"))
+        val encodedQuery = runCatching {
+            URLEncoder.encode(cleanQuery, "UTF-8")
+        }.getOrDefault(cleanQuery.replace(" ", "+"))
         val searchUrl = "https://www.superpsx.com/?s=$encodedQuery"
 
         val targetHint = if (!task.sourceUrl.isNullOrBlank()) {
