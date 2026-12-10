@@ -42,7 +42,6 @@ long long elapsed_ms(const std::chrono::steady_clock::time_point& start) {
     );
 }
 
-// Redireciona os logs internos do llama.cpp/ggml para o logcat (tag "llama.cpp").
 void llama_log_cb(ggml_log_level level, const char* text, void* /*user*/) {
     int prio = level == GGML_LOG_LEVEL_ERROR ? ANDROID_LOG_ERROR
              : level == GGML_LOG_LEVEL_WARN  ? ANDROID_LOG_WARN
@@ -214,6 +213,8 @@ Java_com_gtstore_LocalAIEngine_nativeGenerate(
         jfloat temperature) {
     (void)thiz;
     const auto t_start = std::chrono::steady_clock::now();
+    LOGI("nativeGenerate: entrada na funcao handlePtr=%lld", static_cast<long long>(handlePtr));
+
     auto* handle = reinterpret_cast<EngineHandle*>(handlePtr);
     if (!handle || !promptJ) {
         LOGE("nativeGenerate: handle ou promptJ nulo");
@@ -228,11 +229,11 @@ Java_com_gtstore_LocalAIEngine_nativeGenerate(
     std::string prompt(promptChars);
     env->ReleaseStringUTFChars(promptJ, promptChars);
 
-    LOGI("nativeGenerate: aguardando mutex handle=%p (prompt_bytes=%zu, maxTokens=%d, temp=%.2f)",
+    LOGI("nativeGenerate: antes do mutex handle=%p (prompt_bytes=%zu, maxTokens=%d, temp=%.2f)",
          static_cast<void*>(handle), prompt.size(), static_cast<int>(maxTokens), static_cast<double>(temperature));
 
     std::lock_guard<std::mutex> lock(handle->mtx);
-    LOGI("nativeGenerate: mutex adquirido em %lld ms", elapsed_ms(t_start));
+    LOGI("nativeGenerate: apos mutex adquirido em %lld ms", elapsed_ms(t_start));
 
     if (!handle->model || !handle->ctx || !handle->vocab) {
         LOGE("nativeGenerate: estado nativo invalido (model=%p, ctx=%p, vocab=%p)",
