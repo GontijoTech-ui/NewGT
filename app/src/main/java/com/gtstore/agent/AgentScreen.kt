@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.gtstore.AppLogger
 import com.gtstore.PureBlack
 import com.gtstore.RedAccent
 import com.gtstore.TextMuted
@@ -38,12 +39,17 @@ fun AgentScreen(modifier: Modifier = Modifier) {
     var initError by remember { mutableStateOf<String?>(null) }
 
     val controller = remember(appContext) {
+        runCatching { AppLogger.log("[AgentTest] Criando BrowserController...") }
         runCatching {
             BrowserController(appContext) { _, _ ->
                 CompletableDeferred<Boolean>().apply { complete(false) }.await()
             }
+        }.onSuccess {
+            runCatching { AppLogger.log("[AgentTest] BrowserController criado com sucesso.") }
         }.getOrElse { ex ->
-            initError = "Erro ao criar BrowserController: ${ex.javaClass.simpleName}: ${ex.message}"
+            val msg = "Erro BrowserController: ${ex.javaClass.simpleName}: ${ex.message}"
+            runCatching { AppLogger.log("[AgentTest] $msg") }
+            initError = msg
             null
         }
     }
@@ -63,7 +69,7 @@ fun AgentScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "TESTE AGENTE (BROWSER + WEBVIEW)",
+            text = "TESTE AGENTE (LOG INTERNO)",
             color = TextWhite
         )
 
@@ -95,11 +101,16 @@ fun AgentScreen(modifier: Modifier = Modifier) {
             AndroidView(
                 factory = { ctx ->
                     runCatching {
-                        WebView(ctx).also { wv ->
-                            controller.attach(wv)
-                        }
+                        AppLogger.log("[AgentTest] Criando WebView...")
+                        val wv = WebView(ctx)
+                        AppLogger.log("[AgentTest] Chamando controller.attach...")
+                        controller.attach(wv)
+                        AppLogger.log("[AgentTest] controller.attach concluído.")
+                        wv
                     }.getOrElse { ex ->
-                        initError = "Erro no WebView/attach: ${ex.javaClass.simpleName}: ${ex.message}"
+                        val msg = "Erro WebView/attach: ${ex.javaClass.simpleName}: ${ex.message}"
+                        runCatching { AppLogger.log("[AgentTest] $msg") }
+                        initError = msg
                         WebView(ctx)
                     }
                 },
