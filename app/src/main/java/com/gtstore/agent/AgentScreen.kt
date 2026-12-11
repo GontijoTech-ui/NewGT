@@ -18,12 +18,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -32,16 +33,18 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -50,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.gtstore.AgentPreferences
 import com.gtstore.AgentScheduler
 import com.gtstore.AppLogger
@@ -65,6 +70,7 @@ import com.gtstore.TextWhite
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -75,14 +81,25 @@ fun AgentScreen(
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
     val view = LocalView.current
+    val coroutineScope = rememberCoroutineScope()
 
     val uiState by FormiguinhaRunManager.state.collectAsState()
+    val liveLogs by AppLogger.liveLines.collectAsState()
 
     var skipAlreadyCataloged by remember { mutableStateOf(true) }
     var autoUpdateEnabled by remember { mutableStateOf(AgentPreferences.isEnabled(context)) }
     var updateInfo by remember { mutableStateOf(AgentPreferences.lastSummary(context)) }
+    var isAuditRunning by remember { mutableStateOf(false) }
 
+    val pageScrollState = rememberScrollState()
     val listState = rememberLazyListState()
+    val isNearBottom by remember {
+        derivedStateOf {
+            val total = listState.layoutInfo.totalItemsCount
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total == 0 || lastVisible >= total - 3
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -103,19 +120,35 @@ fun AgentScreen(
         FormiguinhaRunManager.ensureInitialized(context)
     }
 
-    LaunchedEffect(autoUpdateEnabled) {
+    LaunchedEffect(autoUpdateEnabled, liveLogs.size) {
         while (isActive) {
             autoUpdateEnabled = AgentPreferences.isEnabled(context)
             val savedSummary = AgentPreferences.lastSummary(context)
-            val lastCycleLine = withContext(Dispatchers.IO) {
-                AppLogger.getLogContent()
-                    .lineSequence()
-                    .lastOrNull { it.contains("[GTSTORE AI]") }
-                    ?.substringAfter("[GTSTORE AI]")
-                    ?.trim()
+            val workState = withContext(Dispatchers.IO) {
+                runCatching {
+                    WorkManager.getInstance(context)
+                        .getWorkInfosForUniqueWork(AgentScheduler.UNIQUE_WORK_NAME)
+                        .get()
+                        .firstOrNull()
+                        ?.state
+                }.getOrNull()
             }
+            isAuditRunning = workState == WorkInfo.State.RUNNING
+
+            val lastCycleLine = liveLogs
+                .lastOrNull { it.contains("[GTSTORE AI]") || it.contains("[CatalogLinkAuditWorker]") }
+                ?.let { line ->
+                    when {
+                        line.contains("[GTSTORE AI]") -> line.substringAfter("[GTSTORE AI]").trim()
+                        else -> line.substringAfter("[CatalogLinkAuditWorker]").trim()
+                    }
+                }
 
             updateInfo = when {
+                workState == WorkInfo.State.RUNNING ->
+                    lastCycleLine ?: "Executando revalidação de links em tempo real..."
+                workState == WorkInfo.State.ENQUEUED || workState == WorkInfo.State.BLOCKED ->
+                    "Aguardando conexão / fila para iniciar atualização de links..."
                 !autoUpdateEnabled && savedSummary == "Ainda não executado" ->
                     "Toque em ATUALIZAR LINKS para revalidar os PKGs cadastrados."
                 !autoUpdateEnabled ->
@@ -126,14 +159,24 @@ fun AgentScreen(
                 savedSummary != "Ainda não executado" -> savedSummary
                 else -> updateInfo
             }
-            delay(2000L)
+            delay(1500L)
         }
     }
 
-    LaunchedEffect(uiState.running) { view.keepScreenOn = uiState.running }
+    LaunchedEffect(uiState.running, isAuditRunning) {
+        view.keepScreenOn = uiState.running || isAuditRunning
+    }
 
-    LaunchedEffect(uiState.log.size) {
-        if (uiState.log.isNotEmpty()) listState.animateScrollToItem(uiState.log.size - 1)
+    LaunchedEffect(Unit) {
+        if (liveLogs.isNotEmpty()) {
+            listState.scrollToItem(liveLogs.size - 1)
+        }
+    }
+
+    LaunchedEffect(liveLogs.size, liveLogs.lastOrNull()) {
+        if (liveLogs.isNotEmpty() && isNearBottom) {
+            listState.animateScrollToItem(liveLogs.size - 1)
+        }
     }
 
     Box(
@@ -146,6 +189,7 @@ fun AgentScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 600.dp)
+                .verticalScroll(pageScrollState)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -396,7 +440,7 @@ fun AgentScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .height(340.dp),
                 colors = CardDefaults.cardColors(containerColor = CardBlack),
                 border = BorderStroke(1.dp, BorderDark),
                 shape = RoundedCornerShape(10.dp)
@@ -407,33 +451,97 @@ fun AgentScreen(
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "LOG EM TEMPO REAL",
-                        color = TextMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
-
-                    if (uiState.log.isEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = "Nenhuma execução ativa no momento.",
+                            text = "LOG EM TEMPO REAL (${liveLogs.size})",
+                            color = TextMuted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!isNearBottom && liveLogs.isNotEmpty()) {
+                                TextButton(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            listState.animateScrollToItem(liveLogs.size - 1)
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("agent_log_scroll_bottom_button"),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "↓ Fim",
+                                        color = GreenLed,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            if (liveLogs.isNotEmpty()) {
+                                TextButton(
+                                    onClick = { AppLogger.clearLog() },
+                                    modifier = Modifier.testTag("agent_log_clear_button"),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "Limpar",
+                                        color = TextMuted,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (liveLogs.isEmpty()) {
+                        Text(
+                            text = "Aguardando registros do agente ou atualizações...",
                             color = TextMuted,
                             fontSize = 12.sp
                         )
                     } else {
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("agent_live_log_list"),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            items(uiState.log) { line ->
-                                Text(text = line, color = TextWhite, fontSize = 12.sp)
+                            itemsIndexed(liveLogs) { _, line ->
+                                val lineColor = when {
+                                    line.contains("FALHA", ignoreCase = true) ||
+                                        line.contains("Erro", ignoreCase = true) ||
+                                        line.contains("indisponível", ignoreCase = true) -> RedLed
+                                    line.contains("ATUALIZADO", ignoreCase = true) ||
+                                        line.contains("sucesso", ignoreCase = true) ||
+                                        line.contains("capturado", ignoreCase = true) ||
+                                        line.contains("Concluído", ignoreCase = true) -> GreenLed
+                                    else -> TextWhite
+                                }
+                                Text(
+                                    text = line,
+                                    color = lineColor,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                )
                             }
                         }
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

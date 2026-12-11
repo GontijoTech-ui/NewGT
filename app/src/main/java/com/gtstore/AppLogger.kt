@@ -7,6 +7,9 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.io.FileWriter
 import java.text.SimpleDateFormat
@@ -18,8 +21,13 @@ object AppLogger {
     private const val TAG = "GTStoreLog"
     private const val FILE_NAME = "gtstore_debug.log"
     private const val DOWNLOADS_LOG_FILE_NAME = "gtstore_llama_log.txt"
+    private const val MAX_LIVE_LINES = 400
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+    private val liveDateFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
     private var logFile: File? = null
+
+    private val _liveLines = MutableStateFlow<List<String>>(emptyList())
+    val liveLines: StateFlow<List<String>> = _liveLines.asStateFlow()
 
     fun init(context: Context) {
         try {
@@ -34,6 +42,18 @@ object AppLogger {
             logFile = File(logsDir, FILE_NAME)
             if (!logFile!!.exists()) {
                 logFile!!.createNewFile()
+            } else if (_liveLines.value.isEmpty()) {
+                val tail = runCatching {
+                    logFile!!.readLines()
+                        .asSequence()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .toList()
+                        .takeLast(MAX_LIVE_LINES)
+                }.getOrDefault(emptyList())
+                if (tail.isNotEmpty()) {
+                    _liveLines.value = tail
+                }
             }
 
             log("=== INÍCIO DA SESSÃO DO APP ===")
@@ -44,8 +64,16 @@ object AppLogger {
 
     @Synchronized
     fun log(message: String) {
-        val timestamp = dateFormat.format(Date())
+        val now = Date()
+        val timestamp = dateFormat.format(now)
         val formattedLine = "[$timestamp] $message\n"
+        val displayLine = "[${liveDateFormat.format(now)}] $message"
+
+        // Atualiza o stream em tempo real da interface
+        val updated = (_liveLines.value + displayLine).let { list ->
+            if (list.size > MAX_LIVE_LINES) list.takeLast(MAX_LIVE_LINES) else list
+        }
+        _liveLines.value = updated
 
         // Escreve no Logcat
         Log.d(TAG, message)
@@ -131,8 +159,10 @@ object AppLogger {
         }
     }
 
+    @Synchronized
     fun clearLog() {
         try {
+            _liveLines.value = emptyList()
             logFile?.writeText("")
             log("=== LOG REINICIADO ===")
         } catch (_: Exception) {

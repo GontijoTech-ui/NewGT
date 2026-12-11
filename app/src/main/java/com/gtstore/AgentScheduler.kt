@@ -28,6 +28,7 @@ object AgentScheduler {
 
         AgentPreferences.setSourceUrl(context, normalized)
         AgentPreferences.setEnabled(context, true)
+        AppLogger.log("[GTSTORE AI] Atualização de links iniciada ($normalized).")
 
         val manager = WorkManager.getInstance(context)
         manager.cancelUniqueWork(NEXT_WORK_NAME)
@@ -104,5 +105,6 @@ object AgentScheduler {
             cancelUniqueWork(NEXT_WORK_NAME)
         }
         AgentPreferences.setEnabled(context, false)
+        AppLogger.log("[GTSTORE AI] Ciclo automático de 10h desativado pelo usuário.")
     }
 }
