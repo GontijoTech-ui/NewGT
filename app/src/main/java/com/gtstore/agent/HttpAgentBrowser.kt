@@ -9,6 +9,7 @@ import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -64,6 +65,11 @@ class HttpAgentBrowser(
         val scrollOffset: Int
     )
 
+    private sealed class TempOutcome {
+        data class Captured(val url: String, val contentDisposition: String?) : TempOutcome()
+        object Aborted : TempOutcome()
+    }
+
     @Volatile var savedRecipesInRun: Int = 0
         private set
 
@@ -75,6 +81,7 @@ class HttpAgentBrowser(
     private var lastSnapshot: PageSnapshot? = null
     private val history = ArrayDeque<HistoryEntry>()
     private var currentEntry: HistoryEntry? = null
+
     private val recordedSteps = mutableListOf<RecordedWebStep>()
     private val visitedHosts = mutableListOf<String>()
 
@@ -97,6 +104,17 @@ class HttpAgentBrowser(
         private const val PAGE_LINE_WINDOW = 22
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+
+        private val NON_PKG_EXTENSIONS = setOf(
+            "rar", "zip", "7z", "tar", "gz", "bz2", "xz", "tgz", "tbz2",
+            "iso", "img", "nrg", "mds", "cue", "ccd",
+            "txt", "nfo", "pdf", "doc", "docx", "rtf", "md",
+            "exe", "msi", "bat", "cmd", "sh", "apk", "ipa", "dmg",
+            "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg",
+            "mp3", "wav", "flac", "ogg", "mp4", "mkv", "avi", "mov",
+            "html", "htm", "url", "lnk", "torrent", "sfv", "md5", "sha1", "par2",
+            "z01", "z02", "r00", "r01", "r02", "part", "tmp"
+        )
 
         private val PROBE_HOSTER_BUTTON_JS = """
             (function() {
@@ -236,7 +254,6 @@ class HttpAgentBrowser(
             val currentUrl = currentEntry?.url.orEmpty()
             return@withContext BrowserResult.Page(action.summary, currentUrl, null, currentEntry?.scrollOffset ?: 0)
         }
-
         if (actions >= BrowserPolicy.MAX_ACTIONS_PER_RUN) {
             return@withContext BrowserResult.Error("Limite de ${BrowserPolicy.MAX_ACTIONS_PER_RUN} ações atingido.")
         }
@@ -268,7 +285,6 @@ class HttpAgentBrowser(
             }
             Allowlist.allow(uri.host)
         }
-
         if (pinnedSite == null) pinnedSite = BrowserPolicy.siteOf(uri.host)
         return navigateTo(url, pushHistory = true)
     }
@@ -301,6 +317,10 @@ class HttpAgentBrowser(
         }
 
         recordStepForClick(entry.url, target.element, actionUrl)
+
+        if (hasNonPkgExtension(actionUrl)) {
+            return BrowserResult.Error("Link ignorado porque não é .pkg ($actionUrl).")
+        }
 
         if (looksLikePkgUrl(actionUrl)) {
             val guessed = URLUtil.guessFileName(actionUrl, null, null).ifBlank { "download.pkg" }
@@ -376,6 +396,9 @@ class HttpAgentBrowser(
     private suspend fun navigateTo(url: String, pushHistory: Boolean): BrowserResult {
         if (isKnownDownloadHoster(url)) {
             lastHosterUrl = url
+            if (!isMochaShareValidPkg(url)) {
+                return BrowserResult.Error("Arquivo em $url não é um .pkg válido (ou está indisponível).")
+            }
             val originForHoster = lastSuperpsxSourceCandidate
                 ?: lastRefererUrl
                 ?: currentEntry?.url
@@ -388,7 +411,7 @@ class HttpAgentBrowser(
                 lastSnapshot = snap
                 BrowserResult.Page(snap.format(), entry.url, buildCaptureNotice(), snap.scrollY)
             } else {
-                BrowserResult.Error("Tempo esgotado aguardando .pkg em $url.")
+                BrowserResult.Error("Não foi possível capturar .pkg em $url.")
             }
         }
 
@@ -397,6 +420,10 @@ class HttpAgentBrowser(
 
         val finalUrl = httpResult.first
         val html = httpResult.second
+
+        if (hasNonPkgExtension(finalUrl)) {
+            return BrowserResult.Error("Arquivo ignorado porque não é .pkg ($finalUrl).")
+        }
 
         if (looksLikePkgUrl(finalUrl)) {
             val fileName = URLUtil.guessFileName(finalUrl, null, null).ifBlank { "download.pkg" }
@@ -422,6 +449,38 @@ class HttpAgentBrowser(
         val snap = buildSnapshot(parsed)
         lastSnapshot = snap
         return BrowserResult.Page(snap.format(), parsed.url, buildCaptureNotice(), snap.scrollY)
+    }
+
+    private suspend fun isMochaShareValidPkg(url: String): Boolean = withContext(Dispatchers.IO) {
+        val token = extractMochaToken(url) ?: return@withContext true
+        runCatching {
+            val conn = (URL("https://mocha.my/api/shares/$token").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                if (conn.responseCode in 400..499) return@runCatching false
+                if (conn.responseCode !in 200..299) return@runCatching true
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val root = JSONObject(body)
+                val share = root.optJSONObject("publicShare") ?: root.optJSONObject("share") ?: root
+                if (share.optBoolean("dmcaLocked", false)) return@runCatching false
+                if (share.optBoolean("passwordProtected", false)) return@runCatching false
+                if (share.has("isActive") && !share.optBoolean("isActive", true)) return@runCatching false
+                if (!share.optBoolean("isFolder", false)) {
+                    val originalName = share.optString("originalName", "").trim()
+                    if (originalName.isNotBlank() && hasNonPkgExtension(originalName)) {
+                        return@runCatching false
+                    }
+                }
+                true
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault(true)
     }
 
     private suspend fun fetchHttpPage(url: String, referer: String?): Pair<String, String>? =
@@ -472,21 +531,19 @@ class HttpAgentBrowser(
             inputName: String? = null
         ) {
             if (refCounter >= MAX_ELEMENTS_IN_SNAPSHOT) return
-            val cleanLabel = label.replace(Regex("\\s+"), " ").trim().take(120)
-            if (cleanLabel.isBlank() && href.isNullOrBlank() && tag != "input") return
-            val dedupeKey = "$tag|${cleanLabel.lowercase()}|${href.orEmpty()}"
-            if (!seenKeys.add(dedupeKey)) return
-
+            val cleanLabel = label.replace(Regex("\\s+"), " ").trim().take(80)
+            val key = "$tag|$cleanLabel|${actionUrl.orEmpty()}"
+            if (!seenKeys.add(key)) return
+            val ref = ++refCounter
             indexed.add(
                 IndexedElement(
                     element = PageElement(
-                        ref = refCounter++,
+                        ref = ref,
                         tag = tag,
                         type = type,
-                        label = cleanLabel.ifBlank { href.orEmpty().take(60) },
+                        label = cleanLabel.ifBlank { actionUrl?.take(48).orEmpty() },
                         href = href,
-                        sensitive = sensitive,
-                        disabled = false
+                        sensitive = sensitive
                     ),
                     actionUrl = actionUrl,
                     formUrl = formUrl,
@@ -496,39 +553,9 @@ class HttpAgentBrowser(
             )
         }
 
-        val verBlocks = doc.select(".spsx-ver")
-        if (verBlocks.isNotEmpty()) {
-            for (ver in verBlocks) {
-                val verTitle = ver.selectFirst(".spsx-ver-t")?.text()?.trim().orEmpty()
-                for (row in ver.select(".spsx-file")) {
-                    val fileName = row.selectFirst(".spsx-file-name")?.text()?.trim().orEmpty()
-                    val fileNote = row.selectFirst(".spsx-file-note")?.text()?.trim().orEmpty()
-                    val prefix = listOf(verTitle, fileName, fileNote)
-                        .filter { it.isNotBlank() }
-                        .joinToString(" · ")
-                    for (a in row.select("a[href]")) {
-                        val absHref = a.absUrl("href").trim()
-                        if (!absHref.startsWith("http", ignoreCase = true)) continue
-                        val hostText = a.text().trim()
-                        val combinedLabel = if (prefix.isNotBlank()) "$prefix [$hostText]" else hostText
-                        addElement("a", null, combinedLabel, absHref, false, absHref)
-                    }
-                }
-            }
-        }
-
-        val anchors: List<Element> = doc.select(
-            "article h2.entry-title a[href], " +
-                ".penci-wrapper-posts-content a[href], " +
-                "main a[href], " +
-                "article a[href], " +
-                ".entry-content a[href], " +
-                ".penci-pagination a[href], " +
-                "a[href]"
-        )
-        for (a in anchors) {
+        for (a: Element in doc.select("a[href]")) {
             if (refCounter >= MAX_ELEMENTS_IN_SNAPSHOT) break
-            val absHref = a.absUrl("href").trim()
+            val absHref = a.absUrl("href").trim().ifBlank { a.attr("href").trim() }
             if (!absHref.startsWith("http", ignoreCase = true)) continue
             val lower = absHref.lowercase()
             if (lower.contains("/wp-login") || lower.contains("facebook.com/sharer") || lower.contains("twitter.com/intent")) {
@@ -628,7 +655,6 @@ class HttpAgentBrowser(
         if (lastCapturedPkgUrl.isNullOrBlank()) {
             return BrowserResult.Error("Ainda não foi detectado nenhum link .pkg para salvar receita.")
         }
-
         val ok = persistRecipeAndRegister(cleanSource)
         return if (ok) {
             BrowserResult.Page(
@@ -715,6 +741,30 @@ class HttpAgentBrowser(
         return if (idx >= 0 && idx + 1 < segments.size) segments[idx + 1] else segments.lastOrNull()
     }
 
+    private fun extractFilenameFromDisposition(contentDisposition: String?): String {
+        val raw = contentDisposition.orEmpty()
+        if (raw.isBlank()) return ""
+        val match = Regex("filename\\*?=(?:UTF-8''|\"?)([^\";]+)", RegexOption.IGNORE_CASE).find(raw)
+        return match?.groupValues?.get(1)?.trim()?.trim('"').orEmpty()
+    }
+
+    private fun hasNonPkgExtension(nameOrUrl: String?): Boolean {
+        val raw = nameOrUrl?.trim().orEmpty()
+        if (raw.isBlank()) return false
+        val clean = raw.substringBefore('?').substringBefore('#').trim().lowercase()
+        if (clean.endsWith(".pkg")) return false
+        val lastSegment = clean.substringAfterLast('/')
+        if (!lastSegment.contains('.')) return false
+        val ext = lastSegment.substringAfterLast('.')
+        return ext in NON_PKG_EXTENSIONS || Regex("^r\\d{2}$").matches(ext) || Regex("^z\\d{2}$").matches(ext)
+    }
+
+    private fun isNonPkgDownload(url: String, contentDisposition: String? = null): Boolean {
+        val dispName = extractFilenameFromDisposition(contentDisposition)
+        if (dispName.isNotBlank() && hasNonPkgExtension(dispName)) return true
+        return hasNonPkgExtension(url)
+    }
+
     private fun looksLikePkgUrl(url: String, contentDisposition: String? = null): Boolean {
         if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
             return false
@@ -769,7 +819,7 @@ class HttpAgentBrowser(
                         if (code in 300..399 && loc.isNotBlank()) {
                             val next = URL(URL(current), loc).toString()
                             current = next
-                            if (looksLikePkgUrl(next)) return@runCatching next
+                            if (looksLikePkgUrl(next) || hasNonPkgExtension(next)) return@runCatching next
                         } else {
                             return@runCatching current
                         }
@@ -787,7 +837,7 @@ class HttpAgentBrowser(
         hostUrl: String,
         originUrl: String
     ): Pair<String, String>? = withContext(Dispatchers.Main) {
-        val capturedDeferred = CompletableDeferred<Pair<String, String?>>()
+        val outcomeDeferred = CompletableDeferred<TempOutcome>()
         val pageLoading = AtomicBoolean(true)
         val hasOriginHopped = AtomicBoolean(false)
         val originHost = runCatching { Uri.parse(originUrl).host?.lowercase() }.getOrNull().orEmpty()
@@ -800,10 +850,17 @@ class HttpAgentBrowser(
         val webView = WebView(webContext)
 
         fun completeCapture(url: String, contentDisposition: String? = null) {
-            if (capturedDeferred.isCompleted) return
-            if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
-                capturedDeferred.complete(url.trim() to contentDisposition)
+            if (outcomeDeferred.isCompleted) return
+            val clean = url.trim()
+            if (!clean.startsWith("http://", ignoreCase = true) &&
+                !clean.startsWith("https://", ignoreCase = true)
+            ) return
+            if (clean.contains("probe=1", ignoreCase = true)) return
+            if (isNonPkgDownload(clean, contentDisposition)) {
+                outcomeDeferred.complete(TempOutcome.Aborted)
+                return
             }
+            outcomeDeferred.complete(TempOutcome.Captured(clean, contentDisposition))
         }
 
         try {
@@ -868,7 +925,8 @@ class HttpAgentBrowser(
 
             webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
                 if (url.isNullOrBlank()) return@setDownloadListener
-                if (looksLikePkgUrl(url, contentDisposition) ||
+                if (isNonPkgDownload(url, contentDisposition) ||
+                    looksLikePkgUrl(url, contentDisposition) ||
                     url.contains("/download", ignoreCase = true) ||
                     mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
                 ) {
@@ -910,7 +968,7 @@ class HttpAgentBrowser(
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val urlString = request?.url?.toString()?.trim().orEmpty()
                     if (urlString.isBlank()) return false
-                    if (looksLikePkgUrl(urlString)) {
+                    if (isNonPkgDownload(urlString) || looksLikePkgUrl(urlString)) {
                         completeCapture(urlString)
                         return true
                     }
@@ -923,7 +981,7 @@ class HttpAgentBrowser(
                     super.onPageStarted(view, url, favicon)
                     pageLoading.set(true)
                     val safeUrl = url.orEmpty()
-                    if (looksLikePkgUrl(safeUrl)) {
+                    if (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl)) {
                         completeCapture(safeUrl)
                         view?.stopLoading()
                         return
@@ -954,7 +1012,6 @@ class HttpAgentBrowser(
                         )
                         return
                     }
-
                     pageLoading.set(false)
                     if (safeUrl.isNotBlank() &&
                         !looksLikePkgUrl(safeUrl) &&
@@ -966,6 +1023,17 @@ class HttpAgentBrowser(
                         "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
                         null
                     )
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        pageLoading.set(false)
+                    }
                 }
             }
 
@@ -979,7 +1047,7 @@ class HttpAgentBrowser(
             var waitLoadMs = 0L
             while ((pageLoading.get() || !hasOriginHopped.get()) &&
                 waitLoadMs < 15_000L &&
-                !capturedDeferred.isCompleted
+                !outcomeDeferred.isCompleted
             ) {
                 delay(300L)
                 waitLoadMs += 300L
@@ -987,7 +1055,7 @@ class HttpAgentBrowser(
 
             var readyWaitMs = 0L
             var turnstileAlreadyOpen = false
-            while (readyWaitMs < 12_000L && !capturedDeferred.isCompleted) {
+            while (readyWaitMs < 12_000L && !outcomeDeferred.isCompleted) {
                 val probe = evaluateJs(webView, PROBE_HOSTER_BUTTON_JS)
                 if (probe == "READY") break
                 if (probe == "TURNSTILE_OPEN") {
@@ -999,18 +1067,18 @@ class HttpAgentBrowser(
                 readyWaitMs += 400L
             }
 
-            if (!capturedDeferred.isCompleted && !turnstileAlreadyOpen) {
+            if (!outcomeDeferred.isCompleted && !turnstileAlreadyOpen) {
                 val preWait = withTimeoutOrNull(INITIAL_PRE_CLICK_DELAY_MS) {
-                    capturedDeferred.await()
+                    outcomeDeferred.await()
                 }
                 if (preWait == null) {
                     for (clickIndex in 1..CONSECUTIVE_CLICK_COUNT) {
-                        if (capturedDeferred.isCompleted) break
+                        if (outcomeDeferred.isCompleted) break
                         val clickResult = evaluateJs(webView, CLICK_HOSTER_BUTTON_JS)
                         if (clickResult == "TURNSTILE_ALREADY_OPEN") break
                         if (clickIndex < CONSECUTIVE_CLICK_COUNT) {
                             val earlyHit = withTimeoutOrNull(CONSECUTIVE_CLICK_INTERVAL_MS) {
-                                capturedDeferred.await()
+                                outcomeDeferred.await()
                             }
                             if (earlyHit != null) break
                         }
@@ -1018,12 +1086,12 @@ class HttpAgentBrowser(
                 }
             }
 
-            val hit = if (capturedDeferred.isCompleted) {
-                capturedDeferred.await()
+            val hit = if (outcomeDeferred.isCompleted) {
+                outcomeDeferred.await()
             } else {
                 var elapsedAfterClicks = 0L
                 var recoveryClicksDone = 0
-                while (elapsedAfterClicks < POST_CLICKS_WAIT_MS && !capturedDeferred.isCompleted) {
+                while (elapsedAfterClicks < POST_CLICKS_WAIT_MS && !outcomeDeferred.isCompleted) {
                     delay(500L)
                     elapsedAfterClicks += 500L
                     if (elapsedAfterClicks % 2_500L == 0L) {
@@ -1035,15 +1103,24 @@ class HttpAgentBrowser(
                         }
                     }
                 }
-                if (capturedDeferred.isCompleted) capturedDeferred.await() else null
-            } ?: return@withContext null
+                if (outcomeDeferred.isCompleted) outcomeDeferred.await() else null
+            }
+
+            if (hit !is TempOutcome.Captured) return@withContext null
 
             runCatching { CookieManager.getInstance().flush() }
-            val resolvedUrl = resolveDirectRedirectUrl(hit.first, currentPageUrl)
-            val guessed = URLUtil.guessFileName(resolvedUrl, hit.second, null).trim()
-            val fileName = guessed.takeIf { it.isNotBlank() && it != "download.bin" }
+            val resolvedUrl = resolveDirectRedirectUrl(hit.url, currentPageUrl)
+            val dispName = extractFilenameFromDisposition(hit.contentDisposition)
+            val guessed = URLUtil.guessFileName(resolvedUrl, hit.contentDisposition, null).trim()
+            val fileName = dispName.takeIf { it.isNotBlank() }
+                ?: guessed.takeIf { it.isNotBlank() && it != "download.bin" }
                 ?: Uri.parse(resolvedUrl).lastPathSegment?.substringBefore('?')?.takeIf { it.isNotBlank() }
                 ?: "download.pkg"
+
+            if (hasNonPkgExtension(fileName) || hasNonPkgExtension(resolvedUrl)) {
+                return@withContext null
+            }
+
             resolvedUrl to fileName
         } catch (e: CancellationException) {
             throw e
