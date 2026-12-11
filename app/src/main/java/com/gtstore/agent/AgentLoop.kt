@@ -6,13 +6,17 @@ import kotlinx.coroutines.flow.flow
 import java.util.UUID
 
 interface AgentLlm {
-    /** Devolve a próxima ação em JSON (já restrita pela gramática). Vazio = falhou/cancelado. */
     suspend fun next(prompt: String): String
     fun stop()
 }
 
 sealed class BrowserResult {
-    data class Page(val text: String, val url: String, val notice: String?) : BrowserResult()
+    data class Page(
+        val text: String,
+        val url: String,
+        val notice: String?,
+        val scrollY: Int = 0
+    ) : BrowserResult()
     data class Error(val message: String) : BrowserResult()
 }
 
@@ -33,11 +37,6 @@ sealed class AgentEvent {
     data class Failed(val message: String) : AgentEvent()
 }
 
-/**
- * Loop do agente: o modelo escolhe uma ação em JSON, o navegador executa, o resultado volta
- * como nova mensagem. Só a leitura mais recente da página fica completa no contexto; as
- * anteriores viram uma linha.
- */
 class AgentLoop(
     private val llm: AgentLlm,
     private val browser: AgentBrowser,
@@ -53,15 +52,17 @@ class AgentLoop(
         val turns = mutableListOf(Turn(false, "Tarefa: $goal"))
         var lastVolatile: Turn? = null
         var currentPageUrl: String? = null
+        var currentScrollY = 0
+        var noProgressTurns = 0
         val repeats = HashMap<String, Int>()
-        var consecutiveReads = 0
 
         val initialUrl = startUrl?.trim().orEmpty()
         if (initialUrl.isNotBlank()) {
             emit(AgentEvent.ActionStarted("abrir $initialUrl"))
-            when (val r = browser.execute(AgentAction.Open(initialUrl, "Abrir página inicial da busca"))) {
+            when (val r = browser.execute(AgentAction.Open(initialUrl, "Abrir página inicial"))) {
                 is BrowserResult.Page -> {
                     currentPageUrl = normalizeUrl(r.url)
+                    currentScrollY = r.scrollY
                     val head = "[OK]" + (r.notice?.let { " $it" } ?: "")
                     val obs = head + "\n" + wrapUntrusted(r.text)
                     val stub = "Resultado: [página anterior omitida: ${r.url}]"
@@ -103,6 +104,7 @@ class AgentLoop(
             val action = AgentProtocol.parse(raw)
             turns.add(Turn(true, raw.trim().take(600)))
             if (action == null) {
+                noProgressTurns++
                 turns.add(
                     Turn(
                         false,
@@ -110,6 +112,10 @@ class AgentLoop(
                     )
                 )
                 emit(AgentEvent.Observation(false, "JSON inválido do modelo"))
+                if (noProgressTurns >= MAX_NO_PROGRESS_TURNS) {
+                    emit(AgentEvent.Stopped(StopReason.LOOP_GUARD))
+                    return@flow
+                }
                 continue
             }
 
@@ -120,25 +126,10 @@ class AgentLoop(
                 return@flow
             }
 
-            if (action is AgentAction.Read) {
-                consecutiveReads++
-                if (consecutiveReads >= READ_STOP) {
-                    emit(AgentEvent.Stopped(StopReason.LOOP_GUARD))
-                    return@flow
-                }
-            } else {
-                consecutiveReads = 0
-            }
-
-            val key = repeatKeyFor(action, currentPageUrl, raw.trim())
-            val count = if (action is AgentAction.Read) {
-                1
-            } else {
-                ((repeats[key] ?: 0) + 1).also { repeats[key] = it }
-            }
-            val warnThreshold = if (action is AgentAction.Click) CLICK_RETRY_LIMIT + 1 else REPEAT_WARN
-            val stopThreshold = if (action is AgentAction.Click) CLICK_RETRY_LIMIT + 2 else REPEAT_STOP
-            if (count >= stopThreshold) {
+            val key = repeatKeyFor(action, currentPageUrl)
+            val count = (repeats[key] ?: 0) + 1
+            repeats[key] = count
+            if (count >= REPEAT_STOP) {
                 emit(AgentEvent.Stopped(StopReason.LOOP_GUARD))
                 return@flow
             }
@@ -149,19 +140,16 @@ class AgentLoop(
             var stub: String? = null
             var ok = true
             var logUrlPrefix = ""
+            var madeProgress = false
             val reopeningSamePage = action is AgentAction.Open &&
                 !currentPageUrl.isNullOrBlank() &&
                 normalizeUrl(action.url).equals(currentPageUrl, ignoreCase = true)
 
             if (reopeningSamePage) {
-                observation = "Você JÁ está na página $currentPageUrl. Não chame open nela de novo: use click em um [ref] listado, type, scroll ou read."
+                observation = "Você JÁ está na página $currentPageUrl. Não chame open nela de novo: use click em um [ref] listado, scroll, open com outro termo (?s=...) ou finish."
                 ok = false
-            } else if (count >= warnThreshold && action !is AgentAction.Read) {
-                observation = if (action is AgentAction.Click) {
-                    "Você já tentou clicar $CLICK_RETRY_LIMIT vezes em [${action.ref}] sem navegar. Tente outro [ref] visível, use open na URL de busca ?s=, scroll ou finish."
-                } else {
-                    "Você repetiu a mesma ação sem progresso. Tente outro [ref] visível, use open na URL de busca ?s=, scroll ou finish."
-                }
+            } else if (count >= REPEAT_WARN) {
+                observation = "Você repetiu a mesma ação sem progresso. Tente outro [ref] visível, use open com outra busca (?s=), ou chame finish."
                 ok = false
             } else {
                 when (action) {
@@ -174,7 +162,15 @@ class AgentLoop(
                     is AgentAction.Back -> {
                         when (val r = browser.execute(action)) {
                             is BrowserResult.Page -> {
-                                currentPageUrl = normalizeUrl(r.url)
+                                val nextUrl = normalizeUrl(r.url)
+                                val urlChanged = !nextUrl.equals(currentPageUrl, ignoreCase = true)
+                                val scrollChanged = action is AgentAction.Scroll && r.scrollY != currentScrollY
+                                val pkgOrSaved = r.notice?.contains("PKG final detectado", ignoreCase = true) == true ||
+                                    action is AgentAction.SaveRecipe
+                                madeProgress = urlChanged || scrollChanged || pkgOrSaved
+
+                                currentPageUrl = nextUrl
+                                currentScrollY = r.scrollY
                                 logUrlPrefix = "[${r.url}] "
                                 val head = "[OK]" + (r.notice?.let { " $it" } ?: "")
                                 observation = head + "\n" + wrapUntrusted(r.text)
@@ -187,6 +183,20 @@ class AgentLoop(
                         }
                     }
                     is AgentAction.Finish -> Unit
+                }
+            }
+
+            if (madeProgress) {
+                noProgressTurns = 0
+            } else {
+                noProgressTurns++
+                if (noProgressTurns >= MAX_NO_PROGRESS_TURNS) {
+                    emit(AgentEvent.Observation(ok, logUrlPrefix + observation.replace(Regex("\\s+"), " ").take(120)))
+                    emit(AgentEvent.Stopped(StopReason.LOOP_GUARD))
+                    return@flow
+                }
+                if (noProgressTurns >= 3) {
+                    observation += "\n[ATENÇÃO] Sem progresso há $noProgressTurns turnos. Se o jogo/item não estiver nesta página, chame finish agora."
                 }
             }
 
@@ -204,17 +214,17 @@ class AgentLoop(
 
     private fun normalizeUrl(url: String): String = url.trim().trimEnd('/')
 
-    private fun repeatKeyFor(action: AgentAction, pageUrl: String?, fallbackRaw: String): String {
-        val pagePrefix = pageUrl?.lowercase().orEmpty()
+    private fun repeatKeyFor(action: AgentAction, currentUrl: String?): String {
+        val page = currentUrl.orEmpty().lowercase()
         return when (action) {
             is AgentAction.Open -> "open:${normalizeUrl(action.url).lowercase()}"
             is AgentAction.SaveRecipe -> "save_recipe:${normalizeUrl(action.sourceUrl).lowercase()}"
-            is AgentAction.Click -> "click:$pagePrefix:${action.ref}"
-            is AgentAction.Type -> "type:$pagePrefix:${action.ref}:${action.text.trim().lowercase()}:${action.submit}"
-            is AgentAction.Scroll -> "scroll:$pagePrefix:${action.down}"
-            is AgentAction.Back -> "back:$pagePrefix"
-            is AgentAction.Read -> "read"
-            is AgentAction.Finish -> fallbackRaw
+            is AgentAction.Click -> "click:$page:${action.ref}"
+            is AgentAction.Type -> "type:$page:${action.ref}:${action.text}:${action.submit}"
+            is AgentAction.Scroll -> "scroll:$page:${action.down}"
+            is AgentAction.Read -> "read:$page"
+            is AgentAction.Back -> "back:$page"
+            is AgentAction.Finish -> "finish"
         }
     }
 
@@ -230,10 +240,9 @@ class AgentLoop(
     }
 
     companion object {
-        private const val CLICK_RETRY_LIMIT = 3
         private const val REPEAT_WARN = 2
-        private const val REPEAT_STOP = 4
-        private const val READ_STOP = 5
+        private const val REPEAT_STOP = 3
+        private const val MAX_NO_PROGRESS_TURNS = 5
         private const val MAX_PROMPT_CHARS = 11_000
     }
 }
