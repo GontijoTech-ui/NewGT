@@ -6,7 +6,6 @@ import kotlinx.coroutines.flow.flow
 import java.util.UUID
 
 interface AgentLlm {
-    /** Devolve a próxima ação em JSON (já restrita pela gramática). Vazio = falhou/cancelado. */
     suspend fun next(prompt: String): String
     fun stop()
 }
@@ -39,11 +38,6 @@ sealed class AgentEvent {
     data class Failed(val message: String) : AgentEvent()
 }
 
-/**
- * Loop do agente: o modelo escolhe uma ação em JSON, o navegador executa, o resultado volta
- * como nova mensagem. Só a leitura mais recente da página fica completa no contexto; as
- * anteriores viram uma linha.
- */
 class AgentLoop(
     private val llm: AgentLlm,
     private val browser: AgentBrowser,
