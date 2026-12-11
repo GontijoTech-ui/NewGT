@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Message
@@ -21,12 +22,15 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import com.gtstore.agent.FormiguinhaRunManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -34,16 +38,265 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import org.jsoup.nodes.Entities
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 
 class CatalogLinkAuditWorker(
     appContext: Context,
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
 
+    private sealed class AuditOutcome {
+        data class Captured(val url: String, val contentDisposition: String?) : AuditOutcome()
+        data class NonPkg(val nameOrUrl: String) : AuditOutcome()
+        data class Unavailable(val reason: String) : AuditOutcome()
+    }
+
+    private sealed class MochaAuditCheck {
+        data class SingleFile(val fileName: String, val isPkg: Boolean) : MochaAuditCheck()
+        object Folder : MochaAuditCheck()
+        data class Unavailable(val reason: String) : MochaAuditCheck()
+    }
+
+    private data class AuditCapturedPkg(
+        val directUrl: String,
+        val fileName: String
+    )
+
     companion object {
         private const val CHANNEL_ID = "gtstore_agent_progress"
         private const val NOTIFICATION_ID = 4021
+
+        private const val INITIAL_PRE_CLICK_DELAY_MS = 5_000L
+        private const val CONSECUTIVE_CLICK_COUNT = 3
+        private const val CONSECUTIVE_CLICK_INTERVAL_MS = 1_500L
+        private const val POST_CLICKS_WAIT_MS = 22_000L
+        private const val MAX_EXTRA_RECOVERY_CLICKS = 2
+
+        private const val BROWSER_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+
+        private val NON_PKG_EXTENSIONS = setOf(
+            "rar", "zip", "7z", "tar", "gz", "bz2", "xz", "tgz", "tbz2",
+            "iso", "img", "nrg", "mds", "cue", "ccd",
+            "txt", "nfo", "pdf", "doc", "docx", "rtf", "md",
+            "exe", "msi", "bat", "cmd", "sh", "apk", "ipa", "dmg",
+            "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg",
+            "mp3", "wav", "flac", "ogg", "mp4", "mkv", "avi", "mov",
+            "html", "htm", "url", "lnk", "torrent", "sfv", "md5", "sha1", "par2",
+            "z01", "z02", "r00", "r01", "r02", "part", "tmp"
+        )
+
+        private val PROBE_HOSTER_BUTTON_JS = """
+            (function() {
+                const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                const hasTurnstileModal =
+                    bodyText.includes('protected by cloudflare turnstile') ||
+                    !!document.querySelector('iframe[src*="challenges.cloudflare.com"]');
+                if (hasTurnstileModal) {
+                    if (bodyText.includes('verification failed') || bodyText.includes('verification error')) {
+                        return 'TURNSTILE_ERR';
+                    }
+                    return 'TURNSTILE_OPEN';
+                }
+                if (bodyText.includes('link unavailable') || bodyText.includes('share not found')) {
+                    return 'UNAVAILABLE';
+                }
+                function isVisible(el) {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                }
+                const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"]'))
+                    .filter(isVisible);
+                const exactBtn = candidates.find(el => {
+                    const txt = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    return txt === 'download file' || txt === 'download' || txt === 'free download' || txt === 'start download' || txt === 'download now' || txt === 'baixar';
+                });
+                if (exactBtn) return 'READY';
+                const looseBtn = candidates.find(el => {
+                    const txt = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    const href = (el.getAttribute('href') || '').toLowerCase();
+                    const title = (el.getAttribute('title') || '').toLowerCase();
+                    if (title.includes('download manager') || title.includes('direct link')) return false;
+                    return txt.includes('download') || txt.includes('baixar') || href.includes('.pkg') || href.includes('/download');
+                });
+                return looseBtn ? 'READY' : 'WAITING';
+            })();
+        """.trimIndent()
+
+        private val CLICK_HOSTER_BUTTON_JS = """
+            (function() {
+                const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                if (bodyText.includes('protected by cloudflare turnstile') ||
+                    document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
+                    return 'TURNSTILE_ALREADY_OPEN';
+                }
+                function isVisible(el) {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                }
+                function fireClick(el, label) {
+                    const target = (el.getAttribute('target') || '').toLowerCase();
+                    if (target === '_blank' || target === '_new') {
+                        try { el.removeAttribute('target'); } catch (e) {}
+                    }
+                    try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                    try { el.focus(); } catch (e) {}
+                    try {
+                        const rect = el.getBoundingClientRect();
+                        const cx = rect.left + rect.width / 2;
+                        const cy = rect.top + rect.height / 2;
+                        ['pointerdown', 'mousedown', 'mouseup', 'pointerup'].forEach(evt => {
+                            el.dispatchEvent(new MouseEvent(evt, {
+                                bubbles: true,
+                                cancelable: true,
+                                view: window,
+                                clientX: cx,
+                                clientY: cy
+                            }));
+                        });
+                    } catch (e) {}
+                    try {
+                        el.click();
+                        return 'CLICKED_' + label;
+                    } catch (e) {}
+                    try {
+                        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+                        return 'DISPATCHED_' + label;
+                    } catch (e) {}
+                    return 'CLICK_ERR';
+                }
+                const all = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]'))
+                    .filter(isVisible);
+                const exactPriority = ['download file', 'start download', 'free download', 'download now', 'download', 'baixar'];
+                for (const wanted of exactPriority) {
+                    const match = all.find(el => {
+                        const t = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                        return t === wanted;
+                    });
+                    if (match) return fireClick(match, wanted);
+                }
+                const byHref = all.find(el => {
+                    const h = (el.getAttribute('href') || '').toLowerCase();
+                    return h.includes('.pkg') || h.includes('/download');
+                });
+                if (byHref) return fireClick(byHref, 'href');
+                const byText = all.find(el => {
+                    const t = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    const title = (el.getAttribute('title') || '').toLowerCase();
+                    if (title.includes('download manager') || title.includes('direct link')) return false;
+                    return t.includes('download') || t.includes('baixar') || t.includes('continue');
+                });
+                if (byText) return fireClick(byText, 'text');
+                return 'NOT_FOUND';
+            })();
+        """.trimIndent()
+
+        private val PROBE_FOLDER_READY_JS = """
+            (function() {
+                const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                const hasTurnstileModal =
+                    bodyText.includes('protected by cloudflare turnstile') ||
+                    !!document.querySelector('iframe[src*="challenges.cloudflare.com"]');
+                if (hasTurnstileModal) {
+                    if (bodyText.includes('verification failed') || bodyText.includes('verification error')) {
+                        return 'TURNSTILE_ERR';
+                    }
+                    return 'TURNSTILE_OPEN';
+                }
+                if (bodyText.includes('link unavailable') ||
+                    bodyText.includes('share not found') ||
+                    bodyText.includes('this folder is empty')) {
+                    return 'UNAVAILABLE';
+                }
+                if (bodyText.includes('loading folder contents')) {
+                    return 'LOADING';
+                }
+                const dlBtns = document.querySelectorAll('button[title="Download"]');
+                if (dlBtns.length > 0) return 'READY';
+                const folderToggles = document.querySelectorAll('button[type="button"]:not([title])');
+                return folderToggles.length > 0 ? 'NEED_EXPAND' : 'WAITING';
+            })();
+        """.trimIndent()
+
+        private val EXPAND_ALL_FOLDERS_JS = """
+            (function() {
+                let clicked = 0;
+                const btns = Array.from(document.querySelectorAll('button[type="button"]:not([title])'));
+                for (const b of btns) {
+                    const span = b.querySelector('span');
+                    if (!span) continue;
+                    const inlineTransform = (span.style && span.style.transform) || '';
+                    const comp = window.getComputedStyle(span).transform || 'none';
+                    const isExpanded = inlineTransform.includes('90deg') ||
+                        (comp !== 'none' && !comp.startsWith('matrix(1,'));
+                    if (!isExpanded) {
+                        try { b.click(); clicked++; } catch (e) {}
+                    }
+                }
+                return String(clicked);
+            })();
+        """.trimIndent()
+
+        private fun buildClickFolderEntryJs(fileName: String): String {
+            val quotedName = JSONObject.quote(fileName.trim().lowercase())
+            return """
+                (function() {
+                    const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                    if (bodyText.includes('protected by cloudflare turnstile') ||
+                        document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
+                        return 'TURNSTILE_ALREADY_OPEN';
+                    }
+                    const targetName = $quotedName;
+                    const downloadBtns = Array.from(document.querySelectorAll('button[title="Download"]'));
+                    let chosen = null;
+                    for (const btn of downloadBtns) {
+                        const row = btn.closest('div.flex.items-center') || btn.parentElement;
+                        if (!row) continue;
+                        const nameEl = row.querySelector('span.flex-1') || row.querySelector('span.truncate');
+                        const rowName = ((nameEl && (nameEl.innerText || nameEl.textContent)) || '')
+                            .replace(/\s+/g, ' ').trim().toLowerCase();
+                        if (rowName === targetName) {
+                            chosen = btn;
+                            break;
+                        }
+                    }
+                    if (!chosen) return 'ENTRY_NOT_FOUND';
+                    if (chosen.disabled) return 'ENTRY_DISABLED';
+                    try { chosen.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                    try { chosen.focus(); } catch (e) {}
+                    try {
+                        const rect = chosen.getBoundingClientRect();
+                        const cx = rect.left + rect.width / 2;
+                        const cy = rect.top + rect.height / 2;
+                        ['pointerdown', 'mousedown', 'mouseup', 'pointerup'].forEach(evt => {
+                            chosen.dispatchEvent(new MouseEvent(evt, {
+                                bubbles: true,
+                                cancelable: true,
+                                view: window,
+                                clientX: cx,
+                                clientY: cy
+                            }));
+                        });
+                    } catch (e) {}
+                    try {
+                        chosen.click();
+                        return 'CLICKED_FOLDER_ENTRY';
+                    } catch (e) {}
+                    return 'CLICK_ERR';
+                })();
+            """.trimIndent()
+        }
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -80,7 +333,7 @@ class CatalogLinkAuditWorker(
                 text = if (total == 0) {
                     "Nenhuma receita catalogada."
                 } else {
-                    "Preparando execução de $total receita(s)..."
+                    "Preparando revalidação de $total receita(s)..."
                 },
                 progress = 0,
                 max = total.coerceAtLeast(1),
@@ -88,77 +341,199 @@ class CatalogLinkAuditWorker(
                 ongoing = total > 0
             )
 
+            // Agrupa receitas consecutivas de uma mesma pasta Mocha para aproveitar a sessão Turnstile
+            val processedIndices = HashSet<Int>()
+
             for ((index, recipe) in allRecipes.withIndex()) {
-                if (isStopped) {
+                if (processedIndices.contains(index)) continue
+
+                if (isStopped || !AgentPreferences.isEnabled(applicationContext)) {
                     LocalAIEngine.writeLogToDownloads(
                         applicationContext,
                         "[GTSTORE AI] Worker interrompido; tentando novamente."
                     )
                     updateProgressNotification(
                         title = "GTSTORE Atualização de Links",
-                        text = "Revalidação pausada pelo sistema ($index/$total). Nova tentativa agendada.",
-                        progress = index,
+                        text = "Revalidação pausada ($checked/$total).",
+                        progress = checked,
                         max = total,
                         indeterminate = false,
                         ongoing = false
                     )
-                    return@withContext Result.retry()
+                    return@withContext if (AgentPreferences.isEnabled(applicationContext)) Result.retry() else Result.success()
                 }
 
                 val originUrl = recipe.sourceUrl.trim()
+                val directHosterUrl = findDirectHosterUrl(recipe)
+                val folderFileName = extractFolderFileNameFromRef(recipe.mochaRef)
+
+                // Caso especial: lote de arquivos de uma mesma pasta Mocha (mochaRef = TOKEN#arquivo.pkg)
+                if (directHosterUrl != null &&
+                    directHosterUrl.contains("mocha", ignoreCase = true) &&
+                    !folderFileName.isNullOrBlank()
+                ) {
+                    val baseToken = extractMochaToken(directHosterUrl).orEmpty()
+                    val groupItems = ArrayList<Pair<Int, RecordedActionRecipe>>()
+                    for (j in index until allRecipes.size) {
+                        if (processedIndices.contains(j)) continue
+                        val candidate = allRecipes[j]
+                        val candHoster = findDirectHosterUrl(candidate).orEmpty()
+                        val candToken = extractMochaToken(candHoster).orEmpty()
+                        val candFile = extractFolderFileNameFromRef(candidate.mochaRef)
+                        if (candidate.sourceUrl.trim().equals(originUrl, ignoreCase = true) &&
+                            baseToken.isNotBlank() &&
+                            candToken == baseToken &&
+                            !candFile.isNullOrBlank()
+                        ) {
+                            groupItems.add(j to candidate)
+                            processedIndices.add(j)
+                        }
+                    }
+
+                    val precheck = checkMochaShare(directHosterUrl)
+                    if (precheck is MochaAuditCheck.Unavailable) {
+                        checked += groupItems.size
+                        LocalAIEngine.writeLogToDownloads(
+                            applicationContext,
+                            "[GTSTORE AI] Pasta Mocha indisponível (${precheck.reason}): $originUrl"
+                        )
+                        continue
+                    }
+
+                    updateProgressNotification(
+                        title = "GTSTORE Atualização de Links (${checked + 1}/$total)",
+                        text = "Pasta Mocha (${groupItems.size} PKG(s)): $originUrl",
+                        progress = checked,
+                        max = total,
+                        indeterminate = false,
+                        ongoing = true
+                    )
+
+                    val targetFiles = groupItems.map { (_, r) ->
+                        extractFolderFileNameFromRef(r.mochaRef) ?: r.steps.lastOrNull()?.text.orEmpty()
+                    }
+
+                    val results = runCatching {
+                        replayMochaFolderAudit(
+                            context = applicationContext,
+                            originUrl = originUrl,
+                            mochaUrl = directHosterUrl,
+                            targetFileNames = targetFiles,
+                            globalAllowedDomains = globalAllowedDomains
+                        )
+                    }.getOrElse { emptyMap() }
+
+                    for ((_, r) in groupItems) {
+                        checked++
+                        val fileKey = extractFolderFileNameFromRef(r.mochaRef).orEmpty()
+                        val cap = results[fileKey]
+                        if (cap != null) {
+                            capturedCount++
+                            val opResult = runCatching {
+                                catalogManager.registerOrUpdateCaptured(originUrl, cap.directUrl, cap.fileName)
+                            }.getOrNull()
+                            if (opResult?.success == true) updated++
+                            LocalAIEngine.writeLogToDownloads(
+                                applicationContext,
+                                "[GTSTORE AI] Pasta [${r.mochaRef}] -> ${if (opResult?.success == true) "ATUALIZADO" else "FALHA"}: ${cap.directUrl}"
+                            )
+                        } else {
+                            LocalAIEngine.writeLogToDownloads(
+                                applicationContext,
+                                "[GTSTORE AI] Nenhum link PKG capturado na receita [${r.mochaRef}] ($originUrl)"
+                            )
+                        }
+                    }
+
+                    updateProgressNotification(
+                        title = "GTSTORE Atualização de Links ($checked/$total)",
+                        text = "Pasta concluída ($updated atualizado(s))",
+                        progress = checked,
+                        max = total,
+                        indeterminate = false,
+                        ongoing = checked < total
+                    )
+                    continue
+                }
+
+                processedIndices.add(index)
                 val refLabel = recipe.mochaRef.ifBlank { recipe.id.take(8) }
 
                 updateProgressNotification(
-                    title = "GTSTORE Atualização de Links (${index + 1}/$total)",
-                    text = "Receita [$refLabel] (${recipe.steps.size} passo(s)): $originUrl",
-                    progress = index,
+                    title = "GTSTORE Atualização de Links (${checked + 1}/$total)",
+                    text = "Receita [$refLabel]: $originUrl",
+                    progress = checked,
                     max = total,
                     indeterminate = false,
                     ongoing = true
                 )
 
                 AppLogger.log(
-                    "[CatalogLinkAuditWorker] Executando receita ${index + 1}/$total | ref='$refLabel' | id=${recipe.id.take(8)} | origem='$originUrl' | passos=${recipe.steps.size}"
+                    "[CatalogLinkAuditWorker] Executando receita ${checked + 1}/$total | ref='$refLabel' | origem='$originUrl' | passos=${recipe.steps.size}"
                 )
 
                 checked++
 
-                val capturedUrls = runCatching {
-                    replayRecipeInWebView(
-                        context = applicationContext,
-                        sourceUrl = originUrl,
-                        recipe = recipe,
-                        globalAllowedDomains = globalAllowedDomains
-                    )
-                }.getOrElse { err ->
-                    LocalAIEngine.writeLogToDownloads(
-                        applicationContext,
-                        "[GTSTORE AI] Erro no WebView na receita [$refLabel] ($originUrl): ${err.message}"
-                    )
-                    emptyList()
-                }
-
-                if (capturedUrls.isNotEmpty()) {
-                    capturedCount += capturedUrls.size
-                    for (capturedUrl in capturedUrls) {
-                        val guessed = URLUtil.guessFileName(capturedUrl, null, null)
-                        val fileName = guessed.trim().takeIf { it.isNotBlank() }
-                            ?: runCatching { Uri.parse(capturedUrl).lastPathSegment }
-                                .getOrNull()
-                                ?.substringBefore('?')
-                                ?.takeIf { it.isNotBlank() }
-                            ?: "download.pkg"
-
-                        val opResult = runCatching {
-                            catalogManager.registerOrUpdateCaptured(originUrl, capturedUrl, fileName)
-                        }.getOrNull()
-
-                        if (opResult?.success == true) {
-                            updated++
+                val capturedList: List<AuditCapturedPkg> = if (directHosterUrl != null) {
+                    val mochaCheck = if (directHosterUrl.contains("mocha", ignoreCase = true)) {
+                        checkMochaShare(directHosterUrl)
+                    } else {
+                        null
+                    }
+                    when (mochaCheck) {
+                        is MochaAuditCheck.Unavailable -> {
+                            LocalAIEngine.writeLogToDownloads(
+                                applicationContext,
+                                "[GTSTORE AI] Mocha indisponível (${mochaCheck.reason}) para [$refLabel] ($originUrl)"
+                            )
+                            emptyList()
                         }
+                        is MochaAuditCheck.SingleFile if !mochaCheck.isPkg -> {
+                            LocalAIEngine.writeLogToDownloads(
+                                applicationContext,
+                                "[GTSTORE AI] Ignorado não-PKG (${mochaCheck.fileName}) para [$refLabel]"
+                            )
+                            emptyList()
+                        }
+                        else -> {
+                            val hit = runCatching {
+                                replayHosterViaHop(
+                                    context = applicationContext,
+                                    originUrl = originUrl,
+                                    hostUrl = directHosterUrl,
+                                    globalAllowedDomains = globalAllowedDomains
+                                )
+                            }.getOrNull()
+                            if (hit != null) listOf(hit) else emptyList()
+                        }
+                    }
+                } else {
+                    runCatching {
+                        replayRecipeStepsFallback(
+                            context = applicationContext,
+                            sourceUrl = originUrl,
+                            recipe = recipe,
+                            globalAllowedDomains = globalAllowedDomains
+                        )
+                    }.getOrElse { err ->
                         LocalAIEngine.writeLogToDownloads(
                             applicationContext,
-                            "[GTSTORE AI] Receita [$refLabel] ($originUrl) -> ${if (opResult?.success == true) "ATUALIZADO" else "FALHA"}: $capturedUrl"
+                            "[GTSTORE AI] Erro no WebView na receita [$refLabel] ($originUrl): ${err.message}"
+                        )
+                        emptyList()
+                    }
+                }
+
+                if (capturedList.isNotEmpty()) {
+                    capturedCount += capturedList.size
+                    for (cap in capturedList) {
+                        val opResult = runCatching {
+                            catalogManager.registerOrUpdateCaptured(originUrl, cap.directUrl, cap.fileName)
+                        }.getOrNull()
+                        if (opResult?.success == true) updated++
+                        LocalAIEngine.writeLogToDownloads(
+                            applicationContext,
+                            "[GTSTORE AI] Receita [$refLabel] ($originUrl) -> ${if (opResult?.success == true) "ATUALIZADO" else "FALHA"}: ${cap.directUrl}"
                         )
                     }
                 } else {
@@ -169,12 +544,12 @@ class CatalogLinkAuditWorker(
                 }
 
                 updateProgressNotification(
-                    title = "GTSTORE Atualização de Links (${index + 1}/$total)",
+                    title = "GTSTORE Atualização de Links ($checked/$total)",
                     text = "Concluído [$refLabel] ($updated atualizado(s))",
-                    progress = index + 1,
+                    progress = checked,
                     max = total,
                     indeterminate = false,
-                    ongoing = (index + 1) < total
+                    ongoing = checked < total
                 )
             }
 
@@ -198,6 +573,8 @@ class CatalogLinkAuditWorker(
             )
 
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             LocalAIEngine.writeLogToDownloads(
                 applicationContext,
@@ -224,6 +601,78 @@ class CatalogLinkAuditWorker(
                 }
             }
         }
+    }
+
+    private fun findDirectHosterUrl(recipe: RecordedActionRecipe): String? {
+        for (step in recipe.steps) {
+            val href = step.href.trim()
+            if (href.contains("mocha.my/share/", ignoreCase = true) ||
+                href.contains("akirabox.", ignoreCase = true)
+            ) {
+                return href
+            }
+            val pageUrl = step.pageUrl.trim()
+            if (pageUrl.contains("mocha.my/share/", ignoreCase = true) ||
+                pageUrl.contains("akirabox.", ignoreCase = true)
+            ) {
+                return pageUrl
+            }
+        }
+        val rawRef = recipe.mochaRef.trim().substringBefore('#')
+        if (rawRef.isNotBlank() && !rawRef.startsWith("mocha_") && !rawRef.startsWith("http")) {
+            return "https://mocha.my/share/$rawRef"
+        }
+        return null
+    }
+
+    private fun extractFolderFileNameFromRef(mochaRef: String): String? {
+        val idx = mochaRef.indexOf('#')
+        if (idx < 0 || idx + 1 >= mochaRef.length) return null
+        return mochaRef.substring(idx + 1).trim().takeIf { it.isNotBlank() }
+    }
+
+    private fun extractMochaToken(url: String): String? {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
+        if (!(uri.host?.lowercase()?.contains("mocha") == true)) return null
+        val segments = uri.pathSegments.filter { it.isNotBlank() }
+        val shareIdx = segments.indexOfFirst { it.equals("share", ignoreCase = true) }
+        return if (shareIdx >= 0 && shareIdx + 1 < segments.size) segments[shareIdx + 1] else segments.lastOrNull()
+    }
+
+    private suspend fun checkMochaShare(mochaUrl: String): MochaAuditCheck? = withContext(Dispatchers.IO) {
+        val token = extractMochaToken(mochaUrl) ?: return@withContext null
+        runCatching {
+            val conn = (URL("https://mocha.my/api/shares/$token").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                val code = conn.responseCode
+                if (code in 400..499) return@runCatching MochaAuditCheck.Unavailable("HTTP $code")
+                if (code !in 200..299) return@runCatching null
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val root = JSONObject(body)
+                val share = root.optJSONObject("publicShare") ?: root.optJSONObject("share") ?: root
+                if (share.optBoolean("dmcaLocked", false)) return@runCatching MochaAuditCheck.Unavailable("DMCA")
+                if (share.optBoolean("passwordProtected", false)) return@runCatching MochaAuditCheck.Unavailable("senha")
+                if (share.has("isActive") && !share.optBoolean("isActive", true)) {
+                    return@runCatching MochaAuditCheck.Unavailable("inativo")
+                }
+                if (share.optBoolean("isFolder", false)) return@runCatching MochaAuditCheck.Folder
+                val status = share.optString("status", "")
+                if (status.equals("failed", ignoreCase = true)) {
+                    return@runCatching MochaAuditCheck.Unavailable("status=failed")
+                }
+                val originalName = share.optString("originalName", "").trim()
+                val isPkg = originalName.isBlank() || !hasNonPkgExtension(originalName)
+                MochaAuditCheck.SingleFile(originalName, isPkg)
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
     }
 
     private suspend fun promoteToForegroundSafely() {
@@ -343,7 +792,8 @@ class CatalogLinkAuditWorker(
             cleanDomain.isNotBlank() && host.contains(cleanDomain)
         }
 
-        val isCommonCdn = host.contains("filekeeper") ||
+        val isCommonCdn = host.contains("superpsx") ||
+            host.contains("filekeeper") ||
             host.contains("dlproxy") ||
             host.contains("akirabox") ||
             host.contains("mocha") ||
@@ -361,26 +811,679 @@ class CatalogLinkAuditWorker(
             url.startsWith("https://", ignoreCase = true)
     }
 
-    private fun looksLikePkgUrl(url: String): Boolean {
+    private fun extractFilenameFromDisposition(contentDisposition: String?): String {
+        val raw = contentDisposition.orEmpty()
+        if (raw.isBlank()) return ""
+        val match = Regex("filename\\*?=(?:UTF-8''|\"?)([^\";]+)", RegexOption.IGNORE_CASE).find(raw)
+        return match?.groupValues?.get(1)?.trim()?.trim('"').orEmpty()
+    }
+
+    private fun hasNonPkgExtension(nameOrUrl: String?): Boolean {
+        val raw = nameOrUrl?.trim().orEmpty()
+        if (raw.isBlank()) return false
+        val clean = raw.substringBefore('?').substringBefore('#').trim().lowercase()
+        if (clean.endsWith(".pkg")) return false
+        val lastSegment = clean.substringAfterLast('/')
+        if (!lastSegment.contains('.')) return false
+        val ext = lastSegment.substringAfterLast('.')
+        return ext in NON_PKG_EXTENSIONS || Regex("^r\\d{2}$").matches(ext) || Regex("^z\\d{2}$").matches(ext)
+    }
+
+    private fun isNonPkgDownload(url: String, contentDisposition: String? = null): Boolean {
+        val dispName = extractFilenameFromDisposition(contentDisposition)
+        if (dispName.isNotBlank() && hasNonPkgExtension(dispName)) return true
+        return hasNonPkgExtension(url)
+    }
+
+    private fun looksLikePkgUrl(url: String, contentDisposition: String? = null): Boolean {
         if (!isHttpOrHttps(url)) return false
-        val cleanPath = url.substringBefore("?")
-        if (cleanPath.endsWith(".pkg", ignoreCase = true)) return true
+        val clean = url.substringBefore("?").lowercase()
         val lower = url.lowercase()
-        return lower.contains(".pkg?") || lower.contains("%2epkg")
+        val disp = contentDisposition.orEmpty().lowercase()
+        return clean.endsWith(".pkg") ||
+            lower.contains(".pkg?") ||
+            lower.contains("%2epkg") ||
+            disp.contains(".pkg")
+    }
+
+    private suspend fun resolveDirectRedirectUrl(downloadUrl: String, referer: String): String {
+        if (looksLikePkgUrl(downloadUrl)) return downloadUrl
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                var current = downloadUrl
+                repeat(4) {
+                    val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 8_000
+                        readTimeout = 8_000
+                        requestMethod = "GET"
+                        setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                        setRequestProperty("Range", "bytes=0-0")
+                        setRequestProperty("Referer", referer)
+                        runCatching { CookieManager.getInstance().getCookie(current) }
+                            .getOrNull()?.takeIf { it.isNotBlank() }
+                            ?.let { setRequestProperty("Cookie", it) }
+                    }
+                    try {
+                        val code = conn.responseCode
+                        val loc = conn.getHeaderField("Location")?.trim().orEmpty()
+                        if (code in 300..399 && loc.isNotBlank()) {
+                            val next = URL(URL(current), loc).toString()
+                            current = next
+                            if (looksLikePkgUrl(next) || hasNonPkgExtension(next)) return@runCatching next
+                        } else {
+                            return@runCatching current
+                        }
+                    } finally {
+                        conn.disconnect()
+                    }
+                }
+                current
+            }.getOrDefault(downloadUrl)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createConfiguredWebView(fallbackContext: Context): Pair<WebView, FrameLayout?> {
+        val hostContainer = FormiguinhaRunManager.acquireWebHost()
+        val webContext = hostContainer?.context ?: fallbackContext
+        val webView = WebView(webContext)
+
+        if (hostContainer != null) {
+            hostContainer.removeAllViews()
+            hostContainer.addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        } else {
+            val dm = webContext.resources.displayMetrics
+            val viewWidth = dm.widthPixels.coerceAtLeast(1080)
+            val viewHeight = dm.heightPixels.coerceAtLeast(1920)
+            webView.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(viewWidth, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(viewHeight, android.view.View.MeasureSpec.EXACTLY)
+            )
+            webView.layout(0, 0, viewWidth, viewHeight)
+        }
+
+        webView.isVerticalScrollBarEnabled = true
+        webView.isHorizontalScrollBarEnabled = false
+        webView.isFocusable = false
+        webView.isFocusableInTouchMode = false
+
+        val defaultUa = webView.settings.userAgentString
+        webView.settings.apply {
+            userAgentString = defaultUa
+                .replace("; wv", "")
+                .replace("Version/4.0 ", "")
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            loadsImagesAutomatically = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+            allowContentAccess = true
+            allowFileAccess = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            mediaPlaybackRequiresUserGesture = false
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        }
+
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        cookieManager.setAcceptThirdPartyCookies(webView, true)
+        return webView to hostContainer
+    }
+
+    private suspend fun evaluateJsResult(webView: WebView, script: String): String {
+        val deferred = CompletableDeferred<String>()
+        webView.evaluateJavascript(script) { value ->
+            val unquoted = runCatching {
+                if (value == null || value == "null") "" else JSONObject("{\"v\":$value}").optString("v", "")
+            }.getOrElse { value?.trim('"').orEmpty() }
+            deferred.complete(unquoted)
+        }
+        return withTimeoutOrNull(3_000L) { deferred.await() } ?: "TIMEOUT"
+    }
+
+    private suspend fun replayHosterViaHop(
+        context: Context,
+        originUrl: String,
+        hostUrl: String,
+        globalAllowedDomains: List<String>
+    ): AuditCapturedPkg? = withContext(Dispatchers.Main) {
+        val outcomeDeferred = CompletableDeferred<AuditOutcome>()
+        val pageLoading = AtomicBoolean(true)
+        val hasOriginHopped = AtomicBoolean(false)
+        val originHost = runCatching { Uri.parse(originUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val targetHost = runCatching { Uri.parse(hostUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val normalizedOrigin = originUrl.trim().trimEnd('/')
+        var currentPageUrl = originUrl.ifBlank { hostUrl }
+        val sessionAllowedHosts = Collections.synchronizedSet(mutableSetOf<String>()).apply {
+            if (originHost.isNotBlank()) add(originHost)
+            if (targetHost.isNotBlank()) add(targetHost)
+        }
+
+        val (webView, _) = createConfiguredWebView(context)
+
+        fun completeDownload(url: String, contentDisposition: String? = null) {
+            if (outcomeDeferred.isCompleted) return
+            val clean = url.trim()
+            if (!isHttpOrHttps(clean) || clean.contains("probe=1", ignoreCase = true)) return
+            if (isNonPkgDownload(clean, contentDisposition)) {
+                val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
+                outcomeDeferred.complete(AuditOutcome.NonPkg(hint))
+                return
+            }
+            outcomeDeferred.complete(AuditOutcome.Captured(clean, contentDisposition))
+        }
+
+        try {
+            webView.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean = false
+            }
+
+            webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                if (url.isNullOrBlank()) return@setDownloadListener
+                if (isNonPkgDownload(url, contentDisposition) ||
+                    looksLikePkgUrl(url, contentDisposition) ||
+                    url.contains("/download", ignoreCase = true) ||
+                    mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
+                ) {
+                    completeDownload(url, contentDisposition)
+                }
+            }
+
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val reqUrl = request?.url?.toString()?.trim().orEmpty()
+                    if (request?.isForMainFrame == true &&
+                        normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        reqUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        val safeHref = Entities.escape(hostUrl)
+                        val hopHtml = """
+                            <!DOCTYPE html>
+                            <html>
+                            <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
+                            <body><a id="gt_hop" href="$safeHref">Download</a></body>
+                            </html>
+                        """.trimIndent()
+                        return WebResourceResponse(
+                            "text/html",
+                            "UTF-8",
+                            200,
+                            "OK",
+                            mapOf("Cache-Control" to "no-store"),
+                            ByteArrayInputStream(hopHtml.toByteArray(Charsets.UTF_8))
+                        )
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val urlString = request?.url?.toString()?.trim().orEmpty()
+                    if (urlString.isBlank()) return false
+                    if (isNonPkgDownload(urlString) || looksLikePkgUrl(urlString)) {
+                        completeDownload(urlString)
+                        return true
+                    }
+                    if (request?.isForMainFrame == false) return false
+                    if (urlString.contains("filekeeper.net", ignoreCase = true)) return false
+                    return !isDomainPermitted(urlString, originHost, sessionAllowedHosts, globalAllowedDomains)
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    pageLoading.set(true)
+                    val safeUrl = url.orEmpty()
+                    if (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl)) {
+                        completeDownload(safeUrl)
+                        view?.stopLoading()
+                        return
+                    }
+                    val isIntermediate = safeUrl.contains("filekeeper.net", ignoreCase = true)
+                    if (safeUrl.isNotBlank() && !isIntermediate &&
+                        !isDomainPermitted(safeUrl, originHost, sessionAllowedHosts, globalAllowedDomains)
+                    ) {
+                        view?.stopLoading()
+                        if (currentPageUrl.isNotBlank() && view?.url != currentPageUrl) {
+                            view?.loadUrl(currentPageUrl)
+                        }
+                    }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    val safeUrl = url.orEmpty()
+                    if (normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        safeUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        hasOriginHopped.set(true)
+                        pageLoading.set(true)
+                        view?.evaluateJavascript(
+                            "(function(){ var a=document.getElementById('gt_hop'); if(a){ a.click(); } })();",
+                            null
+                        )
+                        return
+                    }
+                    pageLoading.set(false)
+                    if (safeUrl.isNotBlank() &&
+                        !looksLikePkgUrl(safeUrl) &&
+                        isDomainPermitted(safeUrl, originHost, sessionAllowedHosts, globalAllowedDomains)
+                    ) {
+                        currentPageUrl = safeUrl
+                    }
+                    view?.evaluateJavascript(
+                        "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
+                        null
+                    )
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) pageLoading.set(false)
+                }
+            }
+
+            if (normalizedOrigin.startsWith("http")) {
+                webView.loadUrl(originUrl)
+            } else {
+                hasOriginHopped.set(true)
+                webView.loadUrl(hostUrl)
+            }
+
+            var waitLoadMs = 0L
+            while ((pageLoading.get() || !hasOriginHopped.get()) &&
+                waitLoadMs < 15_000L &&
+                !outcomeDeferred.isCompleted &&
+                !isStopped
+            ) {
+                delay(300L)
+                waitLoadMs += 300L
+            }
+
+            var readyWaitMs = 0L
+            var turnstileAlreadyOpen = false
+            while (readyWaitMs < 12_000L && !outcomeDeferred.isCompleted && !isStopped) {
+                val probe = evaluateJsResult(webView, PROBE_HOSTER_BUTTON_JS)
+                if (probe == "READY") break
+                if (probe == "TURNSTILE_OPEN") {
+                    turnstileAlreadyOpen = true
+                    break
+                }
+                if (probe == "UNAVAILABLE") {
+                    outcomeDeferred.complete(AuditOutcome.Unavailable("Link indisponível"))
+                    break
+                }
+                delay(400L)
+                readyWaitMs += 400L
+            }
+
+            if (!outcomeDeferred.isCompleted && !turnstileAlreadyOpen && !isStopped) {
+                val preWait = withTimeoutOrNull(INITIAL_PRE_CLICK_DELAY_MS) { outcomeDeferred.await() }
+                if (preWait == null) {
+                    for (clickIndex in 1..CONSECUTIVE_CLICK_COUNT) {
+                        if (outcomeDeferred.isCompleted || isStopped) break
+                        val clickResult = evaluateJsResult(webView, CLICK_HOSTER_BUTTON_JS)
+                        if (clickResult == "TURNSTILE_ALREADY_OPEN") {
+                            turnstileAlreadyOpen = true
+                            break
+                        }
+                        if (clickIndex < CONSECUTIVE_CLICK_COUNT) {
+                            val earlyHit = withTimeoutOrNull(CONSECUTIVE_CLICK_INTERVAL_MS) {
+                                outcomeDeferred.await()
+                            }
+                            if (earlyHit != null) break
+                        }
+                    }
+                }
+            }
+
+            val outcome = if (outcomeDeferred.isCompleted) {
+                outcomeDeferred.await()
+            } else {
+                var elapsed = 0L
+                var recovery = 0
+                while (elapsed < POST_CLICKS_WAIT_MS && !outcomeDeferred.isCompleted && !isStopped) {
+                    delay(500L)
+                    elapsed += 500L
+                    if (elapsed % 2_500L == 0L) {
+                        val probe = evaluateJsResult(webView, PROBE_HOSTER_BUTTON_JS)
+                        if (probe == "TURNSTILE_ERR") break
+                        if (probe == "READY" && recovery < MAX_EXTRA_RECOVERY_CLICKS) {
+                            recovery++
+                            evaluateJsResult(webView, CLICK_HOSTER_BUTTON_JS)
+                        }
+                    }
+                }
+                if (outcomeDeferred.isCompleted) outcomeDeferred.await() else null
+            }
+
+            if (outcome !is AuditOutcome.Captured) return@withContext null
+
+            runCatching { CookieManager.getInstance().flush() }
+            val resolvedUrl = resolveDirectRedirectUrl(outcome.url, currentPageUrl)
+            val dispName = extractFilenameFromDisposition(outcome.contentDisposition)
+            val guessed = URLUtil.guessFileName(resolvedUrl, outcome.contentDisposition, null).trim()
+            val fileName = dispName.takeIf { it.isNotBlank() }
+                ?: guessed.takeIf { it.isNotBlank() && it != "download.bin" }
+                ?: Uri.parse(resolvedUrl).lastPathSegment?.substringBefore('?')?.takeIf { it.isNotBlank() }
+                ?: "download.pkg"
+
+            if (hasNonPkgExtension(fileName) || hasNonPkgExtension(resolvedUrl)) return@withContext null
+            AuditCapturedPkg(resolvedUrl, fileName)
+        } finally {
+            withContext(NonCancellable) {
+                runCatching {
+                    webView.stopLoading()
+                    (webView.parent as? FrameLayout)?.removeView(webView)
+                    webView.destroy()
+                }
+            }
+        }
+    }
+
+    private suspend fun replayMochaFolderAudit(
+        context: Context,
+        originUrl: String,
+        mochaUrl: String,
+        targetFileNames: List<String>,
+        globalAllowedDomains: List<String>
+    ): Map<String, AuditCapturedPkg> = withContext(Dispatchers.Main) {
+        val results = LinkedHashMap<String, AuditCapturedPkg>()
+        var activeDeferred: CompletableDeferred<AuditOutcome>? = null
+        val pageLoading = AtomicBoolean(true)
+        val hasOriginHopped = AtomicBoolean(false)
+        val originHost = runCatching { Uri.parse(originUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val targetHost = runCatching { Uri.parse(mochaUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val normalizedOrigin = originUrl.trim().trimEnd('/')
+        var currentPageUrl = originUrl.ifBlank { mochaUrl }
+        val sessionAllowedHosts = Collections.synchronizedSet(mutableSetOf<String>()).apply {
+            if (originHost.isNotBlank()) add(originHost)
+            if (targetHost.isNotBlank()) add(targetHost)
+        }
+
+        val (webView, _) = createConfiguredWebView(context)
+
+        fun completeActive(url: String, contentDisposition: String? = null) {
+            val def = activeDeferred ?: return
+            if (def.isCompleted) return
+            val clean = url.trim()
+            if (!isHttpOrHttps(clean) || clean.contains("probe=1", ignoreCase = true)) return
+            if (isNonPkgDownload(clean, contentDisposition)) {
+                val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
+                def.complete(AuditOutcome.NonPkg(hint))
+                return
+            }
+            def.complete(AuditOutcome.Captured(clean, contentDisposition))
+        }
+
+        try {
+            webView.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean = false
+            }
+
+            webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                if (url.isNullOrBlank()) return@setDownloadListener
+                if (isNonPkgDownload(url, contentDisposition) ||
+                    looksLikePkgUrl(url, contentDisposition) ||
+                    url.contains("/download", ignoreCase = true) ||
+                    mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
+                ) {
+                    completeActive(url, contentDisposition)
+                }
+            }
+
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val reqUrl = request?.url?.toString()?.trim().orEmpty()
+                    if (request?.isForMainFrame == true &&
+                        normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        reqUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        val safeHref = Entities.escape(mochaUrl)
+                        val hopHtml = """
+                            <!DOCTYPE html>
+                            <html>
+                            <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
+                            <body><a id="gt_hop" href="$safeHref">Download</a></body>
+                            </html>
+                        """.trimIndent()
+                        return WebResourceResponse(
+                            "text/html",
+                            "UTF-8",
+                            200,
+                            "OK",
+                            mapOf("Cache-Control" to "no-store"),
+                            ByteArrayInputStream(hopHtml.toByteArray(Charsets.UTF_8))
+                        )
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val urlString = request?.url?.toString()?.trim().orEmpty()
+                    if (urlString.isBlank()) return false
+                    if (isNonPkgDownload(urlString) || looksLikePkgUrl(urlString)) {
+                        completeActive(urlString)
+                        return true
+                    }
+                    if (request?.isForMainFrame == false) return false
+                    return !isDomainPermitted(urlString, originHost, sessionAllowedHosts, globalAllowedDomains)
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    pageLoading.set(true)
+                    val safeUrl = url.orEmpty()
+                    if (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl)) {
+                        completeActive(safeUrl)
+                        view?.stopLoading()
+                        return
+                    }
+                    if (safeUrl.isNotBlank() &&
+                        !isDomainPermitted(safeUrl, originHost, sessionAllowedHosts, globalAllowedDomains)
+                    ) {
+                        view?.stopLoading()
+                        if (currentPageUrl.isNotBlank() && view?.url != currentPageUrl) {
+                            view?.loadUrl(currentPageUrl)
+                        }
+                    }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    val safeUrl = url.orEmpty()
+                    if (normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        safeUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        hasOriginHopped.set(true)
+                        pageLoading.set(true)
+                        view?.evaluateJavascript(
+                            "(function(){ var a=document.getElementById('gt_hop'); if(a){ a.click(); } })();",
+                            null
+                        )
+                        return
+                    }
+                    pageLoading.set(false)
+                    if (safeUrl.isNotBlank() &&
+                        !looksLikePkgUrl(safeUrl) &&
+                        isDomainPermitted(safeUrl, originHost, sessionAllowedHosts, globalAllowedDomains)
+                    ) {
+                        currentPageUrl = safeUrl
+                    }
+                    view?.evaluateJavascript(
+                        "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
+                        null
+                    )
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) pageLoading.set(false)
+                }
+            }
+
+            if (normalizedOrigin.startsWith("http")) {
+                webView.loadUrl(originUrl)
+            } else {
+                hasOriginHopped.set(true)
+                webView.loadUrl(mochaUrl)
+            }
+
+            var waitLoadMs = 0L
+            while ((pageLoading.get() || !hasOriginHopped.get()) && waitLoadMs < 15_000L && !isStopped) {
+                delay(300L)
+                waitLoadMs += 300L
+            }
+
+            var readyWaitMs = 0L
+            var ready = false
+            while (readyWaitMs < 14_000L && !isStopped) {
+                val probe = evaluateJsResult(webView, PROBE_FOLDER_READY_JS)
+                if (probe == "READY" || probe == "NEED_EXPAND") {
+                    ready = true
+                    break
+                }
+                if (probe == "UNAVAILABLE") return@withContext emptyMap()
+                delay(400L)
+                readyWaitMs += 400L
+            }
+            if (!ready) return@withContext emptyMap()
+
+            repeat(4) {
+                val expanded = evaluateJsResult(webView, EXPAND_ALL_FOLDERS_JS).toIntOrNull() ?: 0
+                if (expanded <= 0) return@repeat
+                delay(350L)
+            }
+
+            for ((idx, fileName) in targetFileNames.withIndex()) {
+                if (isStopped) break
+                if (fileName.isBlank()) continue
+
+                val def = CompletableDeferred<AuditOutcome>()
+                activeDeferred = def
+                val clickScript = buildClickFolderEntryJs(fileName)
+
+                if (idx == 0) {
+                    delay(INITIAL_PRE_CLICK_DELAY_MS)
+                    for (clickIdx in 1..CONSECUTIVE_CLICK_COUNT) {
+                        if (def.isCompleted || isStopped) break
+                        val res = evaluateJsResult(webView, clickScript)
+                        if (res == "TURNSTILE_ALREADY_OPEN" || res == "ENTRY_NOT_FOUND") break
+                        if (clickIdx < CONSECUTIVE_CLICK_COUNT) {
+                            val early = withTimeoutOrNull(CONSECUTIVE_CLICK_INTERVAL_MS) { def.await() }
+                            if (early != null) break
+                        }
+                    }
+                } else {
+                    delay(if (idx == 1) 800L else 400L)
+                    evaluateJsResult(webView, clickScript)
+                }
+
+                val outcome = if (def.isCompleted) {
+                    def.await()
+                } else {
+                    var elapsed = 0L
+                    var recovery = 0
+                    while (elapsed < POST_CLICKS_WAIT_MS && !def.isCompleted && !isStopped) {
+                        delay(500L)
+                        elapsed += 500L
+                        if (elapsed % 2_500L == 0L) {
+                            val probe = evaluateJsResult(webView, PROBE_FOLDER_READY_JS)
+                            if (probe == "TURNSTILE_ERR") break
+                            if (probe == "READY" && recovery < MAX_EXTRA_RECOVERY_CLICKS) {
+                                recovery++
+                                evaluateJsResult(webView, clickScript)
+                            }
+                        }
+                    }
+                    if (def.isCompleted) def.await() else null
+                }
+                activeDeferred = null
+
+                if (outcome is AuditOutcome.Captured) {
+                    runCatching { CookieManager.getInstance().flush() }
+                    val resolvedUrl = resolveDirectRedirectUrl(outcome.url, currentPageUrl)
+                    val dispName = extractFilenameFromDisposition(outcome.contentDisposition)
+                    val finalName = dispName.takeIf { it.isNotBlank() } ?: fileName
+                    if (!hasNonPkgExtension(finalName) && !hasNonPkgExtension(resolvedUrl)) {
+                        results[fileName] = AuditCapturedPkg(resolvedUrl, finalName)
+                    }
+                }
+                delay(400L)
+            }
+            results
+        } finally {
+            activeDeferred = null
+            withContext(NonCancellable) {
+                runCatching {
+                    webView.stopLoading()
+                    (webView.parent as? FrameLayout)?.removeView(webView)
+                    webView.destroy()
+                }
+            }
+        }
     }
 
     private fun buildReplayStepJs(step: RecordedWebStep): String {
-        val payload = JSONObject().apply {
-            put("selector", step.selector)
-            put("text", step.text)
-            put("href", step.href)
-            put("tag", step.tag)
-            put("elementIndex", step.elementIndex)
-        }.toString()
+        val stepJson = JSONObject()
+            .put("selector", step.selector)
+            .put("text", step.text)
+            .put("href", step.href)
+            .put("tag", step.tag)
+            .put("elementIndex", step.elementIndex)
 
         return """
             (function() {
-                const step = $payload;
+                const step = $stepJson;
+                const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                if (bodyText.includes('protected by cloudflare turnstile') ||
+                    document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
+                    return 'OK_TURNSTILE_OPEN';
+                }
                 function isVisible(el) {
                     if (!el) return false;
                     const style = window.getComputedStyle(el);
@@ -388,121 +1491,66 @@ class CatalogLinkAuditWorker(
                     const rect = el.getBoundingClientRect();
                     return rect.width > 0 && rect.height > 0;
                 }
-                function triggerClick(el, mode) {
-                    if (!el) return 'ERR_NULL';
-                    const rawTarget = (el.getAttribute('target') || '').toLowerCase();
-                    const resolvedHref = el.href || el.getAttribute('href') || '';
-
-                    if (rawTarget === '_blank' || rawTarget === '_new') {
+                function triggerClick(el, reason) {
+                    const target = (el.getAttribute('target') || '').toLowerCase();
+                    if (target === '_blank' || target === '_new') {
                         try { el.removeAttribute('target'); } catch (e) {}
                     }
-
                     try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
-                    try { el.focus(); } catch (e) {}
-                    try {
-                        ['pointerdown', 'mousedown', 'mouseup'].forEach(evtName => {
-                            el.dispatchEvent(new MouseEvent(evtName, { bubbles: true, cancelable: true, view: window }));
-                        });
-                    } catch (e) {}
-                    try {
-                        el.click();
-                        return mode;
-                    } catch (e) {}
+                    try { el.click(); return reason; } catch (e) {}
                     try {
                         el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-                        return mode + '_DISPATCH';
+                        return reason;
                     } catch (e) {}
-
-                    if (resolvedHref && resolvedHref.startsWith('http')) {
-                        window.location.href = resolvedHref;
-                        return mode + '_LOC_HREF';
-                    }
                     return 'ERR_CLICK';
                 }
-
                 if (step.selector) {
                     try {
-                        const bySel = document.querySelector(step.selector);
-                        if (bySel && isVisible(bySel)) {
-                            return triggerClick(bySel, 'OK_SELECTOR');
+                        const direct = document.querySelector(step.selector);
+                        if (direct && isVisible(direct)) {
+                            const title = (direct.getAttribute('title') || '').toLowerCase();
+                            if (!title.includes('download manager') && !title.includes('direct link')) {
+                                return triggerClick(direct, 'OK_SELECTOR');
+                            }
                         }
                     } catch (e) {}
                 }
-
-                const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]'));
-
+                const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"]'))
+                    .filter(isVisible);
                 if (step.href) {
                     const cleanHref = step.href.split('?')[0];
                     const byHref = candidates.find(el => {
-                        if (!isVisible(el)) return false;
                         const h = (el.href || el.getAttribute('href') || '');
                         return h && (h === step.href || (cleanHref && h.includes(cleanHref)));
                     });
-                    if (byHref) {
-                        return triggerClick(byHref, 'OK_HREF');
-                    }
+                    if (byHref) return triggerClick(byHref, 'OK_HREF');
                 }
-
                 if (step.text) {
                     const targetText = step.text.trim().toLowerCase();
                     const byText = candidates.find(el => {
-                        if (!isVisible(el)) return false;
-                        const t = (el.innerText || el.textContent || el.value || el.getAttribute('aria-label') || el.getAttribute('title') || '').trim().replace(/\s+/g, ' ').toLowerCase();
+                        const title = (el.getAttribute('title') || '').toLowerCase();
+                        if (title.includes('download manager') || title.includes('direct link')) return false;
+                        const t = (el.innerText || el.textContent || el.value || el.getAttribute('aria-label') || el.getAttribute('title') || '')
+                            .trim().replace(/\s+/g, ' ').toLowerCase();
                         return t === targetText || (targetText.length >= 4 && t.includes(targetText));
                     });
-                    if (byText) {
-                        return triggerClick(byText, 'OK_TEXT');
-                    }
+                    if (byText) return triggerClick(byText, 'OK_TEXT');
                 }
-
                 if (step.elementIndex >= 0 && step.elementIndex < candidates.length) {
-                    const byIdx = candidates[step.elementIndex];
-                    if (byIdx && isVisible(byIdx)) {
-                        return triggerClick(byIdx, 'OK_INDEX');
-                    }
+                    return triggerClick(candidates[step.elementIndex], 'OK_INDEX');
                 }
-
                 return 'NOT_FOUND';
             })();
         """.trimIndent()
     }
 
-    private val fallbackClickDownloadJs = """
-        (function() {
-            const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"]'));
-            for (const el of candidates) {
-                const style = window.getComputedStyle(el);
-                if (style.display === 'none' || style.visibility === 'hidden') continue;
-                const txt = (el.innerText || el.textContent || el.value || '').toLowerCase();
-                const href = (el.getAttribute('href') || '').toLowerCase();
-                if (href.includes('.pkg') || txt.includes('download') || txt.includes('baixar') || href.includes('download')) {
-                    if ((el.getAttribute('target') || '').toLowerCase() === '_blank') {
-                        try { el.removeAttribute('target'); } catch (e) {}
-                    }
-                    el.click();
-                    return 'OK_FALLBACK';
-                }
-            }
-            return 'NOT_FOUND';
-        })();
-    """.trimIndent()
-
-    private suspend fun evaluateJsResult(webView: WebView, script: String): String {
-        val deferred = CompletableDeferred<String>()
-        webView.evaluateJavascript(script) { value ->
-            deferred.complete(value?.trim('"') ?: "")
-        }
-        return withTimeoutOrNull(3_000L) { deferred.await() } ?: "TIMEOUT"
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    private suspend fun replayRecipeInWebView(
+    private suspend fun replayRecipeStepsFallback(
         context: Context,
         sourceUrl: String,
         recipe: RecordedActionRecipe?,
         globalAllowedDomains: List<String>
-    ): List<String> = withContext(Dispatchers.Main) {
-        val capturedUrls = Collections.synchronizedList(mutableListOf<String>())
+    ): List<AuditCapturedPkg> = withContext(Dispatchers.Main) {
+        val capturedUrls = Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
         val expectedCount = 1
         val sourceHost = runCatching { Uri.parse(sourceUrl).host?.lowercase() }.getOrNull().orEmpty()
         val sessionAllowedHosts = Collections.synchronizedSet(mutableSetOf<String>()).apply {
@@ -516,39 +1564,19 @@ class CatalogLinkAuditWorker(
         var currentPageUrl = sourceUrl
         var isPageLoading = true
 
-        fun registerCaptured(url: String) {
-            if (!isHttpOrHttps(url)) return
+        fun registerCaptured(url: String, contentDisposition: String? = null) {
+            if (!isHttpOrHttps(url) || url.contains("probe=1", ignoreCase = true)) return
             val clean = url.trim()
-            if (clean.isNotBlank() && !capturedUrls.contains(clean)) {
-                capturedUrls.add(clean)
-                AppLogger.log("[CatalogLinkAuditWorker] PKG capturado: $clean")
+            if (isNonPkgDownload(clean, contentDisposition)) return
+            if (clean.isNotBlank() && capturedUrls.none { it.first == clean }) {
+                capturedUrls.add(clean to contentDisposition)
             }
         }
 
-        val webView = WebView(context).apply {
-            val defaultUa = settings.userAgentString
-            settings.userAgentString = defaultUa
-                .replace("; wv", "")
-                .replace("Version/4.0 ", "")
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.databaseEnabled = true
-            settings.loadsImagesAutomatically = true
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
-            settings.allowContentAccess = true
-            settings.allowFileAccess = true
-            settings.useWideViewPort = true
-            settings.loadWithOverviewMode = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            settings.javaScriptCanOpenWindowsAutomatically = false
-            settings.setSupportMultipleWindows(false)
-            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        val (webView, _) = createConfiguredWebView(context)
 
-            val cookieManager = CookieManager.getInstance()
-            cookieManager.setAcceptCookie(true)
-            cookieManager.setAcceptThirdPartyCookies(this, true)
-
-            webChromeClient = object : WebChromeClient() {
+        try {
+            webView.webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true
                 override fun onCreateWindow(
                     view: WebView?,
@@ -558,57 +1586,43 @@ class CatalogLinkAuditWorker(
                 ): Boolean = false
             }
 
-            setDownloadListener(DownloadListener { url, _, _, _, _ ->
-                if (!url.isNullOrBlank()) {
-                    registerCaptured(url)
-                }
+            webView.setDownloadListener(DownloadListener { url, _, contentDisposition, _, _ ->
+                if (!url.isNullOrBlank()) registerCaptured(url, contentDisposition)
             })
 
-            webViewClient = object : WebViewClient() {
+            webView.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?
                 ): Boolean {
                     val urlString = request?.url?.toString()?.trim().orEmpty()
                     if (urlString.isBlank()) return false
-
-                    if (urlString.contains("filekeeper.net", ignoreCase = true)) {
-                        currentDisplayUrl = urlString
-                        WebActionRecorder.extractHost(urlString)?.let { h ->
-                            sessionAllowedHosts.add(h.lowercase())
-                        }
-                        return false
-                    }
-
+                    if (isNonPkgDownload(urlString)) return true
                     if (looksLikePkgUrl(urlString)) {
                         currentDisplayUrl = urlString
                         registerCaptured(urlString)
                         return true
                     }
-
+                    if (request?.isForMainFrame == false) return false
+                    if (urlString.contains("filekeeper.net", ignoreCase = true)) {
+                        currentDisplayUrl = urlString
+                        WebActionRecorder.extractHost(urlString)?.let { sessionAllowedHosts.add(it.lowercase()) }
+                        return false
+                    }
                     if (!isDomainPermitted(urlString, sourceHost, sessionAllowedHosts, globalAllowedDomains)) {
                         return true
                     }
-
-                    WebActionRecorder.extractHost(urlString)?.let { newHost ->
-                        sessionAllowedHosts.add(newHost.lowercase())
-                    }
-
+                    WebActionRecorder.extractHost(urlString)?.let { sessionAllowedHosts.add(it.lowercase()) }
                     currentDisplayUrl = urlString
                     return false
                 }
 
-                override fun onPageStarted(
-                    view: WebView?,
-                    url: String?,
-                    favicon: android.graphics.Bitmap?
-                ) {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     isPageLoading = true
                     val safeUrl = url.orEmpty()
                     val isNotIntermediate = !safeUrl.contains("filekeeper.net", ignoreCase = true)
                     val isPkg = looksLikePkgUrl(safeUrl)
-
                     if (safeUrl.isNotBlank() && isNotIntermediate && !isPkg &&
                         !isDomainPermitted(safeUrl, sourceHost, sessionAllowedHosts, globalAllowedDomains)
                     ) {
@@ -625,14 +1639,17 @@ class CatalogLinkAuditWorker(
                     val safeUrl = url.orEmpty()
                     if (safeUrl.isNotBlank()) {
                         currentDisplayUrl = safeUrl
-                        val isPkg = looksLikePkgUrl(safeUrl)
-                        if (!isPkg && isDomainPermitted(safeUrl, sourceHost, sessionAllowedHosts, globalAllowedDomains)) {
+                        if (!looksLikePkgUrl(safeUrl) &&
+                            isDomainPermitted(safeUrl, sourceHost, sessionAllowedHosts, globalAllowedDomains)
+                        ) {
                             currentPageUrl = safeUrl
-                            WebActionRecorder.extractHost(safeUrl)?.let { h ->
-                                sessionAllowedHosts.add(h.lowercase())
-                            }
+                            WebActionRecorder.extractHost(safeUrl)?.let { sessionAllowedHosts.add(it.lowercase()) }
                         }
                     }
+                    view?.evaluateJavascript(
+                        "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
+                        null
+                    )
                 }
 
                 override fun onReceivedError(
@@ -641,24 +1658,13 @@ class CatalogLinkAuditWorker(
                     error: WebResourceError?
                 ) {
                     super.onReceivedError(view, request, error)
-                }
-
-                override fun onReceivedHttpError(
-                    view: WebView?,
-                    request: WebResourceRequest?,
-                    errorResponse: WebResourceResponse?
-                ) {
-                    super.onReceivedHttpError(view, request, errorResponse)
+                    if (request?.isForMainFrame == true) isPageLoading = false
                 }
             }
-        }
 
-        try {
-            AppLogger.log("[CatalogLinkAuditWorker] Abrindo Site A (origem): $sourceUrl")
             webView.loadUrl(sourceUrl)
-
             var initWait = 0L
-            while (isPageLoading && initWait < 15_000L) {
+            while (isPageLoading && initWait < 15_000L && !isStopped) {
                 delay(400L)
                 initWait += 400L
             }
@@ -666,105 +1672,51 @@ class CatalogLinkAuditWorker(
 
             if (recipe != null && recipe.steps.isNotEmpty()) {
                 for ((stepIdx, step) in recipe.steps.withIndex()) {
-                    if (capturedUrls.size >= expectedCount) break
-
-                    val stepHost = WebActionRecorder.extractHost(step.pageUrl)?.lowercase()
-                    if (!stepHost.isNullOrBlank()) {
-                        var hostWait = 0L
-                        while (hostWait < 12_000L) {
-                            val activeUrl = currentDisplayUrl.ifBlank { webView.url.orEmpty() }
-                            val activeHost = WebActionRecorder.extractHost(activeUrl)?.lowercase()
-                            if (!isPageLoading && activeHost != null &&
-                                (activeHost == stepHost || activeHost.endsWith(".$stepHost") || activeHost.contains(stepHost))
-                            ) {
-                                break
-                            }
-                            delay(500L)
-                            hostWait += 500L
-                        }
-                        delay(700L)
-                    }
-
+                    if (capturedUrls.size >= expectedCount || isStopped) break
                     val urlBeforeClick = currentDisplayUrl
-                    var clicked = false
-                    for (attempt in 1..4) {
-                        if (capturedUrls.size >= expectedCount) {
-                            clicked = true
-                            break
-                        }
-                        val clickOutcome = evaluateJsResult(webView, buildReplayStepJs(step))
-                        AppLogger.log(
-                            "[CatalogLinkAuditWorker] Passo ${stepIdx + 1}/${recipe.steps.size} (tentativa $attempt): $clickOutcome | target='${step.text.ifBlank { step.selector }}'"
-                        )
-                        if (clickOutcome.startsWith("OK_")) {
-                            clicked = true
-                            break
-                        }
-                        delay(1_200L)
+                    val isLastStep = stepIdx == recipe.steps.lastIndex
+                    if (isLastStep) delay(INITIAL_PRE_CLICK_DELAY_MS)
+                    val attempts = if (isLastStep) CONSECUTIVE_CLICK_COUNT else 3
+                    for (attempt in 1..attempts) {
+                        if (capturedUrls.size >= expectedCount || isStopped) break
+                        val res = evaluateJsResult(webView, buildReplayStepJs(step))
+                        if (res == "OK_TURNSTILE_OPEN") break
+                        if (!isLastStep && res.startsWith("OK_")) break
+                        delay(CONSECUTIVE_CLICK_INTERVAL_MS)
                     }
-
-                    if (!clicked) {
-                        AppLogger.log(
-                            "[CatalogLinkAuditWorker] Aviso: elemento do passo ${stepIdx + 1} não encontrado na página atual (${webView.url})."
-                        )
-                    }
-
-                    var postClickWait = 0L
-                    val maxPostWait = if (stepIdx == recipe.steps.lastIndex) 12_000L else 8_000L
-                    while (postClickWait < maxPostWait && capturedUrls.size < expectedCount) {
+                    var postWait = 0L
+                    val maxPost = if (isLastStep) POST_CLICKS_WAIT_MS else 8_000L
+                    while (postWait < maxPost && capturedUrls.size < expectedCount && !isStopped) {
                         delay(500L)
-                        postClickWait += 500L
-                        if (stepIdx < recipe.steps.lastIndex && !isPageLoading &&
-                            currentDisplayUrl != urlBeforeClick && currentDisplayUrl.isNotBlank()
-                        ) {
+                        postWait += 500L
+                        if (!isLastStep && !isPageLoading && currentDisplayUrl != urlBeforeClick) {
                             delay(600L)
                             break
                         }
                     }
-
-                    val targetHref = step.href.trim()
-                    if (clicked &&
-                        stepIdx < recipe.steps.lastIndex &&
-                        capturedUrls.size < expectedCount &&
-                        !isPageLoading &&
-                        currentDisplayUrl == urlBeforeClick &&
-                        isHttpOrHttps(targetHref) &&
-                        targetHref != urlBeforeClick
-                    ) {
-                        val escapedHref = JSONObject.quote(targetHref)
-                        evaluateJsResult(webView, "window.location.href = $escapedHref; 'NAVIGATING';")
-                        var fallbackNavWait = 0L
-                        while (fallbackNavWait < 10_000L && (isPageLoading || currentDisplayUrl == urlBeforeClick)) {
-                            delay(500L)
-                            fallbackNavWait += 500L
-                        }
-                        delay(700L)
-                    }
-                }
-            } else {
-                withTimeoutOrNull(20_000L) {
-                    var elapsed = 0L
-                    while (capturedUrls.isEmpty()) {
-                        if (!isPageLoading) {
-                            evaluateJsResult(webView, fallbackClickDownloadJs)
-                        }
-                        delay(2_000L)
-                        elapsed += 2_000L
-                    }
                 }
             }
 
-            var finalGrace = 0L
-            while (capturedUrls.size < expectedCount && finalGrace < 8_000L) {
-                delay(500L)
-                finalGrace += 500L
+            runCatching { CookieManager.getInstance().flush() }
+            val resultList = ArrayList<AuditCapturedPkg>()
+            for ((rawUrl, disp) in capturedUrls.toList()) {
+                val resolved = resolveDirectRedirectUrl(rawUrl, currentPageUrl)
+                val dispName = extractFilenameFromDisposition(disp)
+                val guessed = URLUtil.guessFileName(resolved, disp, null).trim()
+                val fileName = dispName.takeIf { it.isNotBlank() }
+                    ?: guessed.takeIf { it.isNotBlank() && it != "download.bin" }
+                    ?: Uri.parse(resolved).lastPathSegment?.substringBefore('?')?.takeIf { it.isNotBlank() }
+                    ?: "download.pkg"
+                if (!hasNonPkgExtension(fileName) && !hasNonPkgExtension(resolved)) {
+                    resultList.add(AuditCapturedPkg(resolved, fileName))
+                }
             }
-
-            capturedUrls.toList()
+            resultList
         } finally {
             withContext(NonCancellable) {
                 runCatching {
                     webView.stopLoading()
+                    (webView.parent as? FrameLayout)?.removeView(webView)
                     webView.destroy()
                 }
             }
