@@ -36,7 +36,6 @@ data class FormiguinhaUiState(
 )
 
 object FormiguinhaRunManager {
-
     private const val TAG_WEB_WRAPPER = "gtstore_hidden_web_wrapper"
     private const val TAG_WEB_HOST = "gtstore_hidden_web_host"
     private const val MAX_UI_LOG_LINES = 600
@@ -165,7 +164,6 @@ object FormiguinhaRunManager {
                 )
             )
         }
-
         contentRoot.addView(
             wrapper,
             0,
@@ -219,10 +217,12 @@ object FormiguinhaRunManager {
     fun startFormiguinhaCrawl(
         context: Context,
         restartFromBeginning: Boolean,
-        skipAlreadyCataloged: Boolean
+        skipAlreadyCataloged: Boolean,
+        customStartUrl: String? = null
     ) {
         if (_state.value.running) return
         val appCtx = context.applicationContext
+        val cleanedCustomUrl = customStartUrl?.trim()?.takeIf { it.isNotBlank() }
         ensureInitialized(context)
 
         _state.update {
@@ -237,7 +237,7 @@ object FormiguinhaRunManager {
         FormiguinhaForegroundService.start(
             appCtx,
             "Formiguinha · Varredura PS4",
-            "Iniciando varredura em segundo plano..."
+            if (cleanedCustomUrl != null) "Iniciando varredura em URL manual..." else "Iniciando varredura em segundo plano..."
         )
 
         val catalogManager = CatalogManager(appCtx)
@@ -266,7 +266,8 @@ object FormiguinhaRunManager {
             try {
                 crawler.crawlAll(
                     restartFromBeginning = restartFromBeginning,
-                    skipAlreadyCataloged = skipAlreadyCataloged
+                    skipAlreadyCataloged = skipAlreadyCataloged,
+                    customStartUrl = cleanedCustomUrl
                 )
             } catch (e: CancellationException) {
                 appendLog(appCtx, "Varredura Formiguinha cancelada pelo usuário.")
