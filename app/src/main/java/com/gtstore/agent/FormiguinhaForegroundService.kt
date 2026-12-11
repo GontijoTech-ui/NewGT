@@ -1,197 +1,3065 @@
 package com.gtstore.agent
 
-import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.app.Service
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.content.pm.ServiceInfo
-import android.os.Build
-import android.os.IBinder
-import android.os.PowerManager
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.app.ServiceCompat
-import androidx.core.content.ContextCompat
-import com.gtstore.MainActivity
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Message
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
+import android.webkit.URLUtil
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import com.gtstore.CatalogManager
+import com.gtstore.RecordedActionRecipe
+import com.gtstore.RecordedWebStep
+import com.gtstore.WebActionRecorder
+import com.gtstore.normalizeInputUrl
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
-class FormiguinhaForegroundService : Service() {
+class FormiguinhaCatalogCrawler(
+    private val appContext: Context,
+    private val catalogManager: CatalogManager = CatalogManager(appContext),
+    private val hostContainerProvider: () -> FrameLayout? = { null },
+    private val onProgress: (FormiguinhaProgress) -> Unit = {},
+    private val onLog: (String) -> Unit = {}
+) {
 
-    private var wakeLock: PowerManager.WakeLock? = null
+    @Volatile
+    private var mochaCooldownUntilMs: Long = 0L
+
+    @Volatile
+    private var mochaCooldownLoggedActive: Boolean = false
+
+    data class FormiguinhaProgress(
+        val currentPageUrl: String = START_CATEGORY_URL,
+        val pageNumber: Int = 1,
+        val postIndexOnPage: Int = 0,
+        val totalPostsOnPage: Int = 0,
+        val currentGameTitle: String = "",
+        val currentStageLabel: String = "",
+        val processedGames: Int = 0,
+        val capturedPkgs: Int = 0,
+        val skippedItems: Int = 0,
+        val failedItems: Int = 0
+    )
+
+    private enum class FileKind(val label: String, val priority: Int) {
+        GAME("GAME BASE", 0),
+        UPDATE("UPDATE", 1),
+        DLC("DLC", 2);
+
+        fun matchesCatalogType(type: String, category: String): Boolean {
+            return when (this) {
+                GAME -> type.equals("GAME", ignoreCase = true) || category.equals("gd", ignoreCase = true)
+                UPDATE -> type.equals("UPDATE", ignoreCase = true) || category.equals("gp", ignoreCase = true)
+                DLC -> type.equals("DLC", ignoreCase = true) || category.equals("ac", ignoreCase = true)
+            }
+        }
+    }
+
+    private enum class RegionRank(val weight: Int) {
+        USA(0),
+        EUR(1),
+        OTHER(2)
+    }
+
+    private data class CategoryPost(
+        val title: String,
+        val postUrl: String
+    )
+
+    private data class HosterLink(
+        val hostName: String,
+        val url: String
+    )
+
+    private data class DownloadFileEntry(
+        val name: String,
+        val note: String,
+        val kind: FileKind,
+        val mochaUrl: String?,
+        val akiraUrl: String?
+    ) {
+        fun preferredHosters(): List<HosterLink> = buildList {
+            if (!mochaUrl.isNullOrBlank()) add(HosterLink("Mocha", mochaUrl))
+            if (!akiraUrl.isNullOrBlank()) add(HosterLink("Akirabox", akiraUrl))
+        }
+
+        fun hasSupportedHoster(): Boolean = !mochaUrl.isNullOrBlank() || !akiraUrl.isNullOrBlank()
+    }
+
+    private data class VersionBlock(
+        val title: String,
+        val regionRank: RegionRank,
+        val files: List<DownloadFileEntry>
+    )
+
+    private data class CapturedDownload(
+        val directUrl: String,
+        val fileName: String,
+        val hostUsed: String
+    )
+
+    private data class MochaFolderEntry(
+        val id: String,
+        val path: String,
+        val fileName: String,
+        val fileSize: Long
+    )
+
+    private sealed class MochaPrecheck {
+        data class SingleFile(
+            val fileName: String,
+            val isPkg: Boolean
+        ) : MochaPrecheck()
+
+        data class Folder(
+            val folderName: String,
+            val totalFiles: Int,
+            val pkgEntries: List<MochaFolderEntry>,
+            val skippedNonPkgCount: Int
+        ) : MochaPrecheck()
+
+        data class Unavailable(val reason: String) : MochaPrecheck()
+    }
+
+    private data class AkiraFolderEntry(
+        val id: String,
+        val fileName: String,
+        val isPkg: Boolean
+    )
+
+    private sealed class AkiraPrecheck {
+        data class SingleFile(
+            val fileName: String,
+            val isPkg: Boolean
+        ) : AkiraPrecheck()
+
+        data class Folder(
+            val folderName: String,
+            val totalFiles: Int,
+            val pkgEntries: List<AkiraFolderEntry>,
+            val skippedNonPkgCount: Int
+        ) : AkiraPrecheck()
+
+        data class Unavailable(val reason: String) : AkiraPrecheck()
+    }
+
+    private sealed class WebViewOutcome {
+        data class Captured(val url: String, val contentDisposition: String?) : WebViewOutcome()
+        data class NonPkg(val fileNameOrUrl: String) : WebViewOutcome()
+        data class Unavailable(val reason: String) : WebViewOutcome()
+        data class RateLimited(val reason: String) : WebViewOutcome()
+    }
+
+    private sealed class SingleCaptureAttempt {
+        data class Success(val download: CapturedDownload) : SingleCaptureAttempt()
+        data class NonPkgSkipped(val name: String) : SingleCaptureAttempt()
+        data class RateLimited(val reason: String) : SingleCaptureAttempt()
+        object Failed : SingleCaptureAttempt()
+    }
+
+    private data class CrawlCheckpoint(
+        val pageUrl: String,
+        val pageNumber: Int,
+        val postIndex: Int
+    )
 
     companion object {
-        private const val CHANNEL_ID = "gtstore_formiguinha_bg"
-        private const val CHANNEL_NAME = "Formiguinha (Segundo Plano)"
-        private const val NOTIFICATION_ID = 4099
+        const val START_CATEGORY_URL = "https://www.superpsx.com/category/ps4/"
+        private const val PREFS_NAME = "GTSTORE_FORMIGUINHA_CRAWLER"
+        private const val KEY_PAGE_URL = "checkpoint_page_url"
+        private const val KEY_PAGE_NUMBER = "checkpoint_page_number"
+        private const val KEY_POST_INDEX = "checkpoint_post_index"
 
-        const val ACTION_START = "com.gtstore.agent.ACTION_START_FORMIGUINHA"
-        const val ACTION_STOP = "com.gtstore.agent.ACTION_STOP_FORMIGUINHA"
-        const val EXTRA_TITLE = "extra_title"
-        const val EXTRA_TEXT = "extra_text"
+        private const val HTTP_TIMEOUT_MS = 18_000
+        private const val INITIAL_PRE_CLICK_DELAY_MS = 5_000L
+        private const val CONSECUTIVE_CLICK_COUNT = 3
+        private const val CONSECUTIVE_CLICK_INTERVAL_MS = 1_500L
+        private const val POST_CLICKS_WAIT_MS = 22_000L
+        private const val MAX_EXTRA_RECOVERY_CLICKS = 2
+        private const val AKIRA_WAIT_TIMEOUT_MS = 45_000L
+        private const val MOCHA_RATE_LIMIT_COOLDOWN_MS = 60L * 60_000L
+        private const val MAX_PAGES_GUARD = 500
 
-        @Volatile
-        private var isRunning: Boolean = false
+        private const val BROWSER_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
-        fun start(context: Context, title: String, text: String) {
-            val appCtx = context.applicationContext
-            val intent = Intent(appCtx, FormiguinhaForegroundService::class.java).apply {
-                action = ACTION_START
-                putExtra(EXTRA_TITLE, title)
-                putExtra(EXTRA_TEXT, text)
+        private val NON_PKG_EXTENSIONS = setOf(
+            "rar", "zip", "7z", "tar", "gz", "bz2", "xz", "tgz", "tbz2",
+            "iso", "img", "nrg", "mds", "cue", "ccd",
+            "txt", "nfo", "pdf", "doc", "docx", "rtf", "md",
+            "exe", "msi", "bat", "cmd", "sh", "apk", "ipa", "dmg",
+            "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg",
+            "mp3", "wav", "flac", "ogg", "mp4", "mkv", "avi", "mov",
+            "html", "htm", "url", "lnk", "torrent", "sfv", "md5", "sha1", "par2",
+            "z01", "z02", "r00", "r01", "r02", "part", "tmp"
+        )
+
+        private val PROBE_HOSTER_BUTTON_JS = """
+            (function() {
+                if (document.body && document.body.getAttribute('data-gt-hop') === '1') return 'WAITING';
+                const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                if (bodyText.includes('slow down a little') ||
+                    bodyText.includes('too many download links from your connection')) {
+                    return 'RATE_LIMITED';
+                }
+                const hasTurnstileModal =
+                    bodyText.includes('protected by cloudflare turnstile') ||
+                    !!document.querySelector('iframe[src*="challenges.cloudflare.com"]');
+                if (hasTurnstileModal) {
+                    if (bodyText.includes('verification failed') || bodyText.includes('verification error')) {
+                        return 'TURNSTILE_ERR';
+                    }
+                    return 'TURNSTILE_OPEN';
+                }
+                if (bodyText.includes('link unavailable') || bodyText.includes('share not found')) {
+                    return 'UNAVAILABLE';
+                }
+                function isVisible(el) {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                }
+                const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"]'))
+                    .filter(el => el.id !== 'gt_hop' && isVisible(el));
+                const exactBtn = candidates.find(el => {
+                    const txt = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    return txt === 'download file' || txt === 'download' || txt === 'free download' || txt === 'start download' || txt === 'download now' || txt === 'baixar';
+                });
+                if (exactBtn) return 'READY';
+                const looseBtn = candidates.find(el => {
+                    const txt = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    const href = (el.getAttribute('href') || '').toLowerCase();
+                    const title = (el.getAttribute('title') || '').toLowerCase();
+                    if (title.includes('download manager') || title.includes('direct link')) return false;
+                    return txt.includes('download') || txt.includes('baixar') || href.includes('.pkg') || href.includes('/download');
+                });
+                return looseBtn ? 'READY' : 'WAITING';
+            })();
+        """.trimIndent()
+
+        private val CLICK_HOSTER_BUTTON_JS = """
+            (function() {
+                if (document.body && document.body.getAttribute('data-gt-hop') === '1') return 'HOP_PENDING';
+                const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                if (bodyText.includes('protected by cloudflare turnstile') ||
+                    document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
+                    return 'TURNSTILE_ALREADY_OPEN';
+                }
+                function isVisible(el) {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                }
+                function fireClick(el, label) {
+                    const target = (el.getAttribute('target') || '').toLowerCase();
+                    if (target === '_blank' || target === '_new') {
+                        try { el.removeAttribute('target'); } catch (e) {}
+                    }
+                    try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                    try { el.focus(); } catch (e) {}
+                    try {
+                        const rect = el.getBoundingClientRect();
+                        const cx = rect.left + rect.width / 2;
+                        const cy = rect.top + rect.height / 2;
+                        ['pointerdown', 'mousedown', 'mouseup', 'pointerup'].forEach(evt => {
+                            el.dispatchEvent(new MouseEvent(evt, {
+                                bubbles: true,
+                                cancelable: true,
+                                view: window,
+                                clientX: cx,
+                                clientY: cy
+                            }));
+                        });
+                    } catch (e) {}
+                    try {
+                        el.click();
+                        return 'CLICKED_' + label;
+                    } catch (e) {}
+                    try {
+                        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+                        return 'DISPATCHED_' + label;
+                    } catch (e) {}
+                    return 'CLICK_ERR';
+                }
+
+                const all = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]'))
+                    .filter(el => el.id !== 'gt_hop' && isVisible(el));
+                const exactPriority = ['download file', 'start download', 'free download', 'download now', 'download', 'baixar'];
+                for (const wanted of exactPriority) {
+                    const match = all.find(el => {
+                        const t = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                        return t === wanted;
+                    });
+                    if (match) return fireClick(match, wanted);
+                }
+                const byHref = all.find(el => {
+                    const h = (el.getAttribute('href') || '').toLowerCase();
+                    return h.includes('.pkg') || h.includes('/download');
+                });
+                if (byHref) return fireClick(byHref, 'href');
+                const byText = all.find(el => {
+                    const t = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    const title = (el.getAttribute('title') || '').toLowerCase();
+                    if (title.includes('download manager') || title.includes('direct link')) return false;
+                    return t.includes('download') || t.includes('baixar') || t.includes('continue');
+                });
+                if (byText) return fireClick(byText, 'text');
+                return 'NOT_FOUND';
+            })();
+        """.trimIndent()
+
+        private val PROBE_FOLDER_READY_JS = """
+            (function() {
+                if (document.body && document.body.getAttribute('data-gt-hop') === '1') return 'WAITING';
+                const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                if (bodyText.includes('slow down a little') ||
+                    bodyText.includes('too many download links from your connection')) {
+                    return 'RATE_LIMITED';
+                }
+                const hasTurnstileModal =
+                    bodyText.includes('protected by cloudflare turnstile') ||
+                    !!document.querySelector('iframe[src*="challenges.cloudflare.com"]');
+                if (hasTurnstileModal) {
+                    if (bodyText.includes('verification failed') || bodyText.includes('verification error')) {
+                        return 'TURNSTILE_ERR';
+                    }
+                    return 'TURNSTILE_OPEN';
+                }
+                if (bodyText.includes('link unavailable') ||
+                    bodyText.includes('share not found') ||
+                    bodyText.includes('this folder is empty')) {
+                    return 'UNAVAILABLE';
+                }
+                if (bodyText.includes('loading folder contents')) {
+                    return 'LOADING';
+                }
+                const dlBtns = document.querySelectorAll('button[title="Download"]');
+                if (dlBtns.length > 0) return 'READY';
+                const folderToggles = document.querySelectorAll('button[type="button"]:not([title])');
+                return folderToggles.length > 0 ? 'NEED_EXPAND' : 'WAITING';
+            })();
+        """.trimIndent()
+
+        private val EXPAND_ALL_FOLDERS_JS = """
+            (function() {
+                let clicked = 0;
+                const btns = Array.from(document.querySelectorAll('button[type="button"]:not([title])'));
+                for (const b of btns) {
+                    const span = b.querySelector('span');
+                    if (!span) continue;
+                    const inlineTransform = (span.style && span.style.transform) || '';
+                    const comp = window.getComputedStyle(span).transform || 'none';
+                    const isExpanded = inlineTransform.includes('90deg') ||
+                        (comp !== 'none' && !comp.startsWith('matrix(1,'));
+                    if (!isExpanded) {
+                        try { b.click(); clicked++; } catch (e) {}
+                    }
+                }
+                return String(clicked);
+            })();
+        """.trimIndent()
+
+        private fun buildClickFolderEntryJs(fileName: String, occurrenceIndex: Int): String {
+            val quotedName = JSONObject.quote(fileName.trim().lowercase())
+            return """
+                (function() {
+                    const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                    if (bodyText.includes('protected by cloudflare turnstile') ||
+                        document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
+                        return 'TURNSTILE_ALREADY_OPEN';
+                    }
+                    const targetName = $quotedName;
+                    const targetOcc = $occurrenceIndex;
+                    const downloadBtns = Array.from(document.querySelectorAll('button[title="Download"]'));
+                    const matchedBtns = [];
+                    for (const btn of downloadBtns) {
+                        const row = btn.closest('div.flex.items-center') || btn.parentElement;
+                        if (!row) continue;
+                        const nameEl = row.querySelector('span.flex-1') || row.querySelector('span.truncate');
+                        const rowName = ((nameEl && (nameEl.innerText || nameEl.textContent)) || '')
+                            .replace(/\s+/g, ' ').trim().toLowerCase();
+                        if (rowName === targetName) {
+                            matchedBtns.push(btn);
+                        }
+                    }
+                    const chosen = matchedBtns[targetOcc] || matchedBtns[0];
+                    if (!chosen) return 'ENTRY_NOT_FOUND';
+                    if (chosen.disabled) return 'ENTRY_DISABLED';
+                    try { chosen.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                    try { chosen.focus(); } catch (e) {}
+                    try {
+                        const rect = chosen.getBoundingClientRect();
+                        const cx = rect.left + rect.width / 2;
+                        const cy = rect.top + rect.height / 2;
+                        ['pointerdown', 'mousedown', 'mouseup', 'pointerup'].forEach(evt => {
+                            chosen.dispatchEvent(new MouseEvent(evt, {
+                                bubbles: true,
+                                cancelable: true,
+                                view: window,
+                                clientX: cx,
+                                clientY: cy
+                            }));
+                        });
+                    } catch (e) {}
+                    try {
+                        chosen.click();
+                        return 'CLICKED_FOLDER_ENTRY';
+                    } catch (e) {}
+                    return 'CLICK_ERR';
+                })();
+            """.trimIndent()
+        }
+
+        private val INSPECT_MOCHA_DOM_JS = """
+            (function() {
+                const txt = ((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').trim();
+                const hasTurnstile = !!document.querySelector('iframe[src*="challenges.cloudflare.com"]') ||
+                    txt.toLowerCase().includes('protected by cloudflare turnstile');
+                return JSON.stringify({
+                    url: location.href,
+                    ref: document.referrer || '',
+                    vis: document.visibilityState,
+                    hasTurnstile: hasTurnstile,
+                    snippet: txt.slice(0, 260)
+                });
+            })();
+        """.trimIndent()
+
+        private val PROBE_AKIRA_JS = """
+            (function() {
+                if (document.body && document.body.getAttribute('data-gt-hop') === '1') return 'WAITING';
+                const bodyText = ((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').trim();
+                const lower = bodyText.toLowerCase();
+                const titleLower = (document.title || '').toLowerCase();
+                if (lower.includes('slow down a little') ||
+                    lower.includes('too many download links from your connection')) {
+                    return 'RATE_LIMITED';
+                }
+                if (lower.includes('this file is unavailable') ||
+                    lower.includes('file was removed') ||
+                    lower.includes('has been deleted') ||
+                    lower.includes('file not found') ||
+                    lower.includes('404 not found') ||
+                    (titleLower === 'not found' || titleLower.includes('404') || titleLower.includes('file not found') || titleLower.includes('page not found') || titleLower.includes('not found - akira') || titleLower.includes('not found | akira'))) {
+                    return 'UNAVAILABLE';
+                }
+
+                const box = document.getElementById('download-button');
+                const dl = document.getElementById('download') || document.querySelector('a.download-button');
+                if (box) {
+                    try { box.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                } else if (dl) {
+                    try { dl.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                }
+
+                if (dl) {
+                    const href = (dl.getAttribute('href') || '').trim();
+                    const hrefLower = href.toLowerCase();
+                    const ariaDisabled = (dl.getAttribute('aria-disabled') || '').toLowerCase();
+                    const isReadyClass = dl.classList.contains('download-ready');
+                    if (hrefLower.startsWith('http') &&
+                        !hrefLower.includes('hyperdownloadmanager.com') &&
+                        (isReadyClass || ariaDisabled !== 'true')) {
+                        return 'READY_URL|' + href;
+                    }
+                }
+
+                const alertEl = document.getElementById('download-alert');
+                if (alertEl) {
+                    const alertTxt = (alertEl.innerText || alertEl.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (alertTxt.length > 0) {
+                        return 'ALERT|' + alertTxt.slice(0, 180);
+                    }
+                }
+
+                if (dl) {
+                    const dlTxt = (dl.innerText || dl.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    const ariaDisabled = (dl.getAttribute('aria-disabled') || '').toLowerCase();
+                    if (dlTxt.includes('generating link') || dlTxt.includes('preparing')) {
+                        return 'COUNTDOWN';
+                    }
+                    if (dlTxt.includes('tick the box') ||
+                        dlTxt.includes('verify') ||
+                        dlTxt.includes('captcha') ||
+                        document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
+                        return 'NEED_VERIFY';
+                    }
+                    if (ariaDisabled !== 'true' && (dlTxt === 'download' || dlTxt === 'download file')) {
+                        return 'READY_CLICK';
+                    }
+                }
+
+                if (document.querySelector('iframe[src*="challenges.cloudflare.com"]') ||
+                    lower.includes('tick the box above first')) {
+                    return 'NEED_VERIFY';
+                }
+                if (lower.includes('generating link') || lower.includes('preparing')) {
+                    return 'COUNTDOWN';
+                }
+                return 'WAITING';
+            })();
+        """.trimIndent()
+
+        private val CLICK_AKIRA_DOWNLOAD_JS = """
+            (function() {
+                const dl = document.getElementById('download') || document.querySelector('a.download-ready, a.download-button');
+                if (!dl) return 'NOT_FOUND';
+                const href = (dl.getAttribute('href') || '').trim();
+                if (href.toLowerCase().includes('hyperdownloadmanager.com')) return 'BLOCKED_BANNER';
+                try { dl.removeAttribute('target'); } catch (e) {}
+                try { dl.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                try {
+                    const rect = dl.getBoundingClientRect();
+                    const cx = rect.left + rect.width / 2;
+                    const cy = rect.top + rect.height / 2;
+                    ['pointerdown', 'mousedown', 'mouseup', 'pointerup'].forEach(evt => {
+                        dl.dispatchEvent(new MouseEvent(evt, {
+                            bubbles: true,
+                            cancelable: true,
+                            view: window,
+                            clientX: cx,
+                            clientY: cy
+                        }));
+                    });
+                } catch (e) {}
+                try {
+                    dl.click();
+                    return 'CLICKED_AKIRA';
+                } catch (e) {}
+                return 'CLICK_ERR';
+            })();
+        """.trimIndent()
+
+        private val GET_AKIRA_TURNSTILE_TAP_COORDS_JS = """
+            (function() {
+                const dpr = window.devicePixelRatio || 1;
+                const iframe = document.querySelector('#download-button iframe[src*="challenges.cloudflare.com"], iframe[src*="challenges.cloudflare.com"]');
+                if (iframe) {
+                    const r = iframe.getBoundingClientRect();
+                    if (r.width > 20 && r.height > 20) {
+                        const x = Math.round((r.left + Math.min(34, r.width * 0.14)) * dpr);
+                        const y = Math.round((r.top + r.height * 0.5) * dpr);
+                        return x + ',' + y;
+                    }
+                }
+                const box = document.getElementById('download-button');
+                const dl = document.getElementById('download');
+                if (box && dl) {
+                    const br = box.getBoundingClientRect();
+                    const dr = dl.getBoundingClientRect();
+                    if (br.width > 40 && dr.top > br.top + 30) {
+                        const widgetW = Math.min(br.width, 300);
+                        const widgetLeft = br.left + Math.max(0, (br.width - widgetW) / 2);
+                        const x = Math.round((widgetLeft + 30) * dpr);
+                        const y = Math.round((br.top + (dr.top - br.top) * 0.5) * dpr);
+                        return x + ',' + y;
+                    }
+                }
+                return '';
+            })();
+        """.trimIndent()
+
+        private val INSPECT_AKIRA_DOM_JS = """
+            (function() {
+                const txt = ((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').trim();
+                const dl = document.getElementById('download') || document.querySelector('a.download-ready') || document.querySelector('a.download-button');
+                const alertEl = document.getElementById('download-alert');
+                return JSON.stringify({
+                    url: location.href,
+                    title: document.title || '',
+                    hasTurnstile: !!document.querySelector('iframe[src*="challenges.cloudflare.com"]'),
+                    dlClass: dl ? (dl.className || '') : '',
+                    dlHref: dl ? (dl.getAttribute('href') || '') : '',
+                    dlDisabled: dl ? (dl.getAttribute('aria-disabled') || '') : '',
+                    dlText: dl ? (dl.innerText || dl.textContent || '').replace(/\s+/g, ' ').trim() : '',
+                    alertText: alertEl ? (alertEl.innerText || alertEl.textContent || '').replace(/\s+/g, ' ').trim() : '',
+                    snippet: txt.slice(0, 260)
+                });
+            })();
+        """.trimIndent()
+    }
+
+    private fun log(msg: String) {
+        onLog(msg)
+    }
+
+    fun hasSavedCheckpoint(): Boolean {
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val url = prefs.getString(KEY_PAGE_URL, null).orEmpty()
+        val idx = prefs.getInt(KEY_POST_INDEX, 0)
+        return url.isNotBlank() && (url != START_CATEGORY_URL || idx > 0)
+    }
+
+    fun getSavedCheckpointLabel(): String {
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val pageNum = prefs.getInt(KEY_PAGE_NUMBER, 1)
+        val idx = prefs.getInt(KEY_POST_INDEX, 0)
+        return "Pág. $pageNum, jogo #${idx + 1}"
+    }
+
+    fun resetCheckpoint() {
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
+    private fun saveCheckpoint(pageUrl: String, pageNumber: Int, postIndex: Int) {
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PAGE_URL, pageUrl)
+            .putInt(KEY_PAGE_NUMBER, pageNumber)
+            .putInt(KEY_POST_INDEX, postIndex)
+            .apply()
+    }
+
+    private fun loadCheckpoint(restartFromBeginning: Boolean): CrawlCheckpoint {
+        if (restartFromBeginning) {
+            resetCheckpoint()
+            return CrawlCheckpoint(START_CATEGORY_URL, 1, 0)
+        }
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val url = prefs.getString(KEY_PAGE_URL, null)?.takeIf { it.startsWith("http") } ?: START_CATEGORY_URL
+        val pageNum = prefs.getInt(KEY_PAGE_NUMBER, 1).coerceAtLeast(1)
+        val idx = prefs.getInt(KEY_POST_INDEX, 0).coerceAtLeast(0)
+        return CrawlCheckpoint(url, pageNum, idx)
+    }
+
+    suspend fun crawlAll(
+        restartFromBeginning: Boolean = false,
+        skipAlreadyCataloged: Boolean = true,
+        customStartUrl: String? = null
+    ): FormiguinhaProgress = withContext(Dispatchers.IO) {
+        mochaCooldownUntilMs = 0L
+        mochaCooldownLoggedActive = false
+
+        val normalizedCustomUrl = customStartUrl?.trim()?.takeIf { it.isNotBlank() }?.let { normalizeInputUrl(it) }
+        val start = if (!normalizedCustomUrl.isNullOrBlank()) {
+            val customPageNum = Regex("/page/(\\d+)").find(normalizedCustomUrl)?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+            CrawlCheckpoint(normalizedCustomUrl, customPageNum, 0)
+        } else {
+            loadCheckpoint(restartFromBeginning)
+        }
+
+        var currentPageUrl: String? = start.pageUrl
+        var pageNumber = start.pageNumber
+        var startIndexOnFirstPage = start.postIndex
+
+        var progress = FormiguinhaProgress(
+            currentPageUrl = start.pageUrl,
+            pageNumber = pageNumber,
+            postIndexOnPage = startIndexOnFirstPage
+        )
+        onProgress(progress)
+        log(
+            when {
+                !normalizedCustomUrl.isNullOrBlank() ->
+                    "Iniciando varredura Formiguinha pela URL manual: $normalizedCustomUrl (pág=$pageNumber)"
+                restartFromBeginning ->
+                    "Iniciando varredura Formiguinha do início: $START_CATEGORY_URL"
+                else ->
+                    "Iniciando varredura Formiguinha em: ${start.pageUrl} (pág=$pageNumber, índice=$startIndexOnFirstPage)"
             }
-            runCatching {
-                ContextCompat.startForegroundService(appCtx, intent)
+        )
+
+        val visitedPages = HashSet<String>()
+        var pagesGuard = 0
+
+        while (!currentPageUrl.isNullOrBlank() && pagesGuard < MAX_PAGES_GUARD) {
+            currentCoroutineContext().ensureActive()
+            val pageUrl = currentPageUrl!!
+            val normalizedPageUrl = pageUrl.trimEnd('/')
+            if (!visitedPages.add(normalizedPageUrl)) {
+                log("Paginação chegou em URL já visitada ($pageUrl). Encerrando.")
+                break
+            }
+            pagesGuard++
+
+            log("========== Página $pageNumber: $pageUrl ==========")
+            val pageHtml = fetchHtmlWithRetry(pageUrl)
+            if (pageHtml.isNullOrBlank()) {
+                log("Falha ao carregar página de categoria $pageUrl. Encerrando para retomada posterior.")
+                saveCheckpoint(pageUrl, pageNumber, startIndexOnFirstPage)
+                break
+            }
+
+            val (posts, nextPageUrl) = parseCategoryPage(pageHtml, pageUrl)
+            if (posts.isEmpty()) {
+                if (!normalizedCustomUrl.isNullOrBlank() && pagesGuard == 1) {
+                    val directDoc = Jsoup.parse(pageHtml, pageUrl)
+                    val looksLikeDirectPost = extractDownloadPageUrl(pageHtml, pageUrl) != null ||
+                        directDoc.select(".spsx-ver, .spsx-file").isNotEmpty()
+                    if (looksLikeDirectPost) {
+                        val directTitle = directDoc.selectFirst("h1.entry-title, h1")?.text()?.trim().orEmpty()
+                            .ifBlank { directDoc.title().trim() }
+                            .ifBlank { pageUrl }
+                        log("URL manual reconhecida como página direta de jogo/links: $directTitle")
+                        progress = progress.copy(
+                            currentPageUrl = pageUrl,
+                            pageNumber = 1,
+                            postIndexOnPage = 1,
+                            totalPostsOnPage = 1,
+                            currentGameTitle = directTitle,
+                            currentStageLabel = "Abrindo post..."
+                        )
+                        onProgress(progress)
+                        progress = processGamePost(CategoryPost(title = directTitle, postUrl = pageUrl), skipAlreadyCataloged, progress)
+                        progress = progress.copy(processedGames = progress.processedGames + 1)
+                        onProgress(progress)
+                        break
+                    }
+                }
+                log("Nenhum jogo encontrado na página $pageUrl. Fim da listagem.")
+                break
+            }
+
+            log("Página $pageNumber: ${posts.size} post(s) encontrado(s). Próxima página: ${nextPageUrl ?: "(última)"}")
+
+            val firstIdx = startIndexOnFirstPage.coerceIn(0, posts.size)
+            startIndexOnFirstPage = 0
+
+            for (idx in firstIdx until posts.size) {
+                currentCoroutineContext().ensureActive()
+                val post = posts[idx]
+                saveCheckpoint(pageUrl, pageNumber, idx)
+
+                progress = progress.copy(
+                    currentPageUrl = pageUrl,
+                    pageNumber = pageNumber,
+                    postIndexOnPage = idx + 1,
+                    totalPostsOnPage = posts.size,
+                    currentGameTitle = post.title,
+                    currentStageLabel = "Abrindo post..."
+                )
+                onProgress(progress)
+                log("---- [${idx + 1}/${posts.size}] ${post.title} ----")
+
+                progress = processGamePost(post, skipAlreadyCataloged, progress)
+                progress = progress.copy(processedGames = progress.processedGames + 1)
+                onProgress(progress)
+
+                saveCheckpoint(pageUrl, pageNumber, idx + 1)
+            }
+
+            if (nextPageUrl.isNullOrBlank()) {
+                log("Fim de todas as páginas de /category/ps4/. Limpando checkpoint.")
+                resetCheckpoint()
+                break
+            }
+
+            currentPageUrl = nextPageUrl
+            pageNumber++
+            saveCheckpoint(nextPageUrl, pageNumber, 0)
+        }
+
+        log(
+            "Varredura finalizada | Jogos processados=${progress.processedGames} | " +
+                "PKGs capturados=${progress.capturedPkgs} | Pulados=${progress.skippedItems} | Falhas=${progress.failedItems}"
+        )
+        progress
+    }
+
+    private suspend fun processGamePost(
+        post: CategoryPost,
+        skipAlreadyCataloged: Boolean,
+        initialProgress: FormiguinhaProgress
+    ): FormiguinhaProgress {
+        var progress = initialProgress
+        log("Abrindo post: ${post.postUrl}")
+        val postHtml = fetchHtmlWithRetry(post.postUrl)
+        if (postHtml.isNullOrBlank()) {
+            log("Falha ao abrir post ${post.postUrl}. Pulando jogo.")
+            return progress.copy(failedItems = progress.failedItems + 1)
+        }
+
+        val downloadPageUrl = extractDownloadPageUrl(postHtml, post.postUrl)
+        if (downloadPageUrl.isNullOrBlank()) {
+            log("Post sem link /dll- ou página de download (${post.title}). Pulando.")
+            return progress
+        }
+
+        log("Inspecionando página de links: $downloadPageUrl")
+        val dllHtml = fetchHtmlWithRetry(downloadPageUrl, referer = post.postUrl)
+        if (dllHtml.isNullOrBlank()) {
+            log("Falha ao carregar página de links $downloadPageUrl. Pulando.")
+            return progress.copy(failedItems = progress.failedItems + 1)
+        }
+
+        val selectedVersion = pickSingleVersionWithMochaOrAkira(dllHtml)
+        if (selectedVersion == null) {
+            log("Nenhuma versão com links Mocha ou Akirabox em ${post.title}. Desistindo e indo para o próximo jogo.")
+            return progress.copy(skippedItems = progress.skippedItems + 1)
+        }
+
+        log("Versão selecionada (única): ${selectedVersion.title} | Origem: $downloadPageUrl")
+
+        val orderedFiles = selectedVersion.files
+            .filter { it.hasSupportedHoster() }
+            .sortedWith(compareBy<DownloadFileEntry> { it.kind.priority }.thenBy { it.name.lowercase() })
+
+        if (orderedFiles.isEmpty()) {
+            log("Nenhum arquivo elegível com Mocha/Akirabox na versão ${selectedVersion.title}. Pulando.")
+            return progress.copy(skippedItems = progress.skippedItems + 1)
+        }
+
+        log(
+            "Ordem de captura (${orderedFiles.size}): " +
+                orderedFiles.joinToString(" -> ") { "${it.kind.label}: ${it.name}" }
+        )
+
+        val kindCounts = orderedFiles.groupingBy { it.kind }.eachCount()
+        var baseFailed = false
+
+        for (file in orderedFiles) {
+            currentCoroutineContext().ensureActive()
+
+            if (file.kind != FileKind.GAME && baseFailed) {
+                log("Base falhou nesta versão; pulando ${file.kind.label} (${file.name}).")
+                progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                onProgress(progress)
+                continue
+            }
+
+            val sameKindCount = kindCounts[file.kind] ?: 1
+            if (skipAlreadyCataloged && isFileAlreadyCatalogedWithRecipe(post.title, downloadPageUrl, file, sameKindCount)) {
+                log("Já catalogado/com receita salva: ${file.name}. Pulando.")
+                progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                onProgress(progress)
+                continue
+            }
+
+            progress = progress.copy(currentStageLabel = "${file.kind.label}: ${file.name}")
+            onProgress(progress)
+            log("Processando [${file.kind.label}] ${file.name}...")
+
+            val cooldownRemainingMinAtStart = checkMochaCooldownRemainingMinutes()
+            val mochaPrecheck = if (!file.mochaUrl.isNullOrBlank() && cooldownRemainingMinAtStart == 0L) {
+                inspectMochaShare(file.mochaUrl)
+            } else {
+                null
+            }
+
+            var mochaHitRateLimitInFolder = false
+
+            if (mochaPrecheck is MochaPrecheck.Folder) {
+                log(
+                    "[Mocha] Pasta detectada: '${mochaPrecheck.folderName}' " +
+                        "(${mochaPrecheck.totalFiles} arquivo(s), ${mochaPrecheck.pkgEntries.size} PKG(s), " +
+                        "${mochaPrecheck.skippedNonPkgCount} não-PKG ignorado(s))."
+                )
+                if (mochaPrecheck.skippedNonPkgCount > 0) {
+                    progress = progress.copy(skippedItems = progress.skippedItems + mochaPrecheck.skippedNonPkgCount)
+                    onProgress(progress)
+                }
+
+                if (mochaPrecheck.pkgEntries.isNotEmpty()) {
+                    val mochaToken = extractMochaToken(file.mochaUrl.orEmpty()).orEmpty()
+                    val pendingEntries = if (skipAlreadyCataloged) {
+                        mochaPrecheck.pkgEntries.filter { entry ->
+                            val already = isFolderEntryAlreadyCataloged(post.title, downloadPageUrl, mochaToken, entry)
+                            if (already) {
+                                log("Já catalogado na pasta: ${entry.fileName}. Pulando.")
+                                progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                                onProgress(progress)
+                            }
+                            !already
+                        }
+                    } else {
+                        mochaPrecheck.pkgEntries
+                    }
+
+                    if (pendingEntries.isEmpty()) {
+                        log("Todos os PKGs da pasta '${mochaPrecheck.folderName}' já estão catalogados.")
+                        continue
+                    }
+
+                    var folderCapturedAny = false
+                    progress = resolveMochaFolderInWebView(
+                        mochaUrl = file.mochaUrl!!,
+                        originUrl = downloadPageUrl,
+                        file = file,
+                        allPkgEntries = mochaPrecheck.pkgEntries,
+                        pendingEntries = pendingEntries,
+                        initialProgress = progress
+                    ) { entry, captured ->
+                        val itemRef = if (mochaToken.isNotBlank()) "${mochaToken}#${entry.fileName}" else null
+                        val savedRecipeOk = withContext(Dispatchers.IO) {
+                            saveReplayRecipe(
+                                originUrl = downloadPageUrl,
+                                hosterUrl = file.mochaUrl,
+                                hostName = "Mocha",
+                                explicitMochaRef = itemRef,
+                                buttonText = entry.fileName
+                            )
+                        }
+                        val regResult = withContext(Dispatchers.IO) {
+                            runCatching {
+                                catalogManager.registerOrUpdateCaptured(
+                                    sourceUrl = downloadPageUrl,
+                                    directUrl = captured.directUrl,
+                                    fileName = captured.fileName
+                                )
+                            }.getOrNull()
+                        }
+                        if (regResult?.success == true) {
+                            folderCapturedAny = true
+                            log(
+                                "SUCESSO [${file.kind.label}] ${captured.fileName} " +
+                                    "(receita=${if (savedRecipeOk) "OK" else "não salva"}): ${regResult.message}"
+                            )
+                            true
+                        } else {
+                            log(
+                                "Falha ao registrar [${file.kind.label}] ${captured.fileName}: " +
+                                    (regResult?.message ?: "erro desconhecido")
+                            )
+                            false
+                        }
+                    }
+
+                    mochaHitRateLimitInFolder = checkMochaCooldownRemainingMinutes() > 0L
+                    if (!mochaHitRateLimitInFolder || folderCapturedAny || file.akiraUrl.isNullOrBlank()) {
+                        if (file.kind == FileKind.GAME && !folderCapturedAny) {
+                            baseFailed = true
+                        }
+                        continue
+                    }
+                    log("[Mocha-Pasta] Limite de taxa atingido sem captura; tentando fallback via Akirabox...")
+                } else {
+                    log("[Mocha] Pasta '${mochaPrecheck.folderName}' não possui nenhum .pkg. Ignorando.")
+                    if (file.akiraUrl.isNullOrBlank()) {
+                        if (file.kind == FileKind.GAME) baseFailed = true
+                        continue
+                    }
+                }
+            }
+
+            var captured: CapturedDownload? = null
+            var capturedHosterUrl: String? = null
+            var skippedNonPkgAllHosters = false
+            var mochaSkippedByCooldown = false
+            var handledViaAkiraFolder = false
+
+            for (hoster in file.preferredHosters()) {
+                currentCoroutineContext().ensureActive()
+
+                if (hoster.hostName == "Mocha") {
+                    val cooldownMin = checkMochaCooldownRemainingMinutes()
+                    if (cooldownMin > 0L || mochaHitRateLimitInFolder) {
+                        val rem = cooldownMin.coerceAtLeast(1L)
+                        log("[Mocha] Pausa estratégica ativa (${rem}min restantes). Pulando Mocha para ${file.name}.")
+                        mochaSkippedByCooldown = true
+                        continue
+                    }
+
+                    if (mochaPrecheck != null) {
+                        when (mochaPrecheck) {
+                            is MochaPrecheck.Unavailable -> {
+                                log("[Mocha] Indisponível (${mochaPrecheck.reason}) para ${file.name}. Pulando Mocha.")
+                                continue
+                            }
+                            is MochaPrecheck.SingleFile -> {
+                                if (!mochaPrecheck.isPkg) {
+                                    log("[Mocha] Bypass rápido: '${mochaPrecheck.fileName}' não é .pkg. Ignorando.")
+                                    skippedNonPkgAllHosters = true
+                                    continue
+                                }
+                            }
+                            is MochaPrecheck.Folder -> continue
+                        }
+                    }
+
+                    log("Resolvendo ${hoster.hostName} (${hoster.url}) com origem=$downloadPageUrl...")
+                    when (val attempt = resolveHosterInWebView(hoster.hostName, hoster.url, downloadPageUrl)) {
+                        is SingleCaptureAttempt.Success -> {
+                            captured = attempt.download
+                            capturedHosterUrl = hoster.url
+                            skippedNonPkgAllHosters = false
+                            break
+                        }
+                        is SingleCaptureAttempt.NonPkgSkipped -> {
+                            log("[${hoster.hostName}] Bypass rápido (não é PKG): ${attempt.name}")
+                            skippedNonPkgAllHosters = true
+                        }
+                        is SingleCaptureAttempt.RateLimited -> {
+                            activateMochaCooldown(attempt.reason)
+                            mochaSkippedByCooldown = true
+                        }
+                        SingleCaptureAttempt.Failed -> Unit
+                    }
+                } else if (hoster.hostName == "Akirabox") {
+                    val akiraPrecheck = inspectAkiraShare(hoster.url)
+                    when (akiraPrecheck) {
+                        is AkiraPrecheck.Unavailable -> {
+                            log("[Akirabox] Indisponível (${akiraPrecheck.reason}) para ${file.name}. Pulando Akirabox.")
+                            continue
+                        }
+                        is AkiraPrecheck.SingleFile -> {
+                            if (!akiraPrecheck.isPkg) {
+                                log("[Akirabox] Bypass rápido: '${akiraPrecheck.fileName}' não é .pkg. Ignorando.")
+                                skippedNonPkgAllHosters = true
+                                continue
+                            }
+                        }
+                        is AkiraPrecheck.Folder -> {
+                            log(
+                                "[Akirabox] Pasta detectada: '${akiraPrecheck.folderName}' " +
+                                    "(${akiraPrecheck.totalFiles} arquivo(s), ${akiraPrecheck.pkgEntries.size} PKG(s), " +
+                                    "${akiraPrecheck.skippedNonPkgCount} não-PKG ignorado(s))."
+                            )
+                            if (akiraPrecheck.skippedNonPkgCount > 0) {
+                                progress = progress.copy(skippedItems = progress.skippedItems + akiraPrecheck.skippedNonPkgCount)
+                                onProgress(progress)
+                            }
+                            val pendingEntries = if (skipAlreadyCataloged) {
+                                akiraPrecheck.pkgEntries.filter { entry ->
+                                    val already = isAkiraFolderEntryAlreadyCataloged(post.title, downloadPageUrl, entry)
+                                    if (already) {
+                                        log("[Akirabox-Pasta] Já catalogado: ${entry.fileName}. Pulando.")
+                                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                                        onProgress(progress)
+                                    }
+                                    !already
+                                }
+                            } else {
+                                akiraPrecheck.pkgEntries
+                            }
+
+                            handledViaAkiraFolder = true
+                            if (pendingEntries.isEmpty()) {
+                                log("Todos os PKGs da pasta Akirabox '${akiraPrecheck.folderName}' já estão catalogados.")
+                                break
+                            }
+
+                            var akiraFolderCapturedAny = false
+                            for ((entryIdx, entry) in pendingEntries.withIndex()) {
+                                currentCoroutineContext().ensureActive()
+                                val entryUrl = "https://akirabox.to/${entry.id}/file"
+                                progress = progress.copy(
+                                    currentStageLabel = "Akirabox (${entryIdx + 1}/${pendingEntries.size}): ${entry.fileName}"
+                                )
+                                onProgress(progress)
+                                log("[Akirabox-Pasta] (${entryIdx + 1}/${pendingEntries.size}) Resolvendo ${entry.fileName} ($entryUrl)...")
+
+                                when (val attempt = resolveAkiraInWebView(entryUrl, hoster.url)) {
+                                    is SingleCaptureAttempt.Success -> {
+                                        val entryDl = attempt.download
+                                        val savedOk = withContext(Dispatchers.IO) {
+                                            saveReplayRecipe(
+                                                originUrl = downloadPageUrl,
+                                                hosterUrl = entryUrl,
+                                                hostName = "Akirabox",
+                                                explicitMochaRef = "akira:${entry.id}",
+                                                buttonText = entry.fileName
+                                            )
+                                        }
+                                        val reg = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                catalogManager.registerOrUpdateCaptured(
+                                                    sourceUrl = downloadPageUrl,
+                                                    directUrl = entryDl.directUrl,
+                                                    fileName = entryDl.fileName.ifBlank { entry.fileName }
+                                                )
+                                            }.getOrNull()
+                                        }
+                                        if (reg?.success == true) {
+                                            akiraFolderCapturedAny = true
+                                            progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
+                                            log(
+                                                "SUCESSO [${file.kind.label}] ${entryDl.fileName} " +
+                                                    "(receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}"
+                                            )
+                                        } else {
+                                            progress = progress.copy(failedItems = progress.failedItems + 1)
+                                            log(
+                                                "Falha ao registrar [${file.kind.label}] ${entryDl.fileName}: " +
+                                                    (reg?.message ?: "erro desconhecido")
+                                            )
+                                        }
+                                    }
+                                    is SingleCaptureAttempt.NonPkgSkipped -> {
+                                        log("[Akirabox-Pasta] Ignorado (não é PKG): ${attempt.name}")
+                                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                                    }
+                                    is SingleCaptureAttempt.RateLimited -> {
+                                        log("[Akirabox-Pasta] Limite de taxa em ${entry.fileName}.")
+                                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                                    }
+                                    SingleCaptureAttempt.Failed -> {
+                                        progress = progress.copy(failedItems = progress.failedItems + 1)
+                                    }
+                                }
+                                onProgress(progress)
+                            }
+
+                            if (file.kind == FileKind.GAME && !akiraFolderCapturedAny) {
+                                baseFailed = true
+                            }
+                            break
+                        }
+                        null -> Unit
+                    }
+
+                    log("Resolvendo Akirabox (${hoster.url}) com origem=$downloadPageUrl...")
+                    when (val attempt = resolveAkiraInWebView(hoster.url, downloadPageUrl)) {
+                        is SingleCaptureAttempt.Success -> {
+                            captured = attempt.download
+                            capturedHosterUrl = hoster.url
+                            skippedNonPkgAllHosters = false
+                            break
+                        }
+                        is SingleCaptureAttempt.NonPkgSkipped -> {
+                            log("[Akirabox] Bypass rápido (não é PKG): ${attempt.name}")
+                            skippedNonPkgAllHosters = true
+                        }
+                        is SingleCaptureAttempt.RateLimited -> {
+                            log("[Akirabox] Limite de taxa detectado (${attempt.reason}).")
+                        }
+                        SingleCaptureAttempt.Failed -> Unit
+                    }
+                }
+            }
+
+            if (handledViaAkiraFolder) {
+                continue
+            }
+
+            if (captured == null) {
+                when {
+                    skippedNonPkgAllHosters -> {
+                        log("[${file.kind.label}] ${file.name} ignorado (arquivo não-PKG, ex.: .rar/.zip).")
+                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                    }
+                    mochaSkippedByCooldown -> {
+                        log("[${file.kind.label}] ${file.name} pulado (Mocha em pausa de 60min e sem Akirabox disponível).")
+                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                    }
+                    else -> {
+                        log("Não foi possível capturar .pkg para [${file.kind.label}] ${file.name}.")
+                        progress = progress.copy(failedItems = progress.failedItems + 1)
+                    }
+                }
+                onProgress(progress)
+                if (file.kind == FileKind.GAME) baseFailed = true
+                continue
+            }
+
+            val savedRecipeOk = withContext(Dispatchers.IO) {
+                saveReplayRecipe(
+                    originUrl = downloadPageUrl,
+                    hosterUrl = capturedHosterUrl ?: file.mochaUrl ?: file.akiraUrl ?: captured.directUrl,
+                    hostName = captured.hostUsed
+                )
+            }
+
+            val regResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    catalogManager.registerOrUpdateCaptured(
+                        sourceUrl = downloadPageUrl,
+                        directUrl = captured.directUrl,
+                        fileName = captured.fileName
+                    )
+                }.getOrNull()
+            }
+
+            if (regResult?.success == true) {
+                log(
+                    "SUCESSO [${file.kind.label}] ${captured.fileName} " +
+                        "(receita=${if (savedRecipeOk) "OK" else "não salva"}): ${regResult.message}"
+                )
+                progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
+            } else {
+                log(
+                    "Falha ao registrar [${file.kind.label}] ${captured.fileName}: " +
+                        (regResult?.message ?: "erro desconhecido")
+                )
+                progress = progress.copy(failedItems = progress.failedItems + 1)
+                if (file.kind == FileKind.GAME) baseFailed = true
+            }
+            onProgress(progress)
+        }
+
+        return progress
+    }
+
+    private fun parseCategoryPage(html: String, baseUrl: String): Pair<List<CategoryPost>, String?> {
+        val doc = Jsoup.parse(html, baseUrl)
+        val seenUrls = LinkedHashSet<String>()
+        val posts = ArrayList<CategoryPost>()
+
+        val articleLinks = doc.select(
+            ".penci-wrapper-posts-content article h2.entry-title a[href], " +
+                "article.item h2.entry-title a[href], " +
+                "h2.entry-title a[href]"
+        )
+        for (a in articleLinks) {
+            val href = a.absUrl("href").trim()
+            val title = a.text().trim()
+            if (href.isBlank() || title.isBlank()) continue
+            if (!href.contains("superpsx.com", ignoreCase = true)) continue
+            if (href.contains("/category/", ignoreCase = true) || href.contains("/tag/", ignoreCase = true)) continue
+            if (seenUrls.add(href.trimEnd('/'))) {
+                posts.add(CategoryPost(title = title, postUrl = href))
             }
         }
 
-        fun update(context: Context, title: String, text: String) {
-            if (!isRunning) return
-            val appCtx = context.applicationContext
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(
-                    appCtx,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) != PackageManager.PERMISSION_GRANTED
+        val nextUrl = findNextPageUrl(doc, baseUrl)
+        return posts to nextUrl
+    }
+
+    private fun preservePageQuery(nextUrl: String?, currentPageUrl: String): String? {
+        val cleanNext = nextUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val curQuery = runCatching { Uri.parse(currentPageUrl).encodedQuery }.getOrNull()?.takeIf { it.isNotBlank() }
+        val nextHasQuery = runCatching { !Uri.parse(cleanNext).encodedQuery.isNullOrBlank() }.getOrDefault(cleanNext.contains("?"))
+        return if (!curQuery.isNullOrBlank() && !nextHasQuery) {
+            val base = cleanNext.substringBefore("#")
+            val frag = if (cleanNext.contains("#")) "#" + cleanNext.substringAfter("#") else ""
+            "$base?$curQuery$frag"
+        } else {
+            cleanNext
+        }
+    }
+
+    private fun findNextPageUrl(doc: org.jsoup.nodes.Document, currentPageUrl: String): String? {
+        val explicitNext = doc.selectFirst(
+            ".penci-pagination a.next[href], " +
+                "a.next.page-numbers[href], " +
+                ".nav-links a.next[href]"
+        )?.absUrl("href")?.trim()
+        if (!explicitNext.isNullOrBlank()) return preservePageQuery(explicitNext, currentPageUrl)
+
+        val iconNext = doc.select(".penci-pagination a[href]:has(i.fa-angle-right), .penci-pagination a[href]:has(.fa-angle-right)")
+            .firstOrNull()?.absUrl("href")?.trim()
+        if (!iconNext.isNullOrBlank()) return preservePageQuery(iconNext, currentPageUrl)
+
+        val currentPageNum = Regex("/page/(\\d+)").find(currentPageUrl)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        val expectedNext = "/page/${currentPageNum + 1}/"
+        val numberedNext = doc.select(".penci-pagination a[href], .pagination a[href]")
+            .map { it.absUrl("href").trim() }
+            .firstOrNull { it.contains(expectedNext) }
+        if (!numberedNext.isNullOrBlank()) return preservePageQuery(numberedNext, currentPageUrl)
+
+        val headNext = doc.selectFirst("link[rel=next][href]")?.absUrl("href")?.trim()
+        return preservePageQuery(headNext, currentPageUrl)
+    }
+
+    private fun extractDownloadPageUrl(postHtml: String, postUrl: String): String? {
+        val doc = Jsoup.parse(postHtml, postUrl)
+        val dllLink = doc.select("a[href]")
+            .map { it to it.absUrl("href").trim() }
+            .firstOrNull { (el, href) ->
+                href.contains("superpsx.com/dll-", ignoreCase = true) ||
+                    (href.contains("superpsx.com/", ignoreCase = true) &&
+                        el.text().trim().equals("Download", ignoreCase = true) &&
+                        href != postUrl)
+            }?.second
+        if (!dllLink.isNullOrBlank()) return dllLink
+        if (doc.select(".spsx-ver, .spsx-file").isNotEmpty()) return postUrl
+        return null
+    }
+
+    private fun pickSingleVersionWithMochaOrAkira(dllHtml: String): VersionBlock? {
+        val doc = Jsoup.parse(dllHtml)
+        val versionElements = doc.select(".spsx-ver")
+        val candidates = ArrayList<VersionBlock>()
+
+        if (versionElements.isNotEmpty()) {
+            for (verEl in versionElements) {
+                val verTitle = verEl.selectFirst(".spsx-ver-t")?.text()?.trim().orEmpty()
+                    .ifBlank { verEl.selectFirst("h3, h4, strong")?.text()?.trim().orEmpty() }
+                    .ifBlank { "Versão" }
+                val files = parseFilesInContainer(verEl)
+                if (files.any { it.hasSupportedHoster() }) {
+                    candidates.add(VersionBlock(verTitle, classifyRegion(verTitle), files))
+                }
+            }
+        } else {
+            val files = parseFilesInContainer(doc.body())
+            if (files.any { it.hasSupportedHoster() }) {
+                candidates.add(VersionBlock("Versão Única", RegionRank.OTHER, files))
+            }
+        }
+
+        if (candidates.isEmpty()) return null
+        return candidates.minWithOrNull(compareBy<VersionBlock> { it.regionRank.weight })
+    }
+
+    private fun parseFilesInContainer(container: org.jsoup.nodes.Element): List<DownloadFileEntry> {
+        val files = ArrayList<DownloadFileEntry>()
+        val fileRows = container.select(".spsx-file")
+        for (row in fileRows) {
+            val name = row.selectFirst(".spsx-file-name")?.text()?.trim().orEmpty()
+                .ifBlank { row.selectFirst("strong, b")?.text()?.trim().orEmpty() }
+                .ifBlank { "Arquivo PS4" }
+            val note = row.selectFirst(".spsx-file-note")?.text()?.trim().orEmpty()
+
+            var mochaUrl: String? = null
+            var akiraUrl: String? = null
+            val hostAnchors = row.select(".spsx-file-hosts a[href], a[href]")
+            for (a in hostAnchors) {
+                val href = a.absUrl("href").trim().ifBlank { a.attr("href").trim() }
+                if (!href.startsWith("http", ignoreCase = true)) continue
+                val label = a.text().trim().lowercase()
+                val lowerHref = href.lowercase()
+                when {
+                    mochaUrl == null && (lowerHref.contains("mocha.my") || lowerHref.contains("/go/mocha") || label.contains("mocha")) ->
+                        mochaUrl = href
+                    akiraUrl == null && (lowerHref.contains("akirabox.") || label.contains("akira")) ->
+                        akiraUrl = href
+                }
+            }
+
+            if (mochaUrl != null || akiraUrl != null) {
+                val kind = classifyFileKind(name, note)
+                files.add(
+                    DownloadFileEntry(
+                        name = name,
+                        note = note,
+                        kind = kind,
+                        mochaUrl = mochaUrl,
+                        akiraUrl = akiraUrl
+                    )
+                )
+            }
+        }
+        return files
+    }
+
+    private fun classifyRegion(versionTitle: String): RegionRank {
+        val upper = versionTitle.uppercase()
+        return when {
+            Regex("\\bUSA\\b|\\bUS\\b|\\bNTSC-U\\b").containsMatchIn(upper) -> RegionRank.USA
+            Regex("\\bEUR\\b|\\bEU\\b|\\bPAL\\b").containsMatchIn(upper) -> RegionRank.EUR
+            else -> RegionRank.OTHER
+        }
+    }
+
+    private fun classifyFileKind(name: String, note: String): FileKind {
+        val combined = "$name $note".lowercase()
+        return when {
+            combined.contains("dlc") ||
+                combined.contains("unlocker") ||
+                combined.contains("addon") ||
+                combined.contains("add-on") ||
+                combined.contains("season pass") ||
+                combined.contains("soundtrack") -> FileKind.DLC
+            combined.contains("update") ||
+                combined.contains("patch") ||
+                combined.contains("fix") ||
+                combined.contains("backport") -> FileKind.UPDATE
+            else -> FileKind.GAME
+        }
+    }
+
+    private fun checkMochaCooldownRemainingMinutes(): Long {
+        val until = mochaCooldownUntilMs
+        if (until <= 0L) return 0L
+        val remainingMs = until - System.currentTimeMillis()
+        if (remainingMs <= 0L) {
+            mochaCooldownUntilMs = 0L
+            if (mochaCooldownLoggedActive) {
+                mochaCooldownLoggedActive = false
+                log("[Mocha] Pausa estratégica de 60min encerrada! Retomando capturas Mocha.")
+            }
+            return 0L
+        }
+        return ((remainingMs + 59_999L) / 60_000L).coerceAtLeast(1L)
+    }
+
+    private fun activateMochaCooldown(reason: String) {
+        val alreadyActive = checkMochaCooldownRemainingMinutes() > 0L
+        mochaCooldownUntilMs = System.currentTimeMillis() + MOCHA_RATE_LIMIT_COOLDOWN_MS
+        mochaCooldownLoggedActive = true
+        if (!alreadyActive) {
+            log(
+                "[Mocha] BLOQUEIO DE TAXA DETECTADO ($reason). " +
+                    "Pausa estratégica de 60min ativada somente nesta execução: links Mocha serão pulados; " +
+                    "jogos com Akirabox continuarão normalmente."
+            )
+        }
+    }
+
+    private fun extractNormalizedVersionTag(text: String): String? {
+        val m = Regex("\\bv?(\\d{1,2})\\.(\\d{1,3})\\b", RegexOption.IGNORE_CASE).find(text) ?: return null
+        val major = m.groupValues[1].toIntOrNull() ?: return null
+        val minor = m.groupValues[2].toIntOrNull() ?: return null
+        return "$major.$minor"
+    }
+
+    private fun isFileAlreadyCatalogedWithRecipe(
+        postTitle: String,
+        originUrl: String,
+        file: DownloadFileEntry,
+        sameKindCount: Int = 1
+    ): Boolean {
+        val cleanOrigin = originUrl.trim().trimEnd('/')
+        val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
+        val mochaRef = file.mochaUrl?.let { extractMochaToken(it) }
+        val akiraRef = file.akiraUrl?.let { extractAkiraShareId(it) }?.let { "akira:$it" }
+        val hasRecipe = recipes.any { r ->
+            val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
+            val sameMocha = !mochaRef.isNullOrBlank() &&
+                r.mochaRef.trim().equals(mochaRef, ignoreCase = true)
+            val sameAkira = !akiraRef.isNullOrBlank() &&
+                r.mochaRef.trim().equals(akiraRef, ignoreCase = true)
+            sameOrigin || sameMocha || sameAkira
+        }
+        if (!hasRecipe) return false
+
+        val cleanTitle = postTitle.replace(Regex("\\bPS4\\b", RegexOption.IGNORE_CASE), "").trim()
+        val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
+        val matchingItems = items.filter { item ->
+            val sameSource = item.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
+            val sameTitle = cleanTitle.length >= 3 && item.title.contains(cleanTitle, ignoreCase = true)
+            (sameSource || sameTitle) && file.kind.matchesCatalogType(item.type, item.category)
+        }
+        if (matchingItems.isEmpty()) return false
+        if (sameKindCount <= 1) return true
+
+        val expectedVer = extractNormalizedVersionTag("${file.name} ${file.note}")
+        if (!expectedVer.isNullOrBlank()) {
+            return matchingItems.any { item ->
+                val itemVer = extractNormalizedVersionTag("${item.version} ${item.fileName} ${item.title}")
+                itemVer == expectedVer
+            }
+        }
+        return matchingItems.size >= sameKindCount
+    }
+
+    private fun isAkiraFolderEntryAlreadyCataloged(
+        postTitle: String,
+        originUrl: String,
+        entry: AkiraFolderEntry
+    ): Boolean {
+        val cleanOrigin = originUrl.trim().trimEnd('/')
+        val expectedFile = entry.fileName.trim()
+        val expectedRef = "akira:${entry.id}"
+        val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
+        val hasRecipe = recipes.any { r ->
+            val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
+            val sameRef = r.mochaRef.trim().equals(expectedRef, ignoreCase = true)
+            sameOrigin || sameRef
+        }
+        if (!hasRecipe) return false
+
+        val cleanTitle = postTitle.replace(Regex("\\bPS4\\b", RegexOption.IGNORE_CASE), "").trim()
+        val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
+        return items.any { item ->
+            val sameSource = item.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
+            val sameTitle = cleanTitle.length >= 3 && item.title.contains(cleanTitle, ignoreCase = true)
+            val sameFileName = item.fileName.trim().equals(expectedFile, ignoreCase = true)
+            (sameSource || sameTitle) && sameFileName
+        }
+    }
+
+    private fun isFolderEntryAlreadyCataloged(
+        postTitle: String,
+        originUrl: String,
+        mochaToken: String,
+        entry: MochaFolderEntry
+    ): Boolean {
+        val cleanOrigin = originUrl.trim().trimEnd('/')
+        val expectedFile = entry.fileName.trim()
+        val expectedRef = if (mochaToken.isNotBlank()) "${mochaToken}#${expectedFile}" else ""
+        val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
+        val hasRecipe = recipes.any { r ->
+            val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
+            val sameRef = expectedRef.isNotBlank() && r.mochaRef.trim().equals(expectedRef, ignoreCase = true)
+            sameOrigin || sameRef
+        }
+        if (!hasRecipe) return false
+
+        val cleanTitle = postTitle.replace(Regex("\\bPS4\\b", RegexOption.IGNORE_CASE), "").trim()
+        val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
+        return items.any { item ->
+            val sameSource = item.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
+            val sameTitle = cleanTitle.length >= 3 && item.title.contains(cleanTitle, ignoreCase = true)
+            val sameFileName = item.fileName.trim().equals(expectedFile, ignoreCase = true)
+            (sameSource || sameTitle) && sameFileName
+        }
+    }
+
+    private suspend fun inspectMochaShare(mochaUrl: String): MochaPrecheck? = withContext(Dispatchers.IO) {
+        val token = extractMochaToken(mochaUrl) ?: return@withContext null
+        try {
+            val conn = (URL("https://mocha.my/api/shares/$token").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                setRequestProperty("Accept", "application/json")
+            }
+            val shareJson: JSONObject = try {
+                val code = conn.responseCode
+                if (code in 400..499) {
+                    return@withContext MochaPrecheck.Unavailable("HTTP $code")
+                }
+                if (code !in 200..299) return@withContext null
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val root = JSONObject(body)
+                root.optJSONObject("publicShare") ?: root.optJSONObject("share") ?: root
+            } finally {
+                conn.disconnect()
+            }
+
+            if (shareJson.optBoolean("dmcaLocked", false)) {
+                return@withContext MochaPrecheck.Unavailable("DMCA")
+            }
+            if (shareJson.optBoolean("passwordProtected", false)) {
+                return@withContext MochaPrecheck.Unavailable("protegido por senha")
+            }
+            if (shareJson.has("isActive") && !shareJson.optBoolean("isActive", true)) {
+                return@withContext MochaPrecheck.Unavailable("link inativo")
+            }
+
+            val isFolder = shareJson.optBoolean("isFolder", false)
+            if (isFolder) {
+                val folderName = shareJson.optString("folderName", "Pasta Mocha").trim().ifBlank { "Pasta Mocha" }
+                val folderEntries = fetchMochaFolderEntries(token) ?: return@withContext null
+                val pkgEntries = folderEntries.filter { it.fileName.trim().lowercase().endsWith(".pkg") }
+                return@withContext MochaPrecheck.Folder(
+                    folderName = folderName,
+                    totalFiles = folderEntries.size,
+                    pkgEntries = pkgEntries,
+                    skippedNonPkgCount = (folderEntries.size - pkgEntries.size).coerceAtLeast(0)
+                )
+            }
+
+            val status = shareJson.optString("status", "")
+            if (status.equals("failed", ignoreCase = true)) {
+                return@withContext MochaPrecheck.Unavailable("status=failed")
+            }
+
+            val originalName = shareJson.optString("originalName", "").trim()
+            val isPkg = originalName.isBlank() || !hasNonPkgExtension(originalName)
+            MochaPrecheck.SingleFile(
+                fileName = originalName,
+                isPkg = isPkg
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun fetchMochaFolderEntries(token: String): List<MochaFolderEntry>? {
+        return try {
+            val conn = (URL("https://mocha.my/api/shares/$token/folder").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                if (conn.responseCode !in 200..299) return null
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val root = JSONObject(body)
+                val entriesArr = root.optJSONArray("entries") ?: JSONArray()
+                val entries = ArrayList<MochaFolderEntry>(entriesArr.length())
+                for (i in 0 until entriesArr.length()) {
+                    val obj = entriesArr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id", "").trim()
+                    val path = obj.optString("path", "").trim()
+                    val fileName = obj.optString("fileName", "").trim()
+                        .ifBlank { path.substringAfterLast('/').trim() }
+                    val fileSize = obj.optLong("fileSize", 0L)
+                    if (fileName.isNotBlank()) {
+                        entries.add(MochaFolderEntry(id = id, path = path, fileName = fileName, fileSize = fileSize))
+                    }
+                }
+                entries
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun extractMochaToken(url: String): String? {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase().orEmpty()
+        val segments = uri.pathSegments.filter { it.isNotBlank() }
+        if (host.contains("mocha")) {
+            val shareIdx = segments.indexOfFirst { it.equals("share", ignoreCase = true) }
+            return if (shareIdx >= 0 && shareIdx + 1 < segments.size) segments[shareIdx + 1] else segments.lastOrNull()
+        }
+        val goMochaIdx = segments.indexOfFirst { it.equals("mocha", ignoreCase = true) }
+        if (goMochaIdx >= 0 && goMochaIdx + 1 < segments.size) {
+            return segments[goMochaIdx + 1]
+        }
+        return null
+    }
+
+    private fun extractAkiraShareId(url: String): String? {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
+        if (!(uri.host?.lowercase()?.contains("akirabox") == true)) return null
+        val segments = uri.pathSegments.filter { it.isNotBlank() }
+        return segments.firstOrNull { !it.equals("file", ignoreCase = true) && !it.equals("folder", ignoreCase = true) }
+    }
+
+    private fun extractJsonSegmentAfter(text: String, prefix: String, openCh: Char, closeCh: Char): String? {
+        val startIdx = text.indexOf(prefix)
+        if (startIdx < 0) return null
+        val jsonStart = startIdx + prefix.length - 1
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in jsonStart until text.length) {
+            val ch = text[i]
+            if (escaped) {
+                escaped = false
+                continue
+            }
+            if (ch == '\\') {
+                escaped = true
+                continue
+            }
+            if (ch == '"') {
+                inString = !inString
+                continue
+            }
+            if (!inString) {
+                if (ch == openCh) depth++
+                else if (ch == closeCh) {
+                    depth--
+                    if (depth == 0) return text.substring(jsonStart, i + 1)
+                }
+            }
+        }
+        return null
+    }
+
+    private suspend fun inspectAkiraShare(akiraUrl: String): AkiraPrecheck? = withContext(Dispatchers.IO) {
+        try {
+            val conn = (URL(akiraUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+            }
+            val html: String = try {
+                val code = conn.responseCode
+                if (code in 400..499) {
+                    return@withContext AkiraPrecheck.Unavailable("HTTP $code")
+                }
+                if (code !in 200..299) return@withContext null
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
+
+            val normalized = html.replace("\\\"", "\"")
+            if (normalized.contains("\"password\":true", ignoreCase = true)) {
+                return@withContext AkiraPrecheck.Unavailable("protegido por senha")
+            }
+
+            val itemsJson = extractJsonSegmentAfter(normalized, "\"items\":[", '[', ']')
+            if (!itemsJson.isNullOrBlank()) {
+                val arr = runCatching { JSONArray(itemsJson) }.getOrNull()
+                if (arr != null) {
+                    val entries = ArrayList<AkiraFolderEntry>(arr.length())
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val kind = obj.optString("kind", "file").trim()
+                        if (kind.equals("folder", ignoreCase = true)) continue
+                        val id = obj.optString("id", "").trim()
+                        val rawName = obj.optString("name", "").trim()
+                        val ext = obj.optString("extension", "").trim().trimStart('.')
+                        if (id.isBlank() || rawName.isBlank()) continue
+                        val fullName = if (ext.isNotBlank() && !rawName.endsWith(".$ext", ignoreCase = true)) {
+                            "$rawName.$ext"
+                        } else {
+                            rawName
+                        }
+                        val isPkg = fullName.lowercase().endsWith(".pkg")
+                        entries.add(AkiraFolderEntry(id = id, fileName = fullName, isPkg = isPkg))
+                    }
+                    val pkgEntries = entries.filter { it.isPkg }
+                    val rawTitle = runCatching { Jsoup.parse(html).title() }.getOrDefault("").trim()
+                    val folderName = rawTitle
+                        .replace(Regex("\\s*[-|]\\s*Akirabox.*$", RegexOption.IGNORE_CASE), "")
+                        .trim()
+                        .ifBlank { "Pasta Akirabox" }
+                    return@withContext AkiraPrecheck.Folder(
+                        folderName = folderName,
+                        totalFiles = entries.size,
+                        pkgEntries = pkgEntries,
+                        skippedNonPkgCount = (entries.size - pkgEntries.size).coerceAtLeast(0)
+                    )
+                }
+            }
+
+            val fileJson = extractJsonSegmentAfter(normalized, "\"file\":{", '{', '}')
+            if (!fileJson.isNullOrBlank()) {
+                val obj = runCatching { JSONObject(fileJson) }.getOrNull()
+                if (obj != null) {
+                    val rawName = obj.optString("name", "").trim()
+                    val ext = obj.optString("extension", "").trim().trimStart('.')
+                    val fullName = when {
+                        rawName.isBlank() -> ""
+                        ext.isNotBlank() && !rawName.endsWith(".$ext", ignoreCase = true) -> "$rawName.$ext"
+                        else -> rawName
+                    }
+                    val isPkg = fullName.isBlank() || !hasNonPkgExtension(fullName)
+                    return@withContext AkiraPrecheck.SingleFile(fileName = fullName, isPkg = isPkg)
+                }
+            }
+
+            val doc = runCatching { Jsoup.parse(html) }.getOrNull()
+            val titleLower = doc?.title()?.lowercase().orEmpty()
+            val bodyLower = doc?.body()?.text()?.lowercase().orEmpty()
+            if (titleLower == "not found" || titleLower.contains("404") || titleLower.contains("file not found") || titleLower.contains("page not found") || titleLower.contains("not found - akira") || titleLower.contains("not found | akira") ||
+                bodyLower.contains("this file is unavailable") ||
+                bodyLower.contains("file was removed") ||
+                bodyLower.contains("has been deleted") ||
+                bodyLower.contains("this folder is unavailable")
             ) {
+                return@withContext AkiraPrecheck.Unavailable("link indisponível")
+            }
+
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun fetchHtmlWithRetry(url: String, referer: String? = null): String? {
+        repeat(2) { attempt ->
+            currentCoroutineContext().ensureActive()
+            val html = fetchHtmlOnce(url, referer)
+            if (!html.isNullOrBlank()) return html
+            if (attempt == 0) delay(1_200L)
+        }
+        return null
+    }
+
+    private suspend fun fetchHtmlOnce(url: String, referer: String?): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = HTTP_TIMEOUT_MS
+                readTimeout = HTTP_TIMEOUT_MS
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9,pt-BR;q=0.8")
+                if (!referer.isNullOrBlank()) setRequestProperty("Referer", referer)
+                runCatching { CookieManager.getInstance().getCookie(url) }
+                    .getOrNull()?.takeIf { it.isNotBlank() }
+                    ?.let { setRequestProperty("Cookie", it) }
+            }
+            try {
+                if (conn.responseCode !in 200..399) return@runCatching null
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private fun isDomainPermitted(url: String, originHost: String, targetHost: String): Boolean {
+        val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull().orEmpty()
+        if (host.isBlank()) return true
+        val matchesOrigin = originHost.isNotBlank() && (host.contains(originHost) || originHost.contains(host))
+        val matchesTarget = targetHost.isNotBlank() && (host.contains(targetHost) || targetHost.contains(host))
+        val isAllowedCdn = host.contains("superpsx") ||
+            host.contains("filekeeper") ||
+            host.contains("dlproxy") ||
+            host.contains("akirabox") ||
+            host.contains("mocha") ||
+            host.contains("matchaup") ||
+            host.contains("zeppla") ||
+            host.contains("cloudflare") ||
+            host.contains("challenges.cloudflare") ||
+            host.contains("hcaptcha")
+        return matchesOrigin || matchesTarget || isAllowedCdn
+    }
+
+    private fun extractFilenameFromDisposition(contentDisposition: String?): String {
+        val raw = contentDisposition.orEmpty()
+        if (raw.isBlank()) return ""
+        val match = Regex("filename\\*?=(?:UTF-8''|\"?)([^\";]+)", RegexOption.IGNORE_CASE).find(raw)
+        return match?.groupValues?.get(1)?.trim()?.trim('"').orEmpty()
+    }
+
+    private fun hasNonPkgExtension(nameOrUrl: String?): Boolean {
+        val raw = nameOrUrl?.trim().orEmpty()
+        if (raw.isBlank()) return false
+        val clean = raw.substringBefore('?').substringBefore('#').trim().lowercase()
+        if (clean.endsWith(".pkg")) return false
+        val lastSegment = clean.substringAfterLast('/')
+        if (!lastSegment.contains('.')) return false
+        val ext = lastSegment.substringAfterLast('.')
+        return ext in NON_PKG_EXTENSIONS || Regex("^r\\d{2}$").matches(ext) || Regex("^z\\d{2}$").matches(ext)
+    }
+
+    private fun isNonPkgDownload(url: String, contentDisposition: String? = null): Boolean {
+        val dispName = extractFilenameFromDisposition(contentDisposition)
+        if (dispName.isNotBlank() && hasNonPkgExtension(dispName)) return true
+        return hasNonPkgExtension(url)
+    }
+
+    private fun looksLikePkgUrl(url: String, contentDisposition: String? = null): Boolean {
+        if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
+            return false
+        }
+        val clean = url.substringBefore("?").lowercase()
+        val lower = url.lowercase()
+        val disp = contentDisposition.orEmpty().lowercase()
+        return clean.endsWith(".pkg") ||
+            lower.contains(".pkg?") ||
+            lower.contains("%2epkg") ||
+            disp.contains(".pkg")
+    }
+
+    private suspend fun resolveDirectRedirectUrl(downloadUrl: String, referer: String): String {
+        if (looksLikePkgUrl(downloadUrl)) return downloadUrl
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                var current = downloadUrl
+                repeat(4) {
+                    val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 8_000
+                        readTimeout = 8_000
+                        requestMethod = "GET"
+                        setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                        setRequestProperty("Range", "bytes=0-0")
+                        setRequestProperty("Referer", referer)
+                        runCatching { CookieManager.getInstance().getCookie(current) }
+                            .getOrNull()?.takeIf { it.isNotBlank() }
+                            ?.let { setRequestProperty("Cookie", it) }
+                    }
+                    try {
+                        val code = conn.responseCode
+                        val loc = conn.getHeaderField("Location")?.trim().orEmpty()
+                        if (code in 300..399 && loc.isNotBlank()) {
+                            val next = URL(URL(current), loc).toString()
+                            current = next
+                            if (looksLikePkgUrl(next) || hasNonPkgExtension(next)) return@runCatching next
+                        } else {
+                            return@runCatching current
+                        }
+                    } finally {
+                        conn.disconnect()
+                    }
+                }
+                current
+            }.getOrDefault(downloadUrl)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configureHosterWebView(
+        webView: WebView,
+        hostContainer: FrameLayout?,
+        webContext: Context
+    ) {
+        if (hostContainer != null) {
+            hostContainer.removeAllViews()
+            hostContainer.addView(
+                webView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        } else {
+            val dm = webContext.resources.displayMetrics
+            val viewWidth = dm.widthPixels.coerceAtLeast(1080)
+            val viewHeight = dm.heightPixels.coerceAtLeast(1920)
+            webView.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(viewWidth, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(viewHeight, android.view.View.MeasureSpec.EXACTLY)
+            )
+            webView.layout(0, 0, viewWidth, viewHeight)
+        }
+        webView.isVerticalScrollBarEnabled = true
+        webView.isHorizontalScrollBarEnabled = false
+        webView.isFocusable = false
+        webView.isFocusableInTouchMode = false
+
+        val defaultUa = webView.settings.userAgentString
+        webView.settings.apply {
+            userAgentString = defaultUa
+                .replace("; wv", "")
+                .replace("Version/4.0 ", "")
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            loadsImagesAutomatically = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+            allowContentAccess = true
+            allowFileAccess = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            mediaPlaybackRequiresUserGesture = false
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        }
+
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        cookieManager.setAcceptThirdPartyCookies(webView, true)
+    }
+
+    private suspend fun resolveHosterInWebView(
+        hostName: String,
+        hostUrl: String,
+        originUrl: String
+    ): SingleCaptureAttempt = withContext(Dispatchers.Main) {
+        val outcomeDeferred = CompletableDeferred<WebViewOutcome>()
+        val pageLoading = AtomicBoolean(true)
+        val hasOriginHopped = AtomicBoolean(false)
+
+        val originHost = runCatching { Uri.parse(originUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val targetHost = runCatching { Uri.parse(hostUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val normalizedOrigin = originUrl.trim().trimEnd('/')
+        var currentPageUrl = originUrl.ifBlank { hostUrl }
+
+        val hostContainer = hostContainerProvider()
+        val webContext = hostContainer?.context ?: appContext
+        val webView = WebView(webContext)
+
+        fun completeDownload(url: String, contentDisposition: String? = null) {
+            if (outcomeDeferred.isCompleted) return
+            val clean = url.trim()
+            if (!clean.startsWith("http://", ignoreCase = true) &&
+                !clean.startsWith("https://", ignoreCase = true)
+            ) return
+            if (clean.contains("probe=1", ignoreCase = true)) return
+            if (isNonPkgDownload(clean, contentDisposition)) {
+                val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
+                outcomeDeferred.complete(WebViewOutcome.NonPkg(hint))
                 return
             }
-            ensureChannel(appCtx)
-            runCatching {
-                NotificationManagerCompat.from(appCtx)
-                    .notify(NOTIFICATION_ID, buildNotification(appCtx, title, text))
-            }
+            outcomeDeferred.complete(WebViewOutcome.Captured(clean, contentDisposition))
         }
 
-        fun stop(context: Context) {
-            val appCtx = context.applicationContext
-            isRunning = false
-            runCatching {
-                appCtx.stopService(Intent(appCtx, FormiguinhaForegroundService::class.java))
-            }
-            runCatching {
-                NotificationManagerCompat.from(appCtx).cancel(NOTIFICATION_ID)
-            }
-        }
+        try {
+            configureHosterWebView(webView, hostContainer, webContext)
 
-        private fun ensureChannel(context: Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-            val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    CHANNEL_NAME,
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = "Progresso da varredura Formiguinha em segundo plano"
-                    setShowBadge(false)
+            webView.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                    val msg = consoleMessage.message().orEmpty()
+                    if (msg.contains("turnstile", true) && !msg.contains("report-only", true)) {
+                        log("[$hostName][JS] $msg")
+                    } else if (msg.contains("blocked", true) ||
+                        msg.contains("refused", true) ||
+                        msg.contains("verification failed", true)
+                    ) {
+                        log("[$hostName][JS] $msg")
+                    }
+                    return true
                 }
-                manager.createNotificationChannel(channel)
+
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean = false
+            }
+
+            webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                if (url.isNullOrBlank()) return@setDownloadListener
+                log("[$hostName] DownloadListener disparado: $url")
+                if (isNonPkgDownload(url, contentDisposition) ||
+                    looksLikePkgUrl(url, contentDisposition) ||
+                    url.contains("/download", ignoreCase = true) ||
+                    mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
+                ) {
+                    completeDownload(url, contentDisposition)
+                }
+            }
+
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val reqUrl = request?.url?.toString()?.trim().orEmpty()
+                    if (request?.isForMainFrame == true &&
+                        normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        reqUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        val safeHref = org.jsoup.nodes.Entities.escape(hostUrl)
+                        val hopHtml = """
+                            <!DOCTYPE html>
+                            <html>
+                            <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
+                            <body data-gt-hop="1"><a id="gt_hop" href="$safeHref">Redirecting</a></body>
+                            </html>
+                        """.trimIndent()
+                        return WebResourceResponse(
+                            "text/html",
+                            "UTF-8",
+                            200,
+                            "OK",
+                            mapOf("Cache-Control" to "no-store"),
+                            ByteArrayInputStream(hopHtml.toByteArray(Charsets.UTF_8))
+                        )
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val urlString = request?.url?.toString()?.trim().orEmpty()
+                    if (urlString.isBlank()) return false
+                    if (isNonPkgDownload(urlString)) {
+                        completeDownload(urlString)
+                        return true
+                    }
+                    if (looksLikePkgUrl(urlString)) {
+                        completeDownload(urlString)
+                        return true
+                    }
+                    if (request?.isForMainFrame == false) return false
+                    if (urlString.contains("filekeeper.net", ignoreCase = true)) return false
+                    if (!isDomainPermitted(urlString, originHost, targetHost)) {
+                        log("[$hostName] Popup/anúncio bloqueado: $urlString")
+                        return true
+                    }
+                    return false
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    pageLoading.set(true)
+                    val safeUrl = url.orEmpty()
+                    if (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl)) {
+                        completeDownload(safeUrl)
+                        view?.stopLoading()
+                        return
+                    }
+                    val isIntermediate = safeUrl.contains("filekeeper.net", ignoreCase = true)
+                    if (safeUrl.isNotBlank() && !isIntermediate &&
+                        !isDomainPermitted(safeUrl, originHost, targetHost)
+                    ) {
+                        view?.stopLoading()
+                        if (currentPageUrl.isNotBlank() && view?.url != currentPageUrl) {
+                            view?.loadUrl(currentPageUrl)
+                        }
+                    }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    val safeUrl = url.orEmpty()
+                    if (normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        safeUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        hasOriginHopped.set(true)
+                        pageLoading.set(true)
+                        view?.evaluateJavascript(
+                            "(function(){ var a=document.getElementById('gt_hop'); if(a){ a.click(); } })();",
+                            null
+                        )
+                        return
+                    }
+                    pageLoading.set(false)
+                    if (safeUrl.isNotBlank() &&
+                        !looksLikePkgUrl(safeUrl) &&
+                        isDomainPermitted(safeUrl, originHost, targetHost)
+                    ) {
+                        currentPageUrl = safeUrl
+                    }
+                    view?.evaluateJavascript(
+                        "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
+                        null
+                    )
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        pageLoading.set(false)
+                    }
+                }
+            }
+
+            if (normalizedOrigin.startsWith("http")) {
+                webView.loadUrl(originUrl)
+            } else {
+                hasOriginHopped.set(true)
+                webView.loadUrl(hostUrl)
+            }
+
+            var waitLoadMs = 0L
+            while ((pageLoading.get() || !hasOriginHopped.get()) &&
+                waitLoadMs < 25_000L &&
+                !outcomeDeferred.isCompleted
+            ) {
+                delay(300L)
+                waitLoadMs += 300L
+            }
+
+            var readyWaitMs = 0L
+            var turnstileAlreadyOpen = false
+            while (readyWaitMs < 20_000L && !outcomeDeferred.isCompleted) {
+                val probe = evaluateJs(webView, PROBE_HOSTER_BUTTON_JS)
+                if (probe == "READY") break
+                if (probe == "TURNSTILE_OPEN") {
+                    turnstileAlreadyOpen = true
+                    break
+                }
+                if (probe == "RATE_LIMITED") {
+                    outcomeDeferred.complete(WebViewOutcome.RateLimited("Slow down a little"))
+                    break
+                }
+                if (probe == "UNAVAILABLE") {
+                    outcomeDeferred.complete(WebViewOutcome.Unavailable("Link Unavailable / Share not found"))
+                    break
+                }
+                delay(400L)
+                readyWaitMs += 400L
+            }
+
+            if (!outcomeDeferred.isCompleted && !turnstileAlreadyOpen) {
+                log("[$hostName] Aguardando ${INITIAL_PRE_CLICK_DELAY_MS / 1000}s antes de clicar...")
+                val preWait = withTimeoutOrNull(INITIAL_PRE_CLICK_DELAY_MS) {
+                    outcomeDeferred.await()
+                }
+                if (preWait == null) {
+                    for (clickIndex in 1..CONSECUTIVE_CLICK_COUNT) {
+                        if (outcomeDeferred.isCompleted) break
+                        val clickResult = evaluateJs(webView, CLICK_HOSTER_BUTTON_JS)
+                        log("[$hostName] Clique $clickIndex/$CONSECUTIVE_CLICK_COUNT: $clickResult")
+                        if (clickResult == "TURNSTILE_ALREADY_OPEN") {
+                            turnstileAlreadyOpen = true
+                            break
+                        }
+                        if (clickIndex < CONSECUTIVE_CLICK_COUNT) {
+                            val earlyHit = withTimeoutOrNull(CONSECUTIVE_CLICK_INTERVAL_MS) {
+                                outcomeDeferred.await()
+                            }
+                            if (earlyHit != null) break
+                        }
+                    }
+                }
+            }
+
+            val outcome = if (outcomeDeferred.isCompleted) {
+                outcomeDeferred.await()
+            } else {
+                var elapsedAfterClicks = 0L
+                var loggedModal = turnstileAlreadyOpen
+                var recoveryClicksDone = 0
+                while (elapsedAfterClicks < POST_CLICKS_WAIT_MS && !outcomeDeferred.isCompleted) {
+                    delay(500L)
+                    elapsedAfterClicks += 500L
+                    if (elapsedAfterClicks % 2_500L == 0L) {
+                        val probe = evaluateJs(webView, PROBE_HOSTER_BUTTON_JS)
+                        when {
+                            probe == "RATE_LIMITED" -> {
+                                outcomeDeferred.complete(WebViewOutcome.RateLimited("Slow down a little"))
+                                break
+                            }
+                            probe == "TURNSTILE_OPEN" -> {
+                                if (!loggedModal) {
+                                    loggedModal = true
+                                    log("[$hostName] Turnstile aberto; aguardando liberação do download...")
+                                }
+                            }
+                            probe == "TURNSTILE_ERR" -> {
+                                val diag = evaluateJs(webView, INSPECT_MOCHA_DOM_JS)
+                                log("[$hostName] Erro no Turnstile: $diag")
+                                break
+                            }
+                            probe == "READY" && recoveryClicksDone < MAX_EXTRA_RECOVERY_CLICKS -> {
+                                recoveryClicksDone++
+                                val retryRes = evaluateJs(webView, CLICK_HOSTER_BUTTON_JS)
+                                log("[$hostName] Clique extra ($recoveryClicksDone/$MAX_EXTRA_RECOVERY_CLICKS): $retryRes")
+                            }
+                        }
+                    }
+                }
+                if (outcomeDeferred.isCompleted) outcomeDeferred.await() else null
+            }
+
+            when (outcome) {
+                null -> {
+                    val diag = evaluateJs(webView, INSPECT_MOCHA_DOM_JS)
+                    log("Falha em $hostName: Tempo esgotado aguardando .pkg. Diag=$diag")
+                    SingleCaptureAttempt.Failed
+                }
+                is WebViewOutcome.RateLimited -> {
+                    log("[$hostName] Limite de taxa detectado na página: ${outcome.reason}")
+                    SingleCaptureAttempt.RateLimited(outcome.reason)
+                }
+                is WebViewOutcome.Unavailable -> {
+                    log("[$hostName] Página retornou: ${outcome.reason}")
+                    SingleCaptureAttempt.Failed
+                }
+                is WebViewOutcome.NonPkg -> {
+                    SingleCaptureAttempt.NonPkgSkipped(outcome.fileNameOrUrl)
+                }
+                is WebViewOutcome.Captured -> {
+                    runCatching { CookieManager.getInstance().flush() }
+                    val resolvedUrl = resolveDirectRedirectUrl(outcome.url, currentPageUrl)
+                    val dispName = extractFilenameFromDisposition(outcome.contentDisposition)
+                    val guessed = URLUtil.guessFileName(resolvedUrl, outcome.contentDisposition, null).trim()
+                    val finalName = dispName.takeIf { it.isNotBlank() }
+                        ?: guessed.takeIf { it.isNotBlank() && it != "download.bin" }
+                        ?: Uri.parse(resolvedUrl).lastPathSegment?.substringBefore('?')?.takeIf { it.isNotBlank() }
+                        ?: "download.pkg"
+
+                    if (hasNonPkgExtension(finalName) || hasNonPkgExtension(resolvedUrl)) {
+                        SingleCaptureAttempt.NonPkgSkipped(finalName)
+                    } else {
+                        SingleCaptureAttempt.Success(
+                            CapturedDownload(
+                                directUrl = resolvedUrl,
+                                fileName = finalName,
+                                hostUsed = hostName
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Erro em $hostName: ${e.message ?: "falha no WebView"}")
+            SingleCaptureAttempt.Failed
+        } finally {
+            withContext(NonCancellable) {
+                runCatching {
+                    webView.stopLoading()
+                    (webView.parent as? FrameLayout)?.removeView(webView)
+                    webView.destroy()
+                }
             }
         }
+    }
 
-        private fun buildNotification(context: Context, title: String, text: String): Notification {
-            val openAppIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    private fun dispatchNativeTapOnWebView(webView: WebView, coordsCsv: String) {
+        val parts = coordsCsv.split(',')
+        if (parts.size != 2) return
+        val x = parts[0].trim().toFloatOrNull() ?: return
+        val y = parts[1].trim().toFloatOrNull() ?: return
+        if (x <= 0f || y <= 0f) return
+        val w = webView.width.takeIf { it >= 100 }?.toFloat() ?: 1080f
+        val h = webView.height.takeIf { it >= 100 }?.toFloat() ?: 1920f
+        val clampedX = x.coerceIn(4f, w - 4f)
+        val clampedY = y.coerceIn(4f, h - 4f)
+        val downTime = SystemClock.uptimeMillis()
+        val downEvent = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, clampedX, clampedY, 0)
+        val upEvent = MotionEvent.obtain(downTime, downTime + 45L, MotionEvent.ACTION_UP, clampedX, clampedY, 0)
+        try {
+            webView.dispatchTouchEvent(downEvent)
+            webView.dispatchTouchEvent(upEvent)
+        } finally {
+            downEvent.recycle()
+            upEvent.recycle()
+        }
+    }
+
+    private suspend fun resolveAkiraInWebView(
+        akiraUrl: String,
+        originUrl: String
+    ): SingleCaptureAttempt = withContext(Dispatchers.Main) {
+        val outcomeDeferred = CompletableDeferred<WebViewOutcome>()
+        val pageLoading = AtomicBoolean(true)
+        val hasOriginHopped = AtomicBoolean(false)
+
+        val originHost = runCatching { Uri.parse(originUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val targetHost = runCatching { Uri.parse(akiraUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val normalizedOrigin = originUrl.trim().trimEnd('/')
+        var currentPageUrl = akiraUrl
+
+        val hostContainer = hostContainerProvider()
+        val webContext = hostContainer?.context ?: appContext
+        val webView = WebView(webContext)
+
+        fun completeDownload(url: String, contentDisposition: String? = null) {
+            if (outcomeDeferred.isCompleted) return
+            val clean = url.trim()
+            if (!clean.startsWith("http://", ignoreCase = true) &&
+                !clean.startsWith("https://", ignoreCase = true)
+            ) return
+            if (clean.contains("probe=1", ignoreCase = true)) return
+            if (clean.contains("hyperdownloadmanager.com", ignoreCase = true)) return
+            if (isNonPkgDownload(clean, contentDisposition)) {
+                val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
+                outcomeDeferred.complete(WebViewOutcome.NonPkg(hint))
+                return
             }
-            val contentPendingIntent = PendingIntent.getActivity(
-                context,
-                10,
-                openAppIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            outcomeDeferred.complete(WebViewOutcome.Captured(clean, contentDisposition))
+        }
+
+        try {
+            configureHosterWebView(webView, hostContainer, webContext)
+
+            webView.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                    val msg = consoleMessage.message().orEmpty()
+                    if ((msg.contains("turnstile", true) && !msg.contains("report-only", true)) ||
+                        msg.contains("verification failed", true)
+                    ) {
+                        log("[Akirabox][JS] $msg")
+                    }
+                    return true
+                }
+
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean = false
+            }
+
+            webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                if (url.isNullOrBlank()) return@setDownloadListener
+                if (url.contains("hyperdownloadmanager.com", ignoreCase = true)) return@setDownloadListener
+                log("[Akirabox] DownloadListener disparado: $url")
+                if (isNonPkgDownload(url, contentDisposition) ||
+                    looksLikePkgUrl(url, contentDisposition) ||
+                    url.contains("/download", ignoreCase = true) ||
+                    mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
+                ) {
+                    completeDownload(url, contentDisposition)
+                }
+            }
+
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val reqUrl = request?.url?.toString()?.trim().orEmpty()
+                    if (request?.isForMainFrame == true &&
+                        normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        reqUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        val safeHref = org.jsoup.nodes.Entities.escape(akiraUrl)
+                        val hopHtml = """
+                            <!DOCTYPE html>
+                            <html>
+                            <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
+                            <body data-gt-hop="1"><a id="gt_hop" href="$safeHref">Redirecting</a></body>
+                            </html>
+                        """.trimIndent()
+                        return WebResourceResponse(
+                            "text/html",
+                            "UTF-8",
+                            200,
+                            "OK",
+                            mapOf("Cache-Control" to "no-store"),
+                            ByteArrayInputStream(hopHtml.toByteArray(Charsets.UTF_8))
+                        )
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val urlString = request?.url?.toString()?.trim().orEmpty()
+                    if (urlString.isBlank()) return false
+                    if (urlString.contains("hyperdownloadmanager.com", ignoreCase = true)) {
+                        log("[Akirabox] Anúncio bloqueado: $urlString")
+                        return true
+                    }
+                    if (isNonPkgDownload(urlString)) {
+                        completeDownload(urlString)
+                        return true
+                    }
+                    if (looksLikePkgUrl(urlString)) {
+                        completeDownload(urlString)
+                        return true
+                    }
+                    if (request?.isForMainFrame == false) return false
+                    if (!isDomainPermitted(urlString, originHost, targetHost)) {
+                        log("[Akirabox] Popup/anúncio bloqueado: $urlString")
+                        return true
+                    }
+                    return false
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    pageLoading.set(true)
+                    val safeUrl = url.orEmpty()
+                    if (safeUrl.contains("hyperdownloadmanager.com", ignoreCase = true)) {
+                        view?.stopLoading()
+                        return
+                    }
+                    if (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl)) {
+                        completeDownload(safeUrl)
+                        view?.stopLoading()
+                        return
+                    }
+                    if (safeUrl.isNotBlank() && !isDomainPermitted(safeUrl, originHost, targetHost)) {
+                        view?.stopLoading()
+                        if (currentPageUrl.isNotBlank() && view?.url != currentPageUrl) {
+                            view?.loadUrl(currentPageUrl)
+                        }
+                    }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    val safeUrl = url.orEmpty()
+                    if (normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        safeUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        hasOriginHopped.set(true)
+                        pageLoading.set(true)
+                        view?.evaluateJavascript(
+                            "(function(){ var a=document.getElementById('gt_hop'); if(a){ a.click(); } })();",
+                            null
+                        )
+                        return
+                    }
+                    pageLoading.set(false)
+                    if (safeUrl.isNotBlank() &&
+                        !looksLikePkgUrl(safeUrl) &&
+                        !safeUrl.trimEnd('/').endsWith("/downloads", ignoreCase = true) &&
+                        isDomainPermitted(safeUrl, originHost, targetHost)
+                    ) {
+                        currentPageUrl = safeUrl
+                    }
+                    view?.evaluateJavascript(
+                        "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
+                        null
+                    )
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        pageLoading.set(false)
+                    }
+                }
+            }
+
+            if (normalizedOrigin.startsWith("http")) {
+                webView.loadUrl(originUrl)
+            } else {
+                hasOriginHopped.set(true)
+                webView.loadUrl(akiraUrl)
+            }
+
+            var waitLoadMs = 0L
+            while ((pageLoading.get() || !hasOriginHopped.get()) &&
+                waitLoadMs < 25_000L &&
+                !outcomeDeferred.isCompleted
+            ) {
+                currentCoroutineContext().ensureActive()
+                delay(300L)
+                waitLoadMs += 300L
+            }
+
+            var elapsed = 0L
+            var loggedVerify = false
+            var loggedCountdown = false
+            var lastAlertLogged = ""
+            var clickedReadyOnce = false
+
+            while (elapsed < AKIRA_WAIT_TIMEOUT_MS && !outcomeDeferred.isCompleted) {
+                currentCoroutineContext().ensureActive()
+                val probe = evaluateJs(webView, PROBE_AKIRA_JS)
+                when {
+                    probe == "RATE_LIMITED" -> {
+                        outcomeDeferred.complete(WebViewOutcome.RateLimited("Slow down a little"))
+                        break
+                    }
+                    probe == "UNAVAILABLE" -> {
+                        outcomeDeferred.complete(WebViewOutcome.Unavailable("Arquivo Akirabox indisponível"))
+                        break
+                    }
+                    probe.startsWith("READY_URL|") -> {
+                        val directHref = probe.removePrefix("READY_URL|").trim()
+                        log("[Akirabox] Link download-ready capturado em a#download.")
+                        completeDownload(directHref)
+                        break
+                    }
+                    probe == "READY_CLICK" && !clickedReadyOnce -> {
+                        clickedReadyOnce = true
+                        val clickRes = evaluateJs(webView, CLICK_AKIRA_DOWNLOAD_JS)
+                        log("[Akirabox] Clique em a#download liberado: $clickRes")
+                    }
+                    probe.startsWith("ALERT|") -> {
+                        val alertMsg = probe.removePrefix("ALERT|").trim()
+                        if (alertMsg != lastAlertLogged) {
+                            lastAlertLogged = alertMsg
+                            log("[Akirabox] Alerta na página: $alertMsg")
+                        }
+                        val lowerAlert = alertMsg.lowercase()
+                        if (lowerAlert.contains("unavailable") ||
+                            lowerAlert.contains("not found") ||
+                            lowerAlert.contains("deleted") ||
+                            lowerAlert.contains("expired")
+                        ) {
+                            outcomeDeferred.complete(WebViewOutcome.Unavailable(alertMsg))
+                            break
+                        }
+                    }
+                    probe == "NEED_VERIFY" -> {
+                        if (!loggedVerify) {
+                            loggedVerify = true
+                            log("[Akirabox] #download-button focado; aguardando verificação Turnstile...")
+                        }
+                        if (elapsed == 8_000L || elapsed == 20_000L) {
+                            val coords = evaluateJs(webView, GET_AKIRA_TURNSTILE_TAP_COORDS_JS)
+                            if (coords.isNotBlank()) {
+                                log("[Akirabox] Toque auxiliar no widget Turnstile ($coords)...")
+                                dispatchNativeTapOnWebView(webView, coords)
+                            }
+                        }
+                    }
+                    probe == "COUNTDOWN" -> {
+                        if (!loggedCountdown) {
+                            loggedCountdown = true
+                            log("[Akirabox] Turnstile validado; gerando link de download...")
+                        }
+                    }
+                }
+                delay(500L)
+                elapsed += 500L
+            }
+
+            val outcome = if (outcomeDeferred.isCompleted) outcomeDeferred.await() else null
+            when (outcome) {
+                null -> {
+                    val diag = evaluateJs(webView, INSPECT_AKIRA_DOM_JS)
+                    log("Falha em Akirabox: Tempo esgotado aguardando a#download.download-ready. Diag=$diag")
+                    SingleCaptureAttempt.Failed
+                }
+                is WebViewOutcome.RateLimited -> {
+                    log("[Akirabox] Limite de taxa detectado: ${outcome.reason}")
+                    SingleCaptureAttempt.RateLimited(outcome.reason)
+                }
+                is WebViewOutcome.Unavailable -> {
+                    log("[Akirabox] Página retornou: ${outcome.reason}")
+                    SingleCaptureAttempt.Failed
+                }
+                is WebViewOutcome.NonPkg -> {
+                    SingleCaptureAttempt.NonPkgSkipped(outcome.fileNameOrUrl)
+                }
+                is WebViewOutcome.Captured -> {
+                    runCatching { CookieManager.getInstance().flush() }
+                    val resolvedUrl = resolveDirectRedirectUrl(outcome.url, currentPageUrl)
+                    val dispName = extractFilenameFromDisposition(outcome.contentDisposition)
+                    val guessed = URLUtil.guessFileName(resolvedUrl, outcome.contentDisposition, null).trim()
+                    val finalName = dispName.takeIf { it.isNotBlank() }
+                        ?: guessed.takeIf { it.isNotBlank() && it != "download.bin" }
+                        ?: Uri.parse(resolvedUrl).lastPathSegment?.substringBefore('?')?.takeIf { it.isNotBlank() }
+                        ?: "download.pkg"
+
+                    if (hasNonPkgExtension(finalName) || hasNonPkgExtension(resolvedUrl)) {
+                        SingleCaptureAttempt.NonPkgSkipped(finalName)
+                    } else {
+                        SingleCaptureAttempt.Success(
+                            CapturedDownload(
+                                directUrl = resolvedUrl,
+                                fileName = finalName,
+                                hostUsed = "Akirabox"
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Erro em Akirabox: ${e.message ?: "falha no WebView"}")
+            SingleCaptureAttempt.Failed
+        } finally {
+            withContext(NonCancellable) {
+                runCatching {
+                    webView.stopLoading()
+                    (webView.parent as? FrameLayout)?.removeView(webView)
+                    webView.destroy()
+                }
+            }
+        }
+    }
+
+    private suspend fun resolveMochaFolderInWebView(
+        mochaUrl: String,
+        originUrl: String,
+        file: DownloadFileEntry,
+        allPkgEntries: List<MochaFolderEntry>,
+        pendingEntries: List<MochaFolderEntry>,
+        initialProgress: FormiguinhaProgress,
+        onEntryCaptured: suspend (MochaFolderEntry, CapturedDownload) -> Boolean
+    ): FormiguinhaProgress = withContext(Dispatchers.Main) {
+        var progress = initialProgress
+        var activeDeferred: CompletableDeferred<WebViewOutcome>? = null
+        val pageLoading = AtomicBoolean(true)
+        val hasOriginHopped = AtomicBoolean(false)
+
+        val originHost = runCatching { Uri.parse(originUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val targetHost = runCatching { Uri.parse(mochaUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val normalizedOrigin = originUrl.trim().trimEnd('/')
+        var currentPageUrl = originUrl.ifBlank { mochaUrl }
+
+        val hostContainer = hostContainerProvider()
+        val webContext = hostContainer?.context ?: appContext
+        val webView = WebView(webContext)
+
+        fun completeActive(url: String, contentDisposition: String? = null) {
+            val def = activeDeferred ?: return
+            if (def.isCompleted) return
+            val clean = url.trim()
+            if (!clean.startsWith("http://", ignoreCase = true) &&
+                !clean.startsWith("https://", ignoreCase = true)
+            ) return
+            if (clean.contains("probe=1", ignoreCase = true)) return
+            if (isNonPkgDownload(clean, contentDisposition)) {
+                val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
+                def.complete(WebViewOutcome.NonPkg(hint))
+                return
+            }
+            def.complete(WebViewOutcome.Captured(clean, contentDisposition))
+        }
+
+        try {
+            configureHosterWebView(webView, hostContainer, webContext)
+
+            webView.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                    val msg = consoleMessage.message().orEmpty()
+                    if ((msg.contains("turnstile", true) && !msg.contains("report-only", true)) ||
+                        msg.contains("blocked", true) ||
+                        msg.contains("refused", true) ||
+                        msg.contains("verification failed", true)
+                    ) {
+                        log("[Mocha-Pasta][JS] $msg")
+                    }
+                    return true
+                }
+
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean = false
+            }
+
+            webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                if (url.isNullOrBlank()) return@setDownloadListener
+                if (isNonPkgDownload(url, contentDisposition) ||
+                    looksLikePkgUrl(url, contentDisposition) ||
+                    url.contains("/download", ignoreCase = true) ||
+                    mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
+                ) {
+                    completeActive(url, contentDisposition)
+                }
+            }
+
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val reqUrl = request?.url?.toString()?.trim().orEmpty()
+                    if (request?.isForMainFrame == true &&
+                        normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        reqUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        val safeHref = org.jsoup.nodes.Entities.escape(mochaUrl)
+                        val hopHtml = """
+                            <!DOCTYPE html>
+                            <html>
+                            <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
+                            <body data-gt-hop="1"><a id="gt_hop" href="$safeHref">Redirecting</a></body>
+                            </html>
+                        """.trimIndent()
+                        return WebResourceResponse(
+                            "text/html",
+                            "UTF-8",
+                            200,
+                            "OK",
+                            mapOf("Cache-Control" to "no-store"),
+                            ByteArrayInputStream(hopHtml.toByteArray(Charsets.UTF_8))
+                        )
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val urlString = request?.url?.toString()?.trim().orEmpty()
+                    if (urlString.isBlank()) return false
+                    if (isNonPkgDownload(urlString) || looksLikePkgUrl(urlString)) {
+                        completeActive(urlString)
+                        return true
+                    }
+                    if (request?.isForMainFrame == false) return false
+                    if (!isDomainPermitted(urlString, originHost, targetHost)) {
+                        log("[Mocha-Pasta] Popup/anúncio bloqueado: $urlString")
+                        return true
+                    }
+                    return false
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    pageLoading.set(true)
+                    val safeUrl = url.orEmpty()
+                    if (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl)) {
+                        completeActive(safeUrl)
+                        view?.stopLoading()
+                        return
+                    }
+                    if (safeUrl.isNotBlank() && !isDomainPermitted(safeUrl, originHost, targetHost)) {
+                        view?.stopLoading()
+                        if (currentPageUrl.isNotBlank() && view?.url != currentPageUrl) {
+                            view?.loadUrl(currentPageUrl)
+                        }
+                    }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    val safeUrl = url.orEmpty()
+                    if (normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        safeUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        hasOriginHopped.set(true)
+                        pageLoading.set(true)
+                        view?.evaluateJavascript(
+                            "(function(){ var a=document.getElementById('gt_hop'); if(a){ a.click(); } })();",
+                            null
+                        )
+                        return
+                    }
+                    pageLoading.set(false)
+                    if (safeUrl.isNotBlank() &&
+                        !looksLikePkgUrl(safeUrl) &&
+                        isDomainPermitted(safeUrl, originHost, targetHost)
+                    ) {
+                        currentPageUrl = safeUrl
+                    }
+                    view?.evaluateJavascript(
+                        "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
+                        null
+                    )
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        pageLoading.set(false)
+                    }
+                }
+            }
+
+            log("[Mocha-Pasta] Abrindo pasta ($mochaUrl) com origem=$originUrl...")
+            if (normalizedOrigin.startsWith("http")) {
+                webView.loadUrl(originUrl)
+            } else {
+                hasOriginHopped.set(true)
+                webView.loadUrl(mochaUrl)
+            }
+
+            var waitLoadMs = 0L
+            while ((pageLoading.get() || !hasOriginHopped.get()) && waitLoadMs < 25_000L) {
+                currentCoroutineContext().ensureActive()
+                delay(300L)
+                waitLoadMs += 300L
+            }
+
+            var readyWaitMs = 0L
+            var folderAvailable = false
+            while (readyWaitMs < 20_000L) {
+                currentCoroutineContext().ensureActive()
+                val probe = evaluateJs(webView, PROBE_FOLDER_READY_JS)
+                if (probe == "READY" || probe == "NEED_EXPAND") {
+                    folderAvailable = true
+                    break
+                }
+                if (probe == "RATE_LIMITED") {
+                    activateMochaCooldown("Slow down a little (pasta)")
+                    return@withContext progress.copy(skippedItems = progress.skippedItems + pendingEntries.size)
+                }
+                if (probe == "UNAVAILABLE") {
+                    log("[Mocha-Pasta] Pasta indisponível ou vazia.")
+                    return@withContext progress.copy(failedItems = progress.failedItems + 1)
+                }
+                delay(400L)
+                readyWaitMs += 400L
+            }
+
+            if (!folderAvailable) {
+                val diag = evaluateJs(webView, INSPECT_MOCHA_DOM_JS)
+                log("[Mocha-Pasta] Conteúdo da pasta não carregou a tempo. Diag=$diag")
+                return@withContext progress.copy(failedItems = progress.failedItems + 1)
+            }
+
+            repeat(4) {
+                val expandedNow = evaluateJs(webView, EXPAND_ALL_FOLDERS_JS).toIntOrNull() ?: 0
+                if (expandedNow <= 0) return@repeat
+                delay(350L)
+            }
+
+            val sortedAll = allPkgEntries.sortedBy { it.path.lowercase() }
+            val occurrenceById = HashMap<String, Int>()
+            val countByName = HashMap<String, Int>()
+            for (e in sortedAll) {
+                val key = e.fileName.trim().lowercase()
+                val occ = countByName.getOrDefault(key, 0)
+                occurrenceById[e.id] = occ
+                countByName[key] = occ + 1
+            }
+
+            for ((idx, entry) in pendingEntries.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                progress = progress.copy(
+                    currentStageLabel = "${file.kind.label} (${idx + 1}/${pendingEntries.size}): ${entry.fileName}"
+                )
+                onProgress(progress)
+                log("[Mocha-Pasta] (${idx + 1}/${pendingEntries.size}) ${entry.fileName}...")
+
+                val entryDeferred = CompletableDeferred<WebViewOutcome>()
+                activeDeferred = entryDeferred
+                val occIndex = occurrenceById[entry.id] ?: 0
+                val clickScript = buildClickFolderEntryJs(entry.fileName, occIndex)
+
+                if (idx == 0) {
+                    log("[Mocha-Pasta] Aguardando ${INITIAL_PRE_CLICK_DELAY_MS / 1000}s antes do primeiro clique...")
+                    delay(INITIAL_PRE_CLICK_DELAY_MS)
+                    for (clickIdx in 1..CONSECUTIVE_CLICK_COUNT) {
+                        if (entryDeferred.isCompleted) break
+                        val res = evaluateJs(webView, clickScript)
+                        log("[Mocha-Pasta] Clique $clickIdx/$CONSECUTIVE_CLICK_COUNT (${entry.fileName}): $res")
+                        if (res == "TURNSTILE_ALREADY_OPEN" || res == "ENTRY_NOT_FOUND") break
+                        if (clickIdx < CONSECUTIVE_CLICK_COUNT) {
+                            val early = withTimeoutOrNull(CONSECUTIVE_CLICK_INTERVAL_MS) { entryDeferred.await() }
+                            if (early != null) break
+                        }
+                    }
+                } else {
+                    delay(if (idx == 1) 800L else 400L)
+                    val res = evaluateJs(webView, clickScript)
+                    log("[Mocha-Pasta] Clique (${entry.fileName}): $res")
+                }
+
+                val outcome = if (entryDeferred.isCompleted) {
+                    entryDeferred.await()
+                } else {
+                    var elapsed = 0L
+                    var recovery = 0
+                    var loggedModal = false
+                    while (elapsed < POST_CLICKS_WAIT_MS && !entryDeferred.isCompleted) {
+                        currentCoroutineContext().ensureActive()
+                        delay(500L)
+                        elapsed += 500L
+                        if (elapsed % 2_500L == 0L) {
+                            val probe = evaluateJs(webView, PROBE_FOLDER_READY_JS)
+                            when {
+                                probe == "RATE_LIMITED" -> {
+                                    entryDeferred.complete(WebViewOutcome.RateLimited("Slow down a little (pasta)"))
+                                    break
+                                }
+                                probe == "TURNSTILE_OPEN" -> {
+                                    if (!loggedModal) {
+                                        loggedModal = true
+                                        log("[Mocha-Pasta] Turnstile aberto para ${entry.fileName}...")
+                                    }
+                                }
+                                probe == "TURNSTILE_ERR" -> {
+                                    log("[Mocha-Pasta] Erro no Turnstile para ${entry.fileName}.")
+                                    break
+                                }
+                                probe == "READY" && recovery < MAX_EXTRA_RECOVERY_CLICKS -> {
+                                    recovery++
+                                    val retryRes = evaluateJs(webView, clickScript)
+                                    log("[Mocha-Pasta] Clique extra ($recovery/$MAX_EXTRA_RECOVERY_CLICKS): $retryRes")
+                                }
+                            }
+                        }
+                    }
+                    if (entryDeferred.isCompleted) entryDeferred.await() else null
+                }
+
+                activeDeferred = null
+
+                when (outcome) {
+                    is WebViewOutcome.Captured -> {
+                        runCatching { CookieManager.getInstance().flush() }
+                        val resolvedUrl = resolveDirectRedirectUrl(outcome.url, currentPageUrl)
+                        val dispName = extractFilenameFromDisposition(outcome.contentDisposition)
+                        val finalName = dispName.takeIf { it.isNotBlank() }
+                            ?: entry.fileName.takeIf { it.isNotBlank() }
+                            ?: URLUtil.guessFileName(resolvedUrl, outcome.contentDisposition, null).trim()
+                                .ifBlank { "download.pkg" }
+                        if (hasNonPkgExtension(finalName) || hasNonPkgExtension(resolvedUrl)) {
+                            log("[Mocha-Pasta] Ignorado (não é PKG): $finalName")
+                            progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                        } else {
+                            val ok = onEntryCaptured(
+                                entry,
+                                CapturedDownload(
+                                    directUrl = resolvedUrl,
+                                    fileName = finalName,
+                                    hostUsed = "Mocha"
+                                )
+                            )
+                            progress = if (ok) {
+                                progress.copy(capturedPkgs = progress.capturedPkgs + 1)
+                            } else {
+                                progress.copy(failedItems = progress.failedItems + 1)
+                            }
+                        }
+                    }
+                    is WebViewOutcome.NonPkg -> {
+                        log("[Mocha-Pasta] Ignorado (não é PKG): ${outcome.fileNameOrUrl}")
+                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                    }
+                    is WebViewOutcome.RateLimited -> {
+                        activateMochaCooldown(outcome.reason)
+                        val remainingInFolder = pendingEntries.size - idx
+                        progress = progress.copy(skippedItems = progress.skippedItems + remainingInFolder)
+                        onProgress(progress)
+                        break
+                    }
+                    else -> {
+                        log("[Mocha-Pasta] Timeout/falha em ${entry.fileName}; seguindo para o próximo.")
+                        progress = progress.copy(failedItems = progress.failedItems + 1)
+                    }
+                }
+                onProgress(progress)
+                delay(400L)
+            }
+            progress
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Erro na pasta Mocha: ${e.message ?: "falha no WebView"}")
+            progress
+        } finally {
+            activeDeferred = null
+            withContext(NonCancellable) {
+                runCatching {
+                    webView.stopLoading()
+                    (webView.parent as? FrameLayout)?.removeView(webView)
+                    webView.destroy()
+                }
+            }
+        }
+    }
+
+    private suspend fun evaluateJs(webView: WebView, script: String): String {
+        val deferred = CompletableDeferred<String>()
+        webView.evaluateJavascript(script) { value ->
+            val unquoted = runCatching {
+                if (value == null || value == "null") "" else JSONObject("{\"v\":$value}").optString("v", "")
+            }.getOrElse { value?.trim('"').orEmpty() }
+            deferred.complete(unquoted)
+        }
+        return withTimeoutOrNull(3_000L) { deferred.await() }.orEmpty()
+    }
+
+    private fun saveReplayRecipe(
+        originUrl: String,
+        hosterUrl: String,
+        hostName: String,
+        explicitMochaRef: String? = null,
+        buttonText: String = "Download file"
+    ): Boolean {
+        val cleanOrigin = originUrl.trim()
+        if (!WebActionRecorder.isSuperPsxOrigin(cleanOrigin)) return false
+        val originHost = WebActionRecorder.extractHost(cleanOrigin).orEmpty()
+        val hosterHost = WebActionRecorder.extractHost(hosterUrl).orEmpty()
+        val hostLower = hostName.lowercase()
+        val steps = listOf(
+            RecordedWebStep(
+                pageUrl = cleanOrigin,
+                selector = "a[href*=\"$hostLower\"]",
+                text = hostName,
+                href = hosterUrl,
+                tag = "a",
+                elementIndex = -1,
+                expectedNextHost = hosterHost
+            ),
+            RecordedWebStep(
+                pageUrl = hosterUrl,
+                selector = if (hostLower.contains("akira")) "#download, a.download-ready, a.download-button" else "button[title=\"Download\"], button, a",
+                text = if (hostLower.contains("akira") && buttonText == "Download file") "Download" else buttonText,
+                href = "",
+                tag = if (hostLower.contains("akira")) "a" else "button",
+                elementIndex = -1,
+                expectedNextHost = ""
             )
-
-            val stopIntent = Intent(context, FormiguinhaForegroundService::class.java).apply {
-                action = ACTION_STOP
+        )
+        val mochaRef = explicitMochaRef?.takeIf { it.isNotBlank() }
+            ?: if (hostLower.contains("akira")) {
+                extractAkiraShareId(hosterUrl)?.let { "akira:$it" }
+            } else {
+                extractMochaToken(hosterUrl)
             }
-            val stopPendingIntent = PendingIntent.getService(
-                context,
-                11,
-                stopIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val recipe = RecordedActionRecipe(
+            mochaRef = mochaRef.orEmpty(),
+            sourceUrl = cleanOrigin,
+            steps = steps,
+            expectedPkgCount = 1,
+            allowedHosts = listOfNotNull(
+                originHost.takeIf { it.isNotBlank() },
+                hosterHost.takeIf { it.isNotBlank() }
             )
-
-            return NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle(title)
-                .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setContentIntent(contentPendingIntent)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Parar", stopPendingIntent)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .build()
-        }
-    }
-
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            FormiguinhaRunManager.stop(applicationContext)
-            stopSelfSafely()
-            return START_NOT_STICKY
-        }
-
-        val title = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
-            ?: "Formiguinha GTSTORE"
-        val text = intent?.getStringExtra(EXTRA_TEXT)?.takeIf { it.isNotBlank() }
-            ?: "Varredura em execução..."
-
-        ensureChannel(this)
-        val notification = buildNotification(this, title, text)
-        val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        } else {
-            0
-        }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgType)
-        isRunning = true
-        acquireWakeLock()
-        return START_NOT_STICKY
-    }
-
-    override fun onDestroy() {
-        isRunning = false
-        releaseWakeLock()
-        super.onDestroy()
-    }
-
-    private fun stopSelfSafely() {
-        isRunning = false
-        releaseWakeLock()
-        runCatching {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        }
-        stopSelf()
-    }
-
-    @SuppressLint("WakelockTimeout")
-    private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
-        runCatching {
-            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-            wakeLock = pm.newWakeLock(
-                PowerManager.PARTIAL_WAKE_LOCK,
-                "GTSTORE:FormiguinhaWakeLock"
-            ).apply {
-                setReferenceCounted(false)
-                acquire(6 * 60 * 60 * 1000L)
-            }
-        }
-    }
-
-    private fun releaseWakeLock() {
-        runCatching {
-            if (wakeLock?.isHeld == true) {
-                wakeLock?.release()
-            }
-        }
-        wakeLock = null
+        )
+        return WebActionRecorder.saveRecipe(appContext, recipe, mochaRef)
     }
 }
