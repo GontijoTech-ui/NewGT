@@ -11,6 +11,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Message
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
@@ -50,16 +52,29 @@ class CatalogLinkAuditWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
 
+    @Volatile
+    private var mochaCooldownUntilMs: Long = 0L
+
+    @Volatile
+    private var mochaCooldownLoggedActive: Boolean = false
+
     private sealed class AuditOutcome {
         data class Captured(val url: String, val contentDisposition: String?) : AuditOutcome()
         data class NonPkg(val nameOrUrl: String) : AuditOutcome()
         data class Unavailable(val reason: String) : AuditOutcome()
+        object RateLimited : AuditOutcome()
     }
 
     private sealed class MochaAuditCheck {
         data class SingleFile(val fileName: String, val isPkg: Boolean) : MochaAuditCheck()
         object Folder : MochaAuditCheck()
         data class Unavailable(val reason: String) : MochaAuditCheck()
+    }
+
+    private sealed class AkiraAuditCheck {
+        object SingleFile : AkiraAuditCheck()
+        object Folder : AkiraAuditCheck()
+        data class Unavailable(val reason: String) : AkiraAuditCheck()
     }
 
     private data class AuditCapturedPkg(
@@ -93,7 +108,14 @@ class CatalogLinkAuditWorker(
 
         private val PROBE_HOSTER_BUTTON_JS = """
             (function() {
+                if ((document.body && document.body.getAttribute('data-gt-hop') === '1') || document.getElementById('gt_hop')) {
+                    return 'WAITING';
+                }
                 const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                if (bodyText.includes('slow down a little') ||
+                    bodyText.includes('too many download links from your connection')) {
+                    return 'RATE_LIMITED';
+                }
                 const hasTurnstileModal =
                     bodyText.includes('protected by cloudflare turnstile') ||
                     !!document.querySelector('iframe[src*="challenges.cloudflare.com"]');
@@ -106,7 +128,6 @@ class CatalogLinkAuditWorker(
                 if (bodyText.includes('link unavailable') || bodyText.includes('share not found')) {
                     return 'UNAVAILABLE';
                 }
-
                 function isVisible(el) {
                     if (!el) return false;
                     const style = window.getComputedStyle(el);
@@ -114,21 +135,18 @@ class CatalogLinkAuditWorker(
                     const r = el.getBoundingClientRect();
                     return r.width > 0 && r.height > 0;
                 }
-
                 const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"]'))
-                    .filter(isVisible);
-
+                    .filter(el => el.id !== 'gt_hop' && isVisible(el));
                 const exactBtn = candidates.find(el => {
                     const txt = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
                     return txt === 'download file' || txt === 'download' || txt === 'free download' || txt === 'start download' || txt === 'download now' || txt === 'baixar';
                 });
                 if (exactBtn) return 'READY';
-
                 const looseBtn = candidates.find(el => {
                     const txt = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
                     const href = (el.getAttribute('href') || '').toLowerCase();
                     const title = (el.getAttribute('title') || '').toLowerCase();
-                    if (title.includes('download manager') || title.includes('direct link')) return false;
+                    if (title.includes('download manager') || title.includes('direct link') || href.includes('hyperdownloadmanager')) return false;
                     return txt.includes('download') || txt.includes('baixar') || href.includes('.pkg') || href.includes('/download');
                 });
                 return looseBtn ? 'READY' : 'WAITING';
@@ -137,12 +155,14 @@ class CatalogLinkAuditWorker(
 
         private val CLICK_HOSTER_BUTTON_JS = """
             (function() {
+                if ((document.body && document.body.getAttribute('data-gt-hop') === '1') || document.getElementById('gt_hop')) {
+                    return 'NOT_FOUND';
+                }
                 const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
                 if (bodyText.includes('protected by cloudflare turnstile') ||
                     document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
                     return 'TURNSTILE_ALREADY_OPEN';
                 }
-
                 function isVisible(el) {
                     if (!el) return false;
                     const style = window.getComputedStyle(el);
@@ -150,7 +170,6 @@ class CatalogLinkAuditWorker(
                     const r = el.getBoundingClientRect();
                     return r.width > 0 && r.height > 0;
                 }
-
                 function fireClick(el, label) {
                     const target = (el.getAttribute('target') || '').toLowerCase();
                     if (target === '_blank' || target === '_new') {
@@ -182,10 +201,8 @@ class CatalogLinkAuditWorker(
                     } catch (e) {}
                     return 'CLICK_ERR';
                 }
-
                 const all = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]'))
-                    .filter(isVisible);
-
+                    .filter(el => el.id !== 'gt_hop' && isVisible(el));
                 const exactPriority = ['download file', 'start download', 'free download', 'download now', 'download', 'baixar'];
                 for (const wanted of exactPriority) {
                     const match = all.find(el => {
@@ -194,28 +211,34 @@ class CatalogLinkAuditWorker(
                     });
                     if (match) return fireClick(match, wanted);
                 }
-
                 const byHref = all.find(el => {
                     const h = (el.getAttribute('href') || '').toLowerCase();
+                    if (h.includes('hyperdownloadmanager')) return false;
                     return h.includes('.pkg') || h.includes('/download');
                 });
                 if (byHref) return fireClick(byHref, 'href');
-
                 const byText = all.find(el => {
                     const t = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
                     const title = (el.getAttribute('title') || '').toLowerCase();
-                    if (title.includes('download manager') || title.includes('direct link')) return false;
+                    const href = (el.getAttribute('href') || '').toLowerCase();
+                    if (title.includes('download manager') || title.includes('direct link') || href.includes('hyperdownloadmanager')) return false;
                     return t.includes('download') || t.includes('baixar') || t.includes('continue');
                 });
                 if (byText) return fireClick(byText, 'text');
-
                 return 'NOT_FOUND';
             })();
         """.trimIndent()
 
         private val PROBE_FOLDER_READY_JS = """
             (function() {
+                if ((document.body && document.body.getAttribute('data-gt-hop') === '1') || document.getElementById('gt_hop')) {
+                    return 'WAITING';
+                }
                 const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                if (bodyText.includes('slow down a little') ||
+                    bodyText.includes('too many download links from your connection')) {
+                    return 'RATE_LIMITED';
+                }
                 const hasTurnstileModal =
                     bodyText.includes('protected by cloudflare turnstile') ||
                     !!document.querySelector('iframe[src*="challenges.cloudflare.com"]');
@@ -237,6 +260,101 @@ class CatalogLinkAuditWorker(
                 if (dlBtns.length > 0) return 'READY';
                 const folderToggles = document.querySelectorAll('button[type="button"]:not([title])');
                 return folderToggles.length > 0 ? 'NEED_EXPAND' : 'WAITING';
+            })();
+        """.trimIndent()
+
+        private val PROBE_AKIRA_JS = """
+            (function() {
+                if ((document.body && document.body.getAttribute('data-gt-hop') === '1') || document.getElementById('gt_hop')) {
+                    return 'WAITING';
+                }
+                const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                if (bodyText.includes('this file is unavailable') ||
+                    bodyText.includes('has been deleted') ||
+                    bodyText.includes('file not found') ||
+                    bodyText.includes('file does not exist')) {
+                    return 'UNAVAILABLE';
+                }
+                const anchor = document.querySelector('a#download') || document.querySelector('#download-button');
+                if (anchor) {
+                    try { anchor.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                }
+                const alertEl = document.getElementById('download-alert');
+                const alertText = ((alertEl && (alertEl.innerText || alertEl.textContent)) || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                const href = ((anchor && anchor.getAttribute('href')) || '').trim();
+                const lowerHref = href.toLowerCase();
+                const isReadyClass = anchor && anchor.classList && anchor.classList.contains('download-ready');
+                const validHref = href && href !== '#' && !lowerHref.startsWith('javascript:') && !lowerHref.includes('hyperdownloadmanager');
+                if (isReadyClass && validHref) {
+                    return 'READY_URL|' + href;
+                }
+                if (validHref && !alertText.includes('generating link') && !alertText.includes('preparing') && !alertText.includes('tick the box')) {
+                    return 'READY_URL|' + href;
+                }
+                if (alertText.includes('tick the box') || alertText.includes('verify') || bodyText.includes('tick the box above first')) {
+                    return 'NEED_VERIFY';
+                }
+                if (alertText.includes('generating link') || alertText.includes('preparing')) {
+                    return 'COUNTDOWN';
+                }
+                if (document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
+                    return 'NEED_VERIFY';
+                }
+                return anchor ? 'READY_CLICK' : 'WAITING';
+            })();
+        """.trimIndent()
+
+        private val CLICK_AKIRA_DOWNLOAD_JS = """
+            (function() {
+                if ((document.body && document.body.getAttribute('data-gt-hop') === '1') || document.getElementById('gt_hop')) {
+                    return 'NOT_FOUND';
+                }
+                const candidates = Array.from(document.querySelectorAll('a#download, #download-button, a.download-ready'));
+                for (const el of candidates) {
+                    const href = (el.getAttribute('href') || '').toLowerCase();
+                    if (href.includes('hyperdownloadmanager')) continue;
+                    try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                    try {
+                        const r = el.getBoundingClientRect();
+                        const cx = r.left + r.width / 2;
+                        const cy = r.top + r.height / 2;
+                        ['pointerdown', 'mousedown', 'mouseup', 'pointerup'].forEach(evt => {
+                            el.dispatchEvent(new MouseEvent(evt, {
+                                bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy
+                            }));
+                        });
+                    } catch (e) {}
+                    try {
+                        el.click();
+                        return 'CLICKED_AKIRA';
+                    } catch (e) {}
+                }
+                return 'NOT_FOUND';
+            })();
+        """.trimIndent()
+
+        private val GET_AKIRA_TURNSTILE_TAP_COORDS_JS = """
+            (function() {
+                const targets = [
+                    document.querySelector('iframe[src*="challenges.cloudflare.com"]'),
+                    document.querySelector('.cf-turnstile'),
+                    document.querySelector('[data-sitekey]'),
+                    document.getElementById('download-button'),
+                    document.getElementById('download')
+                ];
+                for (const el of targets) {
+                    if (!el) continue;
+                    try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                    const r = el.getBoundingClientRect();
+                    if (r.width > 10 && r.height > 10) {
+                        const x = r.left + Math.min(34, r.width * 0.25);
+                        const y = r.top + r.height / 2;
+                        const vw = window.innerWidth || document.documentElement.clientWidth || 1080;
+                        const vh = window.innerHeight || document.documentElement.clientHeight || 1920;
+                        return JSON.stringify({ nx: x / vw, ny: y / vh });
+                    }
+                }
+                return '';
             })();
         """.trimIndent()
 
@@ -321,6 +439,7 @@ class CatalogLinkAuditWorker(
         val source = inputData.getString(AgentScheduler.KEY_SOURCE_URL)
             ?.takeIf { it.isNotBlank() }
             ?: AgentPreferences.sourceUrl(applicationContext)
+
         val catalogManager = CatalogManager(applicationContext)
         val globalAllowedDomains = loadAllowedDomains(applicationContext)
 
@@ -330,6 +449,7 @@ class CatalogLinkAuditWorker(
         )
 
         var shouldReschedule: Boolean
+
         try {
             val allRecipes = WebActionRecorder.getAllRecipes(applicationContext)
             val total = allRecipes.size
@@ -375,12 +495,12 @@ class CatalogLinkAuditWorker(
                 val originUrl = recipe.sourceUrl.trim()
                 val directHosterUrl = findDirectHosterUrl(recipe)
                 val folderFileName = extractFolderFileNameFromRef(recipe.mochaRef)
+                val isMochaUrl = directHosterUrl != null &&
+                    (directHosterUrl.contains("mocha", ignoreCase = true) ||
+                        directHosterUrl.contains("/go/mocha", ignoreCase = true))
 
-                if (directHosterUrl != null &&
-                    directHosterUrl.contains("mocha", ignoreCase = true) &&
-                    !folderFileName.isNullOrBlank()
-                ) {
-                    val baseToken = extractMochaToken(directHosterUrl).orEmpty()
+                if (isMochaUrl && !folderFileName.isNullOrBlank()) {
+                    val baseToken = extractMochaToken(directHosterUrl!!).orEmpty()
                     val groupItems = ArrayList<Pair<Int, RecordedActionRecipe>>()
                     for (j in index until allRecipes.size) {
                         if (processedIndices.contains(j)) continue
@@ -396,6 +516,19 @@ class CatalogLinkAuditWorker(
                             groupItems.add(j to candidate)
                             processedIndices.add(j)
                         }
+                    }
+
+                    val cooldownRemaining = checkMochaCooldownRemainingMinutes()
+                    if (cooldownRemaining > 0L) {
+                        checked += groupItems.size
+                        if (!mochaCooldownLoggedActive) {
+                            mochaCooldownLoggedActive = true
+                            AppLogger.writeLogToDownloads(
+                                applicationContext,
+                                "[GTSTORE AI] Mocha em cooldown (${cooldownRemaining} min restantes). Pulando pastas Mocha neste ciclo."
+                            )
+                        }
+                        continue
                     }
 
                     val precheck = checkMochaShare(directHosterUrl)
@@ -420,6 +553,7 @@ class CatalogLinkAuditWorker(
                     val targetFiles = groupItems.map { (_, r) ->
                         extractFolderFileNameFromRef(r.mochaRef) ?: r.steps.lastOrNull()?.text.orEmpty()
                     }
+
                     val results = runCatching {
                         replayMochaFolderAudit(
                             context = applicationContext,
@@ -465,6 +599,7 @@ class CatalogLinkAuditWorker(
 
                 processedIndices.add(index)
                 val refLabel = recipe.mochaRef.ifBlank { recipe.id.take(8) }
+
                 updateProgressNotification(
                     title = "GTSTORE Atualização de Links (${checked + 1}/$total)",
                     text = "Receita [$refLabel]: $originUrl",
@@ -479,28 +614,72 @@ class CatalogLinkAuditWorker(
                 )
 
                 checked++
+
                 val capturedList: List<AuditCapturedPkg> = if (directHosterUrl != null) {
-                    val mochaCheck = if (directHosterUrl.contains("mocha", ignoreCase = true)) {
-                        checkMochaShare(directHosterUrl)
-                    } else {
-                        null
-                    }
-                    when (mochaCheck) {
-                        is MochaAuditCheck.Unavailable -> {
+                    val isAkira = directHosterUrl.contains("akirabox", ignoreCase = true)
+                    if (isAkira) {
+                        val akiraCheck = inspectAkiraShare(directHosterUrl)
+                        if (akiraCheck is AkiraAuditCheck.Unavailable) {
                             AppLogger.writeLogToDownloads(
                                 applicationContext,
-                                "[GTSTORE AI] Mocha indisponível (${mochaCheck.reason}) para [$refLabel] ($originUrl)"
+                                "[GTSTORE AI] Akirabox indisponível (${akiraCheck.reason}) para [$refLabel] ($originUrl)"
                             )
                             emptyList()
+                        } else {
+                            val hit = runCatching {
+                                replayAkiraViaHop(
+                                    context = applicationContext,
+                                    originUrl = originUrl,
+                                    akiraUrl = directHosterUrl,
+                                    globalAllowedDomains = globalAllowedDomains
+                                )
+                            }.getOrNull()
+                            if (hit != null) listOf(hit) else emptyList()
                         }
-                        is MochaAuditCheck.SingleFile -> {
-                            if (!mochaCheck.isPkg) {
+                    } else if (isMochaUrl && checkMochaCooldownRemainingMinutes() > 0L) {
+                        val remain = checkMochaCooldownRemainingMinutes()
+                        if (!mochaCooldownLoggedActive) {
+                            mochaCooldownLoggedActive = true
+                            AppLogger.writeLogToDownloads(
+                                applicationContext,
+                                "[GTSTORE AI] Mocha em cooldown (${remain} min restantes). Pulando receitas Mocha neste ciclo."
+                            )
+                        }
+                        emptyList()
+                    } else {
+                        val mochaCheck = if (isMochaUrl) {
+                            checkMochaShare(directHosterUrl)
+                        } else {
+                            null
+                        }
+                        when (mochaCheck) {
+                            is MochaAuditCheck.Unavailable -> {
                                 AppLogger.writeLogToDownloads(
                                     applicationContext,
-                                    "[GTSTORE AI] Ignorado não-PKG (${mochaCheck.fileName}) para [$refLabel]"
+                                    "[GTSTORE AI] Mocha indisponível (${mochaCheck.reason}) para [$refLabel] ($originUrl)"
                                 )
                                 emptyList()
-                            } else {
+                            }
+                            is MochaAuditCheck.SingleFile -> {
+                                if (!mochaCheck.isPkg) {
+                                    AppLogger.writeLogToDownloads(
+                                        applicationContext,
+                                        "[GTSTORE AI] Ignorado não-PKG (${mochaCheck.fileName}) para [$refLabel]"
+                                    )
+                                    emptyList()
+                                } else {
+                                    val hit = runCatching {
+                                        replayHosterViaHop(
+                                            context = applicationContext,
+                                            originUrl = originUrl,
+                                            hostUrl = directHosterUrl,
+                                            globalAllowedDomains = globalAllowedDomains
+                                        )
+                                    }.getOrNull()
+                                    if (hit != null) listOf(hit) else emptyList()
+                                }
+                            }
+                            else -> {
                                 val hit = runCatching {
                                     replayHosterViaHop(
                                         context = applicationContext,
@@ -511,17 +690,6 @@ class CatalogLinkAuditWorker(
                                 }.getOrNull()
                                 if (hit != null) listOf(hit) else emptyList()
                             }
-                        }
-                        else -> {
-                            val hit = runCatching {
-                                replayHosterViaHop(
-                                    context = applicationContext,
-                                    originUrl = originUrl,
-                                    hostUrl = directHosterUrl,
-                                    globalAllowedDomains = globalAllowedDomains
-                                )
-                            }.getOrNull()
-                            if (hit != null) listOf(hit) else emptyList()
                         }
                     }
                 } else {
@@ -579,6 +747,7 @@ class CatalogLinkAuditWorker(
             val summary = "Receitas: $checked | links capturados: $capturedCount | atualizados: $updated"
             AgentPreferences.saveRun(applicationContext, summary)
             AppLogger.writeLogToDownloads(applicationContext, "[GTSTORE AI] $summary")
+
             updateProgressNotification(
                 title = "GTSTORE Atualização de Links · Concluído",
                 text = "$summary · Próxima em 10h",
@@ -587,6 +756,7 @@ class CatalogLinkAuditWorker(
                 indeterminate = false,
                 ongoing = false
             )
+
             Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -618,28 +788,43 @@ class CatalogLinkAuditWorker(
         }
     }
 
+    private fun activateMochaCooldown() {
+        mochaCooldownUntilMs = System.currentTimeMillis() + 60L * 60_000L
+        mochaCooldownLoggedActive = false
+        AppLogger.writeLogToDownloads(
+            applicationContext,
+            "[GTSTORE AI] [Mocha] Rate-limit detectado ('Slow down a little'). Cooldown de 60 min ativado."
+        )
+    }
+
+    private fun checkMochaCooldownRemainingMinutes(): Long {
+        val until = mochaCooldownUntilMs
+        if (until <= 0L) return 0L
+        val remainingMs = until - System.currentTimeMillis()
+        if (remainingMs <= 0L) {
+            mochaCooldownUntilMs = 0L
+            mochaCooldownLoggedActive = false
+            return 0L
+        }
+        return ((remainingMs + 59_999L) / 60_000L).coerceAtLeast(1L)
+    }
+
+    private fun isSupportedHosterUrl(url: String): Boolean {
+        val lower = url.trim().lowercase()
+        return lower.contains("mocha.my/share/") ||
+            lower.contains("/go/mocha") ||
+            lower.contains("akirabox.")
+    }
+
     private fun findDirectHosterUrl(recipe: RecordedActionRecipe): String? {
         for (step in recipe.steps) {
             val href = step.href.trim()
-            if (href.contains("mocha.my/share/", ignoreCase = true) ||
-                href.contains("/go/mocha/", ignoreCase = true) ||
-                href.contains("akirabox.", ignoreCase = true)
-            ) {
-                return href
-            }
+            if (isSupportedHosterUrl(href)) return href
             val pageUrl = step.pageUrl.trim()
-            if (pageUrl.contains("mocha.my/share/", ignoreCase = true) ||
-                pageUrl.contains("/go/mocha/", ignoreCase = true) ||
-                pageUrl.contains("akirabox.", ignoreCase = true)
-            ) {
-                return pageUrl
-            }
+            if (isSupportedHosterUrl(pageUrl)) return pageUrl
         }
         val rawRef = recipe.mochaRef.trim().substringBefore('#')
-        if (rawRef.startsWith("akira:", ignoreCase = true)) {
-            val akiraId = rawRef.substringAfter(":").trim()
-            if (akiraId.isNotBlank()) return "https://akirabox.to/$akiraId/file"
-        } else if (rawRef.isNotBlank() && !rawRef.startsWith("mocha_") && !rawRef.startsWith("http")) {
+        if (rawRef.isNotBlank() && !rawRef.startsWith("mocha_") && !rawRef.startsWith("http")) {
             return "https://mocha.my/share/$rawRef"
         }
         return null
@@ -659,9 +844,9 @@ class CatalogLinkAuditWorker(
             val shareIdx = segments.indexOfFirst { it.equals("share", ignoreCase = true) }
             return if (shareIdx >= 0 && shareIdx + 1 < segments.size) segments[shareIdx + 1] else segments.lastOrNull()
         }
-        val goMochaIdx = segments.indexOfFirst { it.equals("mocha", ignoreCase = true) }
-        if (goMochaIdx >= 0 && goMochaIdx + 1 < segments.size) {
-            return segments[goMochaIdx + 1]
+        val goIdx = segments.indexOfFirst { it.equals("go", ignoreCase = true) }
+        if (goIdx >= 0 && goIdx + 2 < segments.size && segments[goIdx + 1].equals("mocha", ignoreCase = true)) {
+            return segments[goIdx + 2]
         }
         return null
     }
@@ -704,6 +889,49 @@ class CatalogLinkAuditWorker(
         }
     }
 
+    private suspend fun inspectAkiraShare(akiraUrl: String): AkiraAuditCheck? = withContext(Dispatchers.IO) {
+        try {
+            val conn = (URL(akiraUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            }
+            try {
+                val code = conn.responseCode
+                if (code == 404 || code == 410) {
+                    return@withContext AkiraAuditCheck.Unavailable("HTTP $code")
+                }
+                if (code !in 200..299) return@withContext null
+                val html = conn.inputStream.bufferedReader().use { it.readText() }
+                val lower = html.lowercase()
+                if (lower.contains("this file is unavailable") ||
+                    lower.contains("has been deleted") ||
+                    lower.contains("file not found") ||
+                    lower.contains("file does not exist")
+                ) {
+                    return@withContext AkiraAuditCheck.Unavailable("arquivo removido/indisponível")
+                }
+                if (lower.contains("\"password\":true") || lower.contains("enter password to access")) {
+                    return@withContext AkiraAuditCheck.Unavailable("protegido por senha")
+                }
+                if (Regex("\"items\"\\s*:\\s*\\[\\s*\\{").containsMatchIn(html)) {
+                    return@withContext AkiraAuditCheck.Folder
+                }
+                if (Regex("\"file\"\\s*:\\s*\\{").containsMatchIn(html)) {
+                    return@withContext AkiraAuditCheck.SingleFile
+                }
+                null
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private suspend fun promoteToForegroundSafely() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
@@ -713,6 +941,7 @@ class CatalogLinkAuditWorker(
         ) {
             return
         }
+
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("GTSTORE Atualização de Links")
@@ -721,6 +950,7 @@ class CatalogLinkAuditWorker(
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
+
         runCatching {
             val foregroundInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ForegroundInfo(
@@ -768,6 +998,7 @@ class CatalogLinkAuditWorker(
         ) {
             return
         }
+
         val builder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
@@ -808,13 +1039,16 @@ class CatalogLinkAuditWorker(
 
         val isSource = sourceHost.isNotEmpty() &&
             (host.contains(sourceHost) || sourceHost.contains(host))
+
         val isSessionHost = sessionAllowedHosts.any { allowed ->
             allowed.isNotBlank() && (host.contains(allowed) || allowed.contains(host))
         }
+
         val isAllowed = globalAllowedDomains.any { domain ->
             val cleanDomain = domain.trim().lowercase()
             cleanDomain.isNotBlank() && host.contains(cleanDomain)
         }
+
         val isCommonCdn = host.contains("superpsx") ||
             host.contains("filekeeper") ||
             host.contains("dlproxy") ||
@@ -987,7 +1221,6 @@ class CatalogLinkAuditWorker(
         val targetHost = runCatching { Uri.parse(hostUrl).host?.lowercase() }.getOrNull().orEmpty()
         val normalizedOrigin = originUrl.trim().trimEnd('/')
         var currentPageUrl = originUrl.ifBlank { hostUrl }
-
         val sessionAllowedHosts = Collections.synchronizedSet(mutableSetOf<String>()).apply {
             if (originHost.isNotBlank()) add(originHost)
             if (targetHost.isNotBlank()) add(targetHost)
@@ -1045,7 +1278,7 @@ class CatalogLinkAuditWorker(
                             <!DOCTYPE html>
                             <html>
                             <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
-                            <body><a id="gt_hop" href="$safeHref">Download</a></body>
+                            <body data-gt-hop="1"><a id="gt_hop" href="$safeHref">Download</a></body>
                             </html>
                         """.trimIndent()
                         return WebResourceResponse(
@@ -1066,6 +1299,7 @@ class CatalogLinkAuditWorker(
                 ): Boolean {
                     val urlString = request?.url?.toString()?.trim().orEmpty()
                     if (urlString.isBlank()) return false
+                    if (urlString.contains("hyperdownloadmanager", ignoreCase = true)) return true
                     if (isNonPkgDownload(urlString) || looksLikePkgUrl(urlString)) {
                         completeDownload(urlString)
                         return true
@@ -1079,6 +1313,10 @@ class CatalogLinkAuditWorker(
                     super.onPageStarted(view, url, favicon)
                     pageLoading.set(true)
                     val safeUrl = url.orEmpty()
+                    if (safeUrl.contains("hyperdownloadmanager", ignoreCase = true)) {
+                        view?.stopLoading()
+                        return
+                    }
                     if (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl)) {
                         completeDownload(safeUrl)
                         view?.stopLoading()
@@ -1142,7 +1380,7 @@ class CatalogLinkAuditWorker(
 
             var waitLoadMs = 0L
             while ((pageLoading.get() || !hasOriginHopped.get()) &&
-                waitLoadMs < 15_000L &&
+                waitLoadMs < 25_000L &&
                 !outcomeDeferred.isCompleted &&
                 !isStopped
             ) {
@@ -1152,9 +1390,13 @@ class CatalogLinkAuditWorker(
 
             var readyWaitMs = 0L
             var turnstileAlreadyOpen = false
-            while (readyWaitMs < 12_000L && !outcomeDeferred.isCompleted && !isStopped) {
+            while (readyWaitMs < 20_000L && !outcomeDeferred.isCompleted && !isStopped) {
                 val probe = evaluateJsResult(webView, PROBE_HOSTER_BUTTON_JS)
                 if (probe == "READY") break
+                if (probe == "RATE_LIMITED") {
+                    outcomeDeferred.complete(AuditOutcome.RateLimited)
+                    break
+                }
                 if (probe == "TURNSTILE_OPEN") {
                     turnstileAlreadyOpen = true
                     break
@@ -1197,6 +1439,10 @@ class CatalogLinkAuditWorker(
                     elapsed += 500L
                     if (elapsed % 2_500L == 0L) {
                         val probe = evaluateJsResult(webView, PROBE_HOSTER_BUTTON_JS)
+                        if (probe == "RATE_LIMITED") {
+                            outcomeDeferred.complete(AuditOutcome.RateLimited)
+                            break
+                        }
                         if (probe == "TURNSTILE_ERR") break
                         if (probe == "READY" && recovery < MAX_EXTRA_RECOVERY_CLICKS) {
                             recovery++
@@ -1207,6 +1453,279 @@ class CatalogLinkAuditWorker(
                 if (outcomeDeferred.isCompleted) outcomeDeferred.await() else null
             }
 
+            if (outcome is AuditOutcome.RateLimited) {
+                activateMochaCooldown()
+                return@withContext null
+            }
+            if (outcome !is AuditOutcome.Captured) return@withContext null
+
+            runCatching { CookieManager.getInstance().flush() }
+            val resolvedUrl = resolveDirectRedirectUrl(outcome.url, currentPageUrl)
+            val dispName = extractFilenameFromDisposition(outcome.contentDisposition)
+            val guessed = URLUtil.guessFileName(resolvedUrl, outcome.contentDisposition, null).trim()
+            val fileName = dispName.takeIf { it.isNotBlank() }
+                ?: guessed.takeIf { it.isNotBlank() && it != "download.bin" }
+                ?: Uri.parse(resolvedUrl).lastPathSegment?.substringBefore('?')?.takeIf { it.isNotBlank() }
+                ?: "download.pkg"
+
+            if (hasNonPkgExtension(fileName) || hasNonPkgExtension(resolvedUrl)) return@withContext null
+            AuditCapturedPkg(resolvedUrl, fileName)
+        } finally {
+            withContext(NonCancellable) {
+                runCatching {
+                    webView.stopLoading()
+                    (webView.parent as? FrameLayout)?.removeView(webView)
+                    webView.destroy()
+                }
+            }
+        }
+    }
+
+    private fun dispatchNativeTapOnWebView(webView: WebView, nx: Float, ny: Float) {
+        val w = webView.width.takeIf { it > 0 } ?: 1080
+        val h = webView.height.takeIf { it > 0 } ?: 1920
+        val px = (nx.coerceIn(0.02f, 0.98f) * w)
+        val py = (ny.coerceIn(0.02f, 0.98f) * h)
+        val downTime = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, px, py, 0)
+        val up = MotionEvent.obtain(downTime, downTime + 60L, MotionEvent.ACTION_UP, px, py, 0)
+        try {
+            webView.dispatchTouchEvent(down)
+            webView.dispatchTouchEvent(up)
+        } finally {
+            down.recycle()
+            up.recycle()
+        }
+    }
+
+    private suspend fun replayAkiraViaHop(
+        context: Context,
+        originUrl: String,
+        akiraUrl: String,
+        globalAllowedDomains: List<String>
+    ): AuditCapturedPkg? = withContext(Dispatchers.Main) {
+        val outcomeDeferred = CompletableDeferred<AuditOutcome>()
+        val pageLoading = AtomicBoolean(true)
+        val hasOriginHopped = AtomicBoolean(false)
+        val originHost = runCatching { Uri.parse(originUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val targetHost = runCatching { Uri.parse(akiraUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val normalizedOrigin = originUrl.trim().trimEnd('/')
+        var currentPageUrl = originUrl.ifBlank { akiraUrl }
+        val sessionAllowedHosts = Collections.synchronizedSet(mutableSetOf<String>()).apply {
+            if (originHost.isNotBlank()) add(originHost)
+            if (targetHost.isNotBlank()) add(targetHost)
+        }
+
+        val (webView, _) = createConfiguredWebView(context)
+
+        fun completeDownload(url: String, contentDisposition: String? = null) {
+            if (outcomeDeferred.isCompleted) return
+            val clean = url.trim()
+            if (!isHttpOrHttps(clean) || clean.contains("probe=1", ignoreCase = true)) return
+            if (clean.contains("hyperdownloadmanager", ignoreCase = true)) return
+            if (isNonPkgDownload(clean, contentDisposition)) {
+                val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
+                outcomeDeferred.complete(AuditOutcome.NonPkg(hint))
+                return
+            }
+            outcomeDeferred.complete(AuditOutcome.Captured(clean, contentDisposition))
+        }
+
+        try {
+            webView.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean = false
+            }
+
+            webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                if (url.isNullOrBlank() || url.contains("hyperdownloadmanager", ignoreCase = true)) return@setDownloadListener
+                if (isNonPkgDownload(url, contentDisposition) ||
+                    looksLikePkgUrl(url, contentDisposition) ||
+                    url.contains("/download", ignoreCase = true) ||
+                    mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
+                ) {
+                    completeDownload(url, contentDisposition)
+                }
+            }
+
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val reqUrl = request?.url?.toString()?.trim().orEmpty()
+                    if (request?.isForMainFrame == true &&
+                        normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        reqUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        val safeHref = Entities.escape(akiraUrl)
+                        val hopHtml = """
+                            <!DOCTYPE html>
+                            <html>
+                            <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
+                            <body data-gt-hop="1"><a id="gt_hop" href="$safeHref">Download</a></body>
+                            </html>
+                        """.trimIndent()
+                        return WebResourceResponse(
+                            "text/html",
+                            "UTF-8",
+                            200,
+                            "OK",
+                            mapOf("Cache-Control" to "no-store"),
+                            ByteArrayInputStream(hopHtml.toByteArray(Charsets.UTF_8))
+                        )
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val urlString = request?.url?.toString()?.trim().orEmpty()
+                    if (urlString.isBlank()) return false
+                    if (urlString.contains("hyperdownloadmanager", ignoreCase = true)) return true
+                    if (isNonPkgDownload(urlString) || looksLikePkgUrl(urlString)) {
+                        completeDownload(urlString)
+                        return true
+                    }
+                    if (request?.isForMainFrame == false) return false
+                    return !isDomainPermitted(urlString, originHost, sessionAllowedHosts, globalAllowedDomains)
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    pageLoading.set(true)
+                    val safeUrl = url.orEmpty()
+                    if (safeUrl.contains("hyperdownloadmanager", ignoreCase = true)) {
+                        view?.stopLoading()
+                        return
+                    }
+                    if (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl)) {
+                        completeDownload(safeUrl)
+                        view?.stopLoading()
+                        return
+                    }
+                    if (safeUrl.isNotBlank() &&
+                        !isDomainPermitted(safeUrl, originHost, sessionAllowedHosts, globalAllowedDomains)
+                    ) {
+                        view?.stopLoading()
+                        if (currentPageUrl.isNotBlank() && view?.url != currentPageUrl) {
+                            view?.loadUrl(currentPageUrl)
+                        }
+                    }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    val safeUrl = url.orEmpty()
+                    if (normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        safeUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        hasOriginHopped.set(true)
+                        pageLoading.set(true)
+                        view?.evaluateJavascript(
+                            "(function(){ var a=document.getElementById('gt_hop'); if(a){ a.click(); } })();",
+                            null
+                        )
+                        return
+                    }
+                    pageLoading.set(false)
+                    if (safeUrl.isNotBlank() &&
+                        !looksLikePkgUrl(safeUrl) &&
+                        !safeUrl.trimEnd('/').endsWith("/downloads", ignoreCase = true) &&
+                        isDomainPermitted(safeUrl, originHost, sessionAllowedHosts, globalAllowedDomains)
+                    ) {
+                        currentPageUrl = safeUrl
+                    }
+                    view?.evaluateJavascript(
+                        "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
+                        null
+                    )
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) pageLoading.set(false)
+                }
+            }
+
+            if (normalizedOrigin.startsWith("http")) {
+                webView.loadUrl(originUrl)
+            } else {
+                hasOriginHopped.set(true)
+                webView.loadUrl(akiraUrl)
+            }
+
+            var waitLoadMs = 0L
+            while ((pageLoading.get() || !hasOriginHopped.get()) &&
+                waitLoadMs < 25_000L &&
+                !outcomeDeferred.isCompleted &&
+                !isStopped
+            ) {
+                delay(300L)
+                waitLoadMs += 300L
+            }
+
+            var elapsed = 0L
+            var clickedFirst = false
+            var lastClickElapsed = -2_500L
+            var clickAttempts = 0
+            while (elapsed < 35_000L && !outcomeDeferred.isCompleted && !isStopped) {
+                val probe = evaluateJsResult(webView, PROBE_AKIRA_JS)
+                when {
+                    probe.startsWith("READY_URL|") -> {
+                        val direct = probe.removePrefix("READY_URL|").trim()
+                        if (isHttpOrHttps(direct)) {
+                            completeDownload(direct)
+                            break
+                        }
+                    }
+                    probe == "UNAVAILABLE" -> {
+                        outcomeDeferred.complete(AuditOutcome.Unavailable("Akirabox indisponível"))
+                        break
+                    }
+                    probe == "READY_CLICK" -> {
+                        if (!clickedFirst) {
+                            clickedFirst = true
+                            delay(2_000L)
+                        }
+                        if (clickAttempts < 4 && (elapsed - lastClickElapsed) >= 2_500L) {
+                            lastClickElapsed = elapsed
+                            clickAttempts++
+                            evaluateJsResult(webView, CLICK_AKIRA_DOWNLOAD_JS)
+                        }
+                    }
+                    probe == "NEED_VERIFY" -> {
+                        if (elapsed == 8_000L || elapsed == 20_000L) {
+                            val rawCoords = evaluateJsResult(webView, GET_AKIRA_TURNSTILE_TAP_COORDS_JS)
+                            runCatching {
+                                if (rawCoords.startsWith("{")) {
+                                    val obj = JSONObject(rawCoords)
+                                    val nx = obj.optDouble("nx", 0.5).toFloat()
+                                    val ny = obj.optDouble("ny", 0.5).toFloat()
+                                    dispatchNativeTapOnWebView(webView, nx, ny)
+                                }
+                            }
+                        }
+                    }
+                }
+                delay(500L)
+                elapsed += 500L
+            }
+
+            val outcome = if (outcomeDeferred.isCompleted) outcomeDeferred.await() else null
             if (outcome !is AuditOutcome.Captured) return@withContext null
 
             runCatching { CookieManager.getInstance().flush() }
@@ -1246,7 +1765,6 @@ class CatalogLinkAuditWorker(
         val targetHost = runCatching { Uri.parse(mochaUrl).host?.lowercase() }.getOrNull().orEmpty()
         val normalizedOrigin = originUrl.trim().trimEnd('/')
         var currentPageUrl = originUrl.ifBlank { mochaUrl }
-
         val sessionAllowedHosts = Collections.synchronizedSet(mutableSetOf<String>()).apply {
             if (originHost.isNotBlank()) add(originHost)
             if (targetHost.isNotBlank()) add(targetHost)
@@ -1305,7 +1823,7 @@ class CatalogLinkAuditWorker(
                             <!DOCTYPE html>
                             <html>
                             <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
-                            <body><a id="gt_hop" href="$safeHref">Download</a></body>
+                            <body data-gt-hop="1"><a id="gt_hop" href="$safeHref">Download</a></body>
                             </html>
                         """.trimIndent()
                         return WebResourceResponse(
@@ -1399,15 +1917,19 @@ class CatalogLinkAuditWorker(
             }
 
             var waitLoadMs = 0L
-            while ((pageLoading.get() || !hasOriginHopped.get()) && waitLoadMs < 15_000L && !isStopped) {
+            while ((pageLoading.get() || !hasOriginHopped.get()) && waitLoadMs < 25_000L && !isStopped) {
                 delay(300L)
                 waitLoadMs += 300L
             }
 
             var readyWaitMs = 0L
             var ready = false
-            while (readyWaitMs < 14_000L && !isStopped) {
+            while (readyWaitMs < 20_000L && !isStopped) {
                 val probe = evaluateJsResult(webView, PROBE_FOLDER_READY_JS)
+                if (probe == "RATE_LIMITED") {
+                    activateMochaCooldown()
+                    return@withContext emptyMap()
+                }
                 if (probe == "READY" || probe == "NEED_EXPAND") {
                     ready = true
                     break
@@ -1425,7 +1947,7 @@ class CatalogLinkAuditWorker(
             }
 
             for ((idx, fileName) in targetFileNames.withIndex()) {
-                if (isStopped) break
+                if (isStopped || checkMochaCooldownRemainingMinutes() > 0L) break
                 if (fileName.isBlank()) continue
 
                 val def = CompletableDeferred<AuditOutcome>()
@@ -1458,6 +1980,10 @@ class CatalogLinkAuditWorker(
                         elapsed += 500L
                         if (elapsed % 2_500L == 0L) {
                             val probe = evaluateJsResult(webView, PROBE_FOLDER_READY_JS)
+                            if (probe == "RATE_LIMITED") {
+                                def.complete(AuditOutcome.RateLimited)
+                                break
+                            }
                             if (probe == "TURNSTILE_ERR") break
                             if (probe == "READY" && recovery < MAX_EXTRA_RECOVERY_CLICKS) {
                                 recovery++
@@ -1467,8 +1993,13 @@ class CatalogLinkAuditWorker(
                     }
                     if (def.isCompleted) def.await() else null
                 }
-
                 activeDeferred = null
+
+                if (outcome is AuditOutcome.RateLimited) {
+                    activateMochaCooldown()
+                    break
+                }
+
                 if (outcome is AuditOutcome.Captured) {
                     runCatching { CookieManager.getInstance().flush() }
                     val resolvedUrl = resolveDirectRedirectUrl(outcome.url, currentPageUrl)
@@ -1500,6 +2031,7 @@ class CatalogLinkAuditWorker(
             .put("href", step.href)
             .put("tag", step.tag)
             .put("elementIndex", step.elementIndex)
+
         return """
             (function() {
                 const step = $stepJson;
@@ -1508,7 +2040,6 @@ class CatalogLinkAuditWorker(
                     document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
                     return 'OK_TURNSTILE_OPEN';
                 }
-
                 function isVisible(el) {
                     if (!el) return false;
                     const style = window.getComputedStyle(el);
@@ -1516,7 +2047,6 @@ class CatalogLinkAuditWorker(
                     const rect = el.getBoundingClientRect();
                     return rect.width > 0 && rect.height > 0;
                 }
-
                 function triggerClick(el, reason) {
                     const target = (el.getAttribute('target') || '').toLowerCase();
                     if (target === '_blank' || target === '_new') {
@@ -1530,7 +2060,6 @@ class CatalogLinkAuditWorker(
                     } catch (e) {}
                     return 'ERR_CLICK';
                 }
-
                 if (step.selector) {
                     try {
                         const direct = document.querySelector(step.selector);
@@ -1542,10 +2071,8 @@ class CatalogLinkAuditWorker(
                         }
                     } catch (e) {}
                 }
-
                 const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"]'))
                     .filter(isVisible);
-
                 if (step.href) {
                     const cleanHref = step.href.split('?')[0];
                     const byHref = candidates.find(el => {
@@ -1554,7 +2081,6 @@ class CatalogLinkAuditWorker(
                     });
                     if (byHref) return triggerClick(byHref, 'OK_HREF');
                 }
-
                 if (step.text) {
                     const targetText = step.text.trim().toLowerCase();
                     const byText = candidates.find(el => {
@@ -1566,11 +2092,9 @@ class CatalogLinkAuditWorker(
                     });
                     if (byText) return triggerClick(byText, 'OK_TEXT');
                 }
-
                 if (step.elementIndex >= 0 && step.elementIndex < candidates.length) {
                     return triggerClick(candidates[step.elementIndex], 'OK_INDEX');
                 }
-
                 return 'NOT_FOUND';
             })();
         """.trimIndent()
@@ -1591,6 +2115,7 @@ class CatalogLinkAuditWorker(
                 if (clean.isNotBlank()) add(clean)
             }
         }
+
         var currentDisplayUrl = sourceUrl
         var currentPageUrl = sourceUrl
         var isPageLoading = true
@@ -1605,6 +2130,7 @@ class CatalogLinkAuditWorker(
         }
 
         val (webView, _) = createConfiguredWebView(context)
+
         try {
             webView.webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true
