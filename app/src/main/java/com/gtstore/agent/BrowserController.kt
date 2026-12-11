@@ -38,9 +38,15 @@ class BrowserController(
     private var nextId = 1
     @Volatile private var pending: Pending? = null
     @Volatile private var pendingActionStep: JSONObject? = null
+    @Volatile private var pendingNavStarted = false
     @Volatile private var openMode = false
     @Volatile private var lastBlocked: String? = null
     @Volatile private var lastCapturedPkgUrl: String? = null
+    @Volatile var savedRecipesInRun: Int = 0
+        private set
+    @Volatile var lastSavedSourceUrl: String? = null
+        private set
+    @Volatile private var lastSuperpsxSourceCandidate: String? = null
     private var pinnedSite: String? = null
     private var actions = 0
     private var last: PageSnapshot? = null
@@ -108,11 +114,17 @@ class BrowserController(
                 val isNotIntermediate = !url.contains("filekeeper.net", ignoreCase = true)
                 val isPkg = url.substringBefore("?").endsWith(".pkg", ignoreCase = true)
                 if (isNotIntermediate && !isPkg && !allowNavigation(url)) {
+                    pendingNavStarted = false
                     view.stopLoading()
                     val fallback = last?.url.orEmpty()
                     if (fallback.isNotBlank() && view.url != fallback) {
                         view.loadUrl(fallback)
                     }
+                    return
+                }
+                if (!isPkg) {
+                    pendingNavStarted = true
+                    updateSuperpsxSourceCandidate(url)
                 }
             }
 
@@ -120,6 +132,7 @@ class BrowserController(
                 if (!url.isNullOrBlank()) {
                     val isPkg = url.substringBefore("?").endsWith(".pkg", ignoreCase = true)
                     if (!isPkg && allowNavigation(url)) {
+                        updateSuperpsxSourceCandidate(url)
                         WebActionRecorder.extractHost(url)?.let { h ->
                             if (!visitedHosts.contains(h)) visitedHosts.add(h)
                         }
@@ -129,8 +142,12 @@ class BrowserController(
                     "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
                     null
                 )
-                val p = pending ?: return
+                val p = pending ?: run {
+                    pendingNavStarted = false
+                    return
+                }
                 if (p.expectsNav) {
+                    pendingNavStarted = false
                     val cmd = JSONObject().put("op", "read").put("expectsNav", false)
                     runScript("window.__pp(${p.id}, $cmd);")
                 }
@@ -142,6 +159,7 @@ class BrowserController(
         pending?.result?.cancel()
         pending = null
         pendingActionStep = null
+        pendingNavStarted = false
         webView = null
     }
 
@@ -157,6 +175,7 @@ class BrowserController(
             val p = pending ?: return
             if (o.optInt("id", -1) == p.id) {
                 pending = null
+                pendingNavStarted = false
                 p.result.complete(o)
             }
         }
@@ -176,6 +195,19 @@ class BrowserController(
             h.contains("cloudflare") ||
             h.contains("challenges.cloudflare") ||
             h.contains("hcaptcha")
+    }
+
+    private fun updateSuperpsxSourceCandidate(urlString: String) {
+        val trimmed = urlString.trim()
+        if (trimmed.isBlank()) return
+        val host = WebActionRecorder.extractHost(trimmed)?.lowercase() ?: return
+        if (!host.endsWith("superpsx.com")) return
+        val path = runCatching { URI(trimmed).path.orEmpty().lowercase() }.getOrDefault("")
+        val query = runCatching { URI(trimmed).query.orEmpty() }.getOrDefault("")
+        if (path.startsWith("/category/") || query.contains("s=")) return
+        if (path.isNotBlank() && path != "/") {
+            lastSuperpsxSourceCandidate = trimmed
+        }
     }
 
     private fun trackHostAndNextHost(urlString: String) {
@@ -201,6 +233,7 @@ class BrowserController(
         trackHostAndNextHost(urlString)
         val p = pending
         if (p != null && p.expectsNav) {
+            pendingNavStarted = false
             val cmd = JSONObject().put("op", "read").put("expectsNav", false)
             webView?.post { runScript("window.__pp(${p.id}, $cmd);") }
         }
@@ -231,6 +264,10 @@ class BrowserController(
         lastBlocked = null
         lastCapturedPkgUrl = null
         pendingActionStep = null
+        pendingNavStarted = false
+        savedRecipesInRun = 0
+        lastSavedSourceUrl = null
+        lastSuperpsxSourceCandidate = null
         pinnedSite = null
         recordedSteps.clear()
         visitedHosts.clear()
@@ -271,7 +308,9 @@ class BrowserController(
     }
 
     private fun saveRecipe(action: AgentAction.SaveRecipe): BrowserResult {
-        val origin = action.sourceUrl.trim().ifBlank { last?.url.orEmpty() }
+        val origin = action.sourceUrl.trim()
+            .ifBlank { lastSuperpsxSourceCandidate.orEmpty() }
+            .ifBlank { last?.url.orEmpty() }
         if (origin.isBlank()) {
             return BrowserResult.Error("Nenhuma URL de origem informada para salvar a receita.")
         }
@@ -297,6 +336,9 @@ class BrowserController(
         )
         val saved = WebActionRecorder.saveRecipe(appContext, recipe)
         return if (saved) {
+            savedRecipesInRun++
+            lastSavedSourceUrl = origin
+            updateSuperpsxSourceCandidate(origin)
             val currentUrl = last?.url ?: origin
             val currentText = last?.format() ?: "URL: $origin"
             BrowserResult.Page(currentText, currentUrl, "Receita salva com sucesso para origem: $origin")
@@ -307,6 +349,7 @@ class BrowserController(
 
     private fun page(s: PageSnapshot): BrowserResult {
         last = s
+        updateSuperpsxSourceCandidate(s.url)
         val pkgNote = lastCapturedPkgUrl?.let { "PKG final detectado: $it." }
         val blockNote = lastBlocked?.let {
             "Navegação bloqueada para \"$it\" (fora do site atual/autorizado)."
@@ -352,6 +395,7 @@ class BrowserController(
             if (!ok) return BrowserResult.Error("O usuário negou esta ação. Não tente de novo; pergunte o que ele prefere.")
         }
         pendingActionStep = null
+        pendingNavStarted = false
         val cmd = JSONObject().put("op", "click").put("ref", a.ref).put("expectsNav", true)
         val snap = callPage(cmd, expectsNav = true)
         recordStepIfPresent(snap, el.href)
@@ -376,6 +420,7 @@ class BrowserController(
             if (!ok) return BrowserResult.Error("O usuário negou esta ação. Não tente de novo; pergunte o que ele prefere.")
         }
         pendingActionStep = null
+        pendingNavStarted = false
         val cmd = JSONObject()
             .put("op", "type")
             .put("ref", a.ref)
@@ -435,7 +480,10 @@ class BrowserController(
             if (!o.optBoolean("ok")) throw IllegalStateException(o.optString("error", "Erro na página."))
             return PageSnapshot.fromJson(o.getJSONObject("data"))
         } finally {
-            if (pending === p) pending = null
+            if (pending === p) {
+                pending = null
+                pendingNavStarted = false
+            }
         }
     }
 
