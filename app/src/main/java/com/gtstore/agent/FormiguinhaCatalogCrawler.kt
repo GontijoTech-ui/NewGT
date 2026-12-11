@@ -1218,24 +1218,40 @@ class FormiguinhaCatalogCrawler(
         return posts to nextUrl
     }
 
+    private fun preservePageQuery(nextUrl: String?, currentPageUrl: String): String? {
+        val cleanNext = nextUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val curQuery = runCatching { Uri.parse(currentPageUrl).encodedQuery }.getOrNull()?.takeIf { it.isNotBlank() }
+        val nextHasQuery = runCatching { !Uri.parse(cleanNext).encodedQuery.isNullOrBlank() }.getOrDefault(cleanNext.contains("?"))
+        return if (!curQuery.isNullOrBlank() && !nextHasQuery) {
+            val base = cleanNext.substringBefore("#")
+            val frag = if (cleanNext.contains("#")) "#" + cleanNext.substringAfter("#") else ""
+            "$base?$curQuery$frag"
+        } else {
+            cleanNext
+        }
+    }
+
     private fun findNextPageUrl(doc: org.jsoup.nodes.Document, currentPageUrl: String): String? {
         val explicitNext = doc.selectFirst(
             ".penci-pagination a.next[href], " +
                 "a.next.page-numbers[href], " +
-                ".nav-links a.next[href], " +
-                "link[rel=next][href]"
+                ".nav-links a.next[href]"
         )?.absUrl("href")?.trim()
-        if (!explicitNext.isNullOrBlank()) return explicitNext
+        if (!explicitNext.isNullOrBlank()) return preservePageQuery(explicitNext, currentPageUrl)
 
         val iconNext = doc.select(".penci-pagination a[href]:has(i.fa-angle-right), .penci-pagination a[href]:has(.fa-angle-right)")
             .firstOrNull()?.absUrl("href")?.trim()
-        if (!iconNext.isNullOrBlank()) return iconNext
+        if (!iconNext.isNullOrBlank()) return preservePageQuery(iconNext, currentPageUrl)
 
         val currentPageNum = Regex("/page/(\\d+)").find(currentPageUrl)?.groupValues?.get(1)?.toIntOrNull() ?: 1
         val expectedNext = "/page/${currentPageNum + 1}/"
-        return doc.select(".penci-pagination a[href], .pagination a[href]")
+        val numberedNext = doc.select(".penci-pagination a[href], .pagination a[href]")
             .map { it.absUrl("href").trim() }
             .firstOrNull { it.contains(expectedNext) }
+        if (!numberedNext.isNullOrBlank()) return preservePageQuery(numberedNext, currentPageUrl)
+
+        val headNext = doc.selectFirst("link[rel=next][href]")?.absUrl("href")?.trim()
+        return preservePageQuery(headNext, currentPageUrl)
     }
 
     private fun extractDownloadPageUrl(postHtml: String, postUrl: String): String? {
@@ -1298,7 +1314,7 @@ class FormiguinhaCatalogCrawler(
                 val label = a.text().trim().lowercase()
                 val lowerHref = href.lowercase()
                 when {
-                    mochaUrl == null && (lowerHref.contains("mocha.my") || label.contains("mocha")) ->
+                    mochaUrl == null && (lowerHref.contains("mocha.my") || lowerHref.contains("/go/mocha") || label.contains("mocha")) ->
                         mochaUrl = href
                     akiraUrl == null && (lowerHref.contains("akirabox.") || label.contains("akira")) ->
                         akiraUrl = href
@@ -1573,10 +1589,17 @@ class FormiguinhaCatalogCrawler(
 
     private fun extractMochaToken(url: String): String? {
         val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
-        if (!(uri.host?.lowercase()?.contains("mocha") == true)) return null
+        val host = uri.host?.lowercase().orEmpty()
         val segments = uri.pathSegments.filter { it.isNotBlank() }
-        val shareIdx = segments.indexOfFirst { it.equals("share", ignoreCase = true) }
-        return if (shareIdx >= 0 && shareIdx + 1 < segments.size) segments[shareIdx + 1] else segments.lastOrNull()
+        if (host.contains("mocha")) {
+            val shareIdx = segments.indexOfFirst { it.equals("share", ignoreCase = true) }
+            return if (shareIdx >= 0 && shareIdx + 1 < segments.size) segments[shareIdx + 1] else segments.lastOrNull()
+        }
+        val goMochaIdx = segments.indexOfFirst { it.equals("mocha", ignoreCase = true) }
+        if (goMochaIdx >= 0 && goMochaIdx + 1 < segments.size) {
+            return segments[goMochaIdx + 1]
+        }
+        return null
     }
 
     private fun extractAkiraShareId(url: String): String? {
@@ -3005,7 +3028,12 @@ class FormiguinhaCatalogCrawler(
                 expectedNextHost = ""
             )
         )
-        val mochaRef = explicitMochaRef?.takeIf { it.isNotBlank() } ?: extractMochaToken(hosterUrl)
+        val mochaRef = explicitMochaRef?.takeIf { it.isNotBlank() }
+            ?: if (hostLower.contains("akira")) {
+                extractAkiraShareId(hosterUrl)?.let { "akira:$it" }
+            } else {
+                extractMochaToken(hosterUrl)
+            }
         val recipe = RecordedActionRecipe(
             mochaRef = mochaRef.orEmpty(),
             sourceUrl = cleanOrigin,
