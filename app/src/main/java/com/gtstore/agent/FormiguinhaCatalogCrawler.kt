@@ -205,6 +205,7 @@ class FormiguinhaCatalogCrawler(
         private const val AKIRA_WAIT_TIMEOUT_MS = 45_000L
         private const val MOCHA_RATE_LIMIT_COOLDOWN_MS = 60L * 60_000L
         private const val MAX_PAGES_GUARD = 500
+
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
@@ -221,6 +222,7 @@ class FormiguinhaCatalogCrawler(
 
         private val PROBE_HOSTER_BUTTON_JS = """
             (function() {
+                if (document.body && document.body.getAttribute('data-gt-hop') === '1') return 'WAITING';
                 const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
                 if (bodyText.includes('slow down a little') ||
                     bodyText.includes('too many download links from your connection')) {
@@ -246,7 +248,7 @@ class FormiguinhaCatalogCrawler(
                     return r.width > 0 && r.height > 0;
                 }
                 const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"]'))
-                    .filter(isVisible);
+                    .filter(el => el.id !== 'gt_hop' && isVisible(el));
                 const exactBtn = candidates.find(el => {
                     const txt = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
                     return txt === 'download file' || txt === 'download' || txt === 'free download' || txt === 'start download' || txt === 'download now' || txt === 'baixar';
@@ -265,6 +267,7 @@ class FormiguinhaCatalogCrawler(
 
         private val CLICK_HOSTER_BUTTON_JS = """
             (function() {
+                if (document.body && document.body.getAttribute('data-gt-hop') === '1') return 'HOP_PENDING';
                 const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
                 if (bodyText.includes('protected by cloudflare turnstile') ||
                     document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
@@ -310,7 +313,7 @@ class FormiguinhaCatalogCrawler(
                 }
 
                 const all = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]'))
-                    .filter(isVisible);
+                    .filter(el => el.id !== 'gt_hop' && isVisible(el));
                 const exactPriority = ['download file', 'start download', 'free download', 'download now', 'download', 'baixar'];
                 for (const wanted of exactPriority) {
                     const match = all.find(el => {
@@ -337,6 +340,7 @@ class FormiguinhaCatalogCrawler(
 
         private val PROBE_FOLDER_READY_JS = """
             (function() {
+                if (document.body && document.body.getAttribute('data-gt-hop') === '1') return 'WAITING';
                 const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
                 if (bodyText.includes('slow down a little') ||
                     bodyText.includes('too many download links from your connection')) {
@@ -453,6 +457,7 @@ class FormiguinhaCatalogCrawler(
 
         private val PROBE_AKIRA_JS = """
             (function() {
+                if (document.body && document.body.getAttribute('data-gt-hop') === '1') return 'WAITING';
                 const bodyText = ((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').trim();
                 const lower = bodyText.toLowerCase();
                 const titleLower = (document.title || '').toLowerCase();
@@ -654,6 +659,7 @@ class FormiguinhaCatalogCrawler(
     ): FormiguinhaProgress = withContext(Dispatchers.IO) {
         mochaCooldownUntilMs = 0L
         mochaCooldownLoggedActive = false
+
         val normalizedCustomUrl = customStartUrl?.trim()?.takeIf { it.isNotBlank() }?.let { normalizeInputUrl(it) }
         val start = if (!normalizedCustomUrl.isNullOrBlank()) {
             val customPageNum = Regex("/page/(\\d+)").find(normalizedCustomUrl)?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
@@ -661,9 +667,11 @@ class FormiguinhaCatalogCrawler(
         } else {
             loadCheckpoint(restartFromBeginning)
         }
+
         var currentPageUrl: String? = start.pageUrl
         var pageNumber = start.pageNumber
         var startIndexOnFirstPage = start.postIndex
+
         var progress = FormiguinhaProgress(
             currentPageUrl = start.pageUrl,
             pageNumber = pageNumber,
@@ -741,6 +749,7 @@ class FormiguinhaCatalogCrawler(
                 currentCoroutineContext().ensureActive()
                 val post = posts[idx]
                 saveCheckpoint(pageUrl, pageNumber, idx)
+
                 progress = progress.copy(
                     currentPageUrl = pageUrl,
                     pageNumber = pageNumber,
@@ -755,6 +764,7 @@ class FormiguinhaCatalogCrawler(
                 progress = processGamePost(post, skipAlreadyCataloged, progress)
                 progress = progress.copy(processedGames = progress.processedGames + 1)
                 onProgress(progress)
+
                 saveCheckpoint(pageUrl, pageNumber, idx + 1)
             }
 
@@ -763,6 +773,7 @@ class FormiguinhaCatalogCrawler(
                 resetCheckpoint()
                 break
             }
+
             currentPageUrl = nextPageUrl
             pageNumber++
             saveCheckpoint(nextPageUrl, pageNumber, 0)
@@ -854,6 +865,7 @@ class FormiguinhaCatalogCrawler(
             } else {
                 null
             }
+
             var mochaHitRateLimitInFolder = false
 
             if (mochaPrecheck is MochaPrecheck.Folder) {
@@ -1039,11 +1051,13 @@ class FormiguinhaCatalogCrawler(
                             } else {
                                 akiraPrecheck.pkgEntries
                             }
+
                             handledViaAkiraFolder = true
                             if (pendingEntries.isEmpty()) {
                                 log("Todos os PKGs da pasta Akirabox '${akiraPrecheck.folderName}' já estão catalogados.")
                                 break
                             }
+
                             var akiraFolderCapturedAny = false
                             for ((entryIdx, entry) in pendingEntries.withIndex()) {
                                 currentCoroutineContext().ensureActive()
@@ -1053,6 +1067,7 @@ class FormiguinhaCatalogCrawler(
                                 )
                                 onProgress(progress)
                                 log("[Akirabox-Pasta] (${entryIdx + 1}/${pendingEntries.size}) Resolvendo ${entry.fileName} ($entryUrl)...")
+
                                 when (val attempt = resolveAkiraInWebView(entryUrl, hoster.url)) {
                                     is SingleCaptureAttempt.Success -> {
                                         val entryDl = attempt.download
@@ -1103,6 +1118,7 @@ class FormiguinhaCatalogCrawler(
                                 }
                                 onProgress(progress)
                             }
+
                             if (file.kind == FileKind.GAME && !akiraFolderCapturedAny) {
                                 baseFailed = true
                             }
@@ -1265,7 +1281,6 @@ class FormiguinhaCatalogCrawler(
                         href != postUrl)
             }?.second
         if (!dllLink.isNullOrBlank()) return dllLink
-
         if (doc.select(".spsx-ver, .spsx-file").isNotEmpty()) return postUrl
         return null
     }
@@ -1541,6 +1556,7 @@ class FormiguinhaCatalogCrawler(
             if (status.equals("failed", ignoreCase = true)) {
                 return@withContext MochaPrecheck.Unavailable("status=failed")
             }
+
             val originalName = shareJson.optString("originalName", "").trim()
             val isPkg = originalName.isBlank() || !hasNonPkgExtension(originalName)
             MochaPrecheck.SingleFile(
@@ -2005,7 +2021,7 @@ class FormiguinhaCatalogCrawler(
                             <!DOCTYPE html>
                             <html>
                             <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
-                            <body><a id="gt_hop" href="$safeHref">Download</a></body>
+                            <body data-gt-hop="1"><a id="gt_hop" href="$safeHref">Redirecting</a></body>
                             </html>
                         """.trimIndent()
                         return WebResourceResponse(
@@ -2112,7 +2128,7 @@ class FormiguinhaCatalogCrawler(
 
             var waitLoadMs = 0L
             while ((pageLoading.get() || !hasOriginHopped.get()) &&
-                waitLoadMs < 15_000L &&
+                waitLoadMs < 25_000L &&
                 !outcomeDeferred.isCompleted
             ) {
                 delay(300L)
@@ -2121,7 +2137,7 @@ class FormiguinhaCatalogCrawler(
 
             var readyWaitMs = 0L
             var turnstileAlreadyOpen = false
-            while (readyWaitMs < 12_000L && !outcomeDeferred.isCompleted) {
+            while (readyWaitMs < 20_000L && !outcomeDeferred.isCompleted) {
                 val probe = evaluateJs(webView, PROBE_HOSTER_BUTTON_JS)
                 if (probe == "READY") break
                 if (probe == "TURNSTILE_OPEN") {
@@ -2364,7 +2380,7 @@ class FormiguinhaCatalogCrawler(
                             <!DOCTYPE html>
                             <html>
                             <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
-                            <body><a id="gt_hop" href="$safeHref">Download</a></body>
+                            <body data-gt-hop="1"><a id="gt_hop" href="$safeHref">Redirecting</a></body>
                             </html>
                         """.trimIndent()
                         return WebResourceResponse(
@@ -2476,7 +2492,7 @@ class FormiguinhaCatalogCrawler(
 
             var waitLoadMs = 0L
             while ((pageLoading.get() || !hasOriginHopped.get()) &&
-                waitLoadMs < 15_000L &&
+                waitLoadMs < 25_000L &&
                 !outcomeDeferred.isCompleted
             ) {
                 currentCoroutineContext().ensureActive()
@@ -2700,7 +2716,7 @@ class FormiguinhaCatalogCrawler(
                             <!DOCTYPE html>
                             <html>
                             <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
-                            <body><a id="gt_hop" href="$safeHref">Download</a></body>
+                            <body data-gt-hop="1"><a id="gt_hop" href="$safeHref">Redirecting</a></body>
                             </html>
                         """.trimIndent()
                         return WebResourceResponse(
@@ -2799,7 +2815,7 @@ class FormiguinhaCatalogCrawler(
             }
 
             var waitLoadMs = 0L
-            while ((pageLoading.get() || !hasOriginHopped.get()) && waitLoadMs < 15_000L) {
+            while ((pageLoading.get() || !hasOriginHopped.get()) && waitLoadMs < 25_000L) {
                 currentCoroutineContext().ensureActive()
                 delay(300L)
                 waitLoadMs += 300L
@@ -2807,7 +2823,7 @@ class FormiguinhaCatalogCrawler(
 
             var readyWaitMs = 0L
             var folderAvailable = false
-            while (readyWaitMs < 14_000L) {
+            while (readyWaitMs < 20_000L) {
                 currentCoroutineContext().ensureActive()
                 val probe = evaluateJs(webView, PROBE_FOLDER_READY_JS)
                 if (probe == "READY" || probe == "NEED_EXPAND") {
@@ -2919,6 +2935,7 @@ class FormiguinhaCatalogCrawler(
                 }
 
                 activeDeferred = null
+
                 when (outcome) {
                     is WebViewOutcome.Captured -> {
                         runCatching { CookieManager.getInstance().flush() }
@@ -2928,7 +2945,6 @@ class FormiguinhaCatalogCrawler(
                             ?: entry.fileName.takeIf { it.isNotBlank() }
                             ?: URLUtil.guessFileName(resolvedUrl, outcome.contentDisposition, null).trim()
                                 .ifBlank { "download.pkg" }
-
                         if (hasNonPkgExtension(finalName) || hasNonPkgExtension(resolvedUrl)) {
                             log("[Mocha-Pasta] Ignorado (não é PKG): $finalName")
                             progress = progress.copy(skippedItems = progress.skippedItems + 1)
