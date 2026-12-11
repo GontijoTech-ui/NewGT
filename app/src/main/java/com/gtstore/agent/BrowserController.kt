@@ -5,10 +5,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.URLUtil
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.gtstore.CatalogManager
 import com.gtstore.RecordedActionRecipe
 import com.gtstore.RecordedWebStep
 import com.gtstore.WebActionRecorder
@@ -23,11 +25,12 @@ import java.net.URI
 
 /**
  * Controla o WebView do agente com as mesmas regras web do PkgLinkCaptureScreen:
- * mesmo User-Agent, cookies de terceiros, permissões de CDN/anti-bot, captura de .pkg
- * e gravação consistente de RecordedWebStep / RecordedActionRecipe.
+ * mesmo User-Agent, cookies de terceiros, permissões de CDN/anti-bot, captura de .pkg,
+ * gravação de RecordedActionRecipe e registro direto no CatalogManager.
  */
 class BrowserController(
     private val appContext: Context,
+    private val catalogManager: CatalogManager = CatalogManager(appContext),
     private val askUser: suspend (message: String, positiveLabel: String) -> Boolean
 ) : AgentBrowser {
 
@@ -41,6 +44,8 @@ class BrowserController(
     @Volatile private var openMode = false
     @Volatile private var lastBlocked: String? = null
     @Volatile private var lastCapturedPkgUrl: String? = null
+    @Volatile private var lastCapturedPkgFileName: String? = null
+    @Volatile private var lastRegisteredPkgUrl: String? = null
     @Volatile private var lastSuperpsxSourceCandidate: String? = null
     @Volatile var savedRecipesInRun: Int = 0
         private set
@@ -81,8 +86,8 @@ class BrowserController(
 
         wv.addJavascriptInterface(Bridge(), "AgentBridge")
 
-        wv.setDownloadListener { url, _, _, _, _ ->
-            handleCapturedPkgNavigation(url)
+        wv.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+            handleCapturedPkgNavigation(url, contentDisposition, mimeType)
         }
 
         wv.webViewClient = object : WebViewClient() {
@@ -222,13 +227,21 @@ class BrowserController(
         }
     }
 
-    private fun handleCapturedPkgNavigation(urlString: String) {
+    private fun handleCapturedPkgNavigation(
+        urlString: String,
+        contentDisposition: String? = null,
+        mimeType: String? = null
+    ) {
         if (!urlString.startsWith("http://", ignoreCase = true) &&
             !urlString.startsWith("https://", ignoreCase = true)
         ) {
             return
         }
         lastCapturedPkgUrl = urlString
+        lastCapturedPkgFileName = URLUtil.guessFileName(urlString, contentDisposition, mimeType)
+            .trim()
+            .ifBlank { "download.pkg" }
+
         trackHostAndNextHost(urlString)
         val p = pending
         if (p != null && p.expectsNav) {
@@ -266,6 +279,8 @@ class BrowserController(
         pendingNavStarted = false
         lastBlocked = null
         lastCapturedPkgUrl = null
+        lastCapturedPkgFileName = null
+        lastRegisteredPkgUrl = null
         lastSuperpsxSourceCandidate = null
         savedRecipesInRun = 0
         lastSavedSourceUrl = null
@@ -309,7 +324,7 @@ class BrowserController(
         }
     }
 
-    private fun saveRecipe(action: AgentAction.SaveRecipe): BrowserResult {
+    private suspend fun saveRecipe(action: AgentAction.SaveRecipe): BrowserResult {
         val origin = action.sourceUrl.trim().ifBlank { lastSuperpsxSourceCandidate ?: last?.url.orEmpty() }
         if (origin.isBlank()) {
             return BrowserResult.Error("Nenhuma URL de origem informada para salvar a receita.")
@@ -335,20 +350,48 @@ class BrowserController(
             allowedHosts = visitedHosts.toList()
         )
         val saved = WebActionRecorder.saveRecipe(appContext, recipe)
-        return if (saved) {
-            savedRecipesInRun++
-            lastSavedSourceUrl = origin
-            val currentUrl = last?.url ?: origin
-            val currentText = last?.format() ?: "URL: $origin"
-            BrowserResult.Page(currentText, currentUrl, "Receita salva com sucesso para origem: $origin", last?.scrollY ?: 0)
-        } else {
-            BrowserResult.Error("Receita não salva: verifique se a origem \"$origin\" deriva de superpsx.com.")
+        if (!saved) {
+            return BrowserResult.Error("Receita não salva: verifique se a origem \"$origin\" deriva de superpsx.com.")
         }
+
+        savedRecipesInRun++
+        lastSavedSourceUrl = origin
+
+        var catalogNote = ""
+        val pkgUrl = lastCapturedPkgUrl
+        if (!pkgUrl.isNullOrBlank() && pkgUrl != lastRegisteredPkgUrl) {
+            val fileName = lastCapturedPkgFileName.orEmpty().ifBlank {
+                URLUtil.guessFileName(pkgUrl, null, null).trim().ifBlank { "download.pkg" }
+            }
+            val opResult = withContext(Dispatchers.IO) {
+                catalogManager.registerOrUpdateCaptured(
+                    sourceUrl = origin,
+                    directUrl = pkgUrl,
+                    fileName = fileName
+                )
+            }
+            if (opResult.success) {
+                lastRegisteredPkgUrl = pkgUrl
+                catalogNote = " | Catálogo: ${opResult.message}"
+            } else {
+                catalogNote = " | Aviso catálogo: ${opResult.message}"
+            }
+        }
+
+        val currentUrl = last?.url ?: origin
+        val currentText = last?.format() ?: "URL: $origin"
+        return BrowserResult.Page(
+            text = currentText,
+            url = currentUrl,
+            notice = "Receita salva com sucesso para origem: $origin$catalogNote",
+            scrollY = last?.scrollY ?: 0
+        )
     }
 
     private fun page(s: PageSnapshot): BrowserResult {
         last = s
         updateSuperpsxCandidate(s.url)
+        val refsInfo = "[refs=${s.elements.size}]"
         val pkgNote = lastCapturedPkgUrl?.let { pkgUrl ->
             val src = lastSuperpsxSourceCandidate
             if (!src.isNullOrBlank()) {
@@ -360,7 +403,7 @@ class BrowserController(
         val blockNote = lastBlocked?.let {
             "Navegação bloqueada para \"$it\" (fora do site atual/autorizado)."
         }
-        val notice = listOfNotNull(pkgNote, blockNote).joinToString(" ").ifBlank { null }
+        val notice = listOfNotNull(refsInfo, pkgNote, blockNote).joinToString(" ").ifBlank { null }
         return BrowserResult.Page(s.format(), s.url, notice, s.scrollY)
     }
 
