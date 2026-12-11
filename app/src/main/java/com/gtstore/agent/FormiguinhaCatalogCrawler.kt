@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Message
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.URLUtil
@@ -44,6 +46,12 @@ class FormiguinhaCatalogCrawler(
     private val onProgress: (FormiguinhaProgress) -> Unit = {},
     private val onLog: (String) -> Unit = {}
 ) {
+
+    @Volatile
+    private var mochaCooldownUntilMs: Long = 0L
+
+    @Volatile
+    private var mochaCooldownLoggedActive: Boolean = false
 
     data class FormiguinhaProgress(
         val currentPageUrl: String = START_CATEGORY_URL,
@@ -138,15 +146,39 @@ class FormiguinhaCatalogCrawler(
         data class Unavailable(val reason: String) : MochaPrecheck()
     }
 
+    private data class AkiraFolderEntry(
+        val id: String,
+        val fileName: String,
+        val isPkg: Boolean
+    )
+
+    private sealed class AkiraPrecheck {
+        data class SingleFile(
+            val fileName: String,
+            val isPkg: Boolean
+        ) : AkiraPrecheck()
+
+        data class Folder(
+            val folderName: String,
+            val totalFiles: Int,
+            val pkgEntries: List<AkiraFolderEntry>,
+            val skippedNonPkgCount: Int
+        ) : AkiraPrecheck()
+
+        data class Unavailable(val reason: String) : AkiraPrecheck()
+    }
+
     private sealed class WebViewOutcome {
         data class Captured(val url: String, val contentDisposition: String?) : WebViewOutcome()
         data class NonPkg(val fileNameOrUrl: String) : WebViewOutcome()
         data class Unavailable(val reason: String) : WebViewOutcome()
+        data class RateLimited(val reason: String) : WebViewOutcome()
     }
 
     private sealed class SingleCaptureAttempt {
         data class Success(val download: CapturedDownload) : SingleCaptureAttempt()
         data class NonPkgSkipped(val name: String) : SingleCaptureAttempt()
+        data class RateLimited(val reason: String) : SingleCaptureAttempt()
         object Failed : SingleCaptureAttempt()
     }
 
@@ -169,6 +201,8 @@ class FormiguinhaCatalogCrawler(
         private const val CONSECUTIVE_CLICK_INTERVAL_MS = 1_500L
         private const val POST_CLICKS_WAIT_MS = 22_000L
         private const val MAX_EXTRA_RECOVERY_CLICKS = 2
+        private const val AKIRA_WAIT_TIMEOUT_MS = 45_000L
+        private const val MOCHA_RATE_LIMIT_COOLDOWN_MS = 60L * 60_000L
         private const val MAX_PAGES_GUARD = 500
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
@@ -187,6 +221,10 @@ class FormiguinhaCatalogCrawler(
         private val PROBE_HOSTER_BUTTON_JS = """
             (function() {
                 const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                if (bodyText.includes('slow down a little') ||
+                    bodyText.includes('too many download links from your connection')) {
+                    return 'RATE_LIMITED';
+                }
                 const hasTurnstileModal =
                     bodyText.includes('protected by cloudflare turnstile') ||
                     !!document.querySelector('iframe[src*="challenges.cloudflare.com"]');
@@ -298,6 +336,10 @@ class FormiguinhaCatalogCrawler(
         private val PROBE_FOLDER_READY_JS = """
             (function() {
                 const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                if (bodyText.includes('slow down a little') ||
+                    bodyText.includes('too many download links from your connection')) {
+                    return 'RATE_LIMITED';
+                }
                 const hasTurnstileModal =
                     bodyText.includes('protected by cloudflare turnstile') ||
                     !!document.querySelector('iframe[src*="challenges.cloudflare.com"]');
@@ -406,6 +448,153 @@ class FormiguinhaCatalogCrawler(
                 });
             })();
         """.trimIndent()
+
+        private val PROBE_AKIRA_JS = """
+            (function() {
+                const bodyText = ((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').trim();
+                const lower = bodyText.toLowerCase();
+                const titleLower = (document.title || '').toLowerCase();
+                if (lower.includes('slow down a little') ||
+                    lower.includes('too many download links from your connection')) {
+                    return 'RATE_LIMITED';
+                }
+                if (lower.includes('this file is unavailable') ||
+                    lower.includes('file was removed') ||
+                    lower.includes('has been deleted') ||
+                    lower.includes('file not found') ||
+                    lower.includes('404 not found') ||
+                    (titleLower === 'not found' || titleLower.includes('404') || titleLower.includes('file not found') || titleLower.includes('page not found') || titleLower.includes('not found - akira') || titleLower.includes('not found | akira'))) {
+                    return 'UNAVAILABLE';
+                }
+                const box = document.getElementById('download-button');
+                const dl = document.getElementById('download') || document.querySelector('a.download-button');
+                if (box) {
+                    try { box.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                } else if (dl) {
+                    try { dl.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                }
+                if (dl) {
+                    const href = (dl.getAttribute('href') || '').trim();
+                    const hrefLower = href.toLowerCase();
+                    const ariaDisabled = (dl.getAttribute('aria-disabled') || '').toLowerCase();
+                    const isReadyClass = dl.classList.contains('download-ready');
+                    if (hrefLower.startsWith('http') &&
+                        !hrefLower.includes('hyperdownloadmanager.com') &&
+                        (isReadyClass || ariaDisabled !== 'true')) {
+                        return 'READY_URL|' + href;
+                    }
+                }
+                const alertEl = document.getElementById('download-alert');
+                if (alertEl) {
+                    const alertTxt = (alertEl.innerText || alertEl.textContent || '').replace(/\s+/g, ' ').trim();
+                    if (alertTxt.length > 0) {
+                        return 'ALERT|' + alertTxt.slice(0, 180);
+                    }
+                }
+                if (dl) {
+                    const dlTxt = (dl.innerText || dl.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    const ariaDisabled = (dl.getAttribute('aria-disabled') || '').toLowerCase();
+                    if (dlTxt.includes('generating link') || dlTxt.includes('preparing')) {
+                        return 'COUNTDOWN';
+                    }
+                    if (dlTxt.includes('tick the box') ||
+                        dlTxt.includes('verify') ||
+                        dlTxt.includes('captcha') ||
+                        document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
+                        return 'NEED_VERIFY';
+                    }
+                    if (ariaDisabled !== 'true' && (dlTxt === 'download' || dlTxt === 'download file')) {
+                        return 'READY_CLICK';
+                    }
+                }
+                if (document.querySelector('iframe[src*="challenges.cloudflare.com"]') ||
+                    lower.includes('tick the box above first')) {
+                    return 'NEED_VERIFY';
+                }
+                if (lower.includes('generating link') || lower.includes('preparing')) {
+                    return 'COUNTDOWN';
+                }
+                return 'WAITING';
+            })();
+        """.trimIndent()
+
+        private val CLICK_AKIRA_DOWNLOAD_JS = """
+            (function() {
+                const dl = document.getElementById('download') || document.querySelector('a.download-ready, a.download-button');
+                if (!dl) return 'NOT_FOUND';
+                const href = (dl.getAttribute('href') || '').trim();
+                if (href.toLowerCase().includes('hyperdownloadmanager.com')) return 'BLOCKED_BANNER';
+                try { dl.removeAttribute('target'); } catch (e) {}
+                try { dl.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                try {
+                    const rect = dl.getBoundingClientRect();
+                    const cx = rect.left + rect.width / 2;
+                    const cy = rect.top + rect.height / 2;
+                    ['pointerdown', 'mousedown', 'mouseup', 'pointerup'].forEach(evt => {
+                        dl.dispatchEvent(new MouseEvent(evt, {
+                            bubbles: true,
+                            cancelable: true,
+                            view: window,
+                            clientX: cx,
+                            clientY: cy
+                        }));
+                    });
+                } catch (e) {}
+                try {
+                    dl.click();
+                    return 'CLICKED_AKIRA';
+                } catch (e) {}
+                return 'CLICK_ERR';
+            })();
+        """.trimIndent()
+
+        private val GET_AKIRA_TURNSTILE_TAP_COORDS_JS = """
+            (function() {
+                const dpr = window.devicePixelRatio || 1;
+                const iframe = document.querySelector('#download-button iframe[src*="challenges.cloudflare.com"], iframe[src*="challenges.cloudflare.com"]');
+                if (iframe) {
+                    const r = iframe.getBoundingClientRect();
+                    if (r.width > 20 && r.height > 20) {
+                        const x = Math.round((r.left + Math.min(34, r.width * 0.14)) * dpr);
+                        const y = Math.round((r.top + r.height * 0.5) * dpr);
+                        return x + ',' + y;
+                    }
+                }
+                const box = document.getElementById('download-button');
+                const dl = document.getElementById('download');
+                if (box && dl) {
+                    const br = box.getBoundingClientRect();
+                    const dr = dl.getBoundingClientRect();
+                    if (br.width > 40 && dr.top > br.top + 30) {
+                        const widgetW = Math.min(br.width, 300);
+                        const widgetLeft = br.left + Math.max(0, (br.width - widgetW) / 2);
+                        const x = Math.round((widgetLeft + 30) * dpr);
+                        const y = Math.round((br.top + (dr.top - br.top) * 0.5) * dpr);
+                        return x + ',' + y;
+                    }
+                }
+                return '';
+            })();
+        """.trimIndent()
+
+        private val INSPECT_AKIRA_DOM_JS = """
+            (function() {
+                const txt = ((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').trim();
+                const dl = document.getElementById('download') || document.querySelector('a.download-button');
+                const alertEl = document.getElementById('download-alert');
+                return JSON.stringify({
+                    url: location.href,
+                    title: document.title || '',
+                    hasTurnstile: !!document.querySelector('iframe[src*="challenges.cloudflare.com"]'),
+                    dlClass: dl ? (dl.className || '') : '',
+                    dlHref: dl ? (dl.getAttribute('href') || '') : '',
+                    dlDisabled: dl ? (dl.getAttribute('aria-disabled') || '') : '',
+                    dlText: dl ? (dl.innerText || dl.textContent || '').replace(/\s+/g, ' ').trim() : '',
+                    alertText: alertEl ? (alertEl.innerText || alertEl.textContent || '').replace(/\s+/g, ' ').trim() : '',
+                    snippet: txt.slice(0, 260)
+                });
+            })();
+        """.trimIndent()
     }
 
     private fun log(msg: String) {
@@ -455,6 +644,8 @@ class FormiguinhaCatalogCrawler(
         restartFromBeginning: Boolean = false,
         skipAlreadyCataloged: Boolean = true
     ): FormiguinhaProgress = withContext(Dispatchers.IO) {
+        mochaCooldownUntilMs = 0L
+        mochaCooldownLoggedActive = false
         val start = loadCheckpoint(restartFromBeginning)
         var currentPageUrl: String? = start.pageUrl
         var pageNumber = start.pageNumber
@@ -587,6 +778,7 @@ class FormiguinhaCatalogCrawler(
                 orderedFiles.joinToString(" -> ") { "${it.kind.label}: ${it.name}" }
         )
 
+        val kindCounts = orderedFiles.groupingBy { it.kind }.eachCount()
         var baseFailed = false
         for (file in orderedFiles) {
             currentCoroutineContext().ensureActive()
@@ -597,16 +789,26 @@ class FormiguinhaCatalogCrawler(
                 continue
             }
 
+            val sameKindCount = kindCounts[file.kind] ?: 1
+            if (skipAlreadyCataloged && isFileAlreadyCatalogedWithRecipe(post.title, downloadPageUrl, file, sameKindCount)) {
+                log("Já catalogado/com receita salva: ${file.name}. Pulando.")
+                progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                onProgress(progress)
+                continue
+            }
+
             progress = progress.copy(currentStageLabel = "${file.kind.label}: ${file.name}")
             onProgress(progress)
             log("Processando [${file.kind.label}] ${file.name}...")
 
-            val mochaPrecheck = if (!file.mochaUrl.isNullOrBlank()) {
+            val cooldownRemainingMinAtStart = checkMochaCooldownRemainingMinutes()
+            val mochaPrecheck = if (!file.mochaUrl.isNullOrBlank() && cooldownRemainingMinAtStart == 0L) {
                 inspectMochaShare(file.mochaUrl)
             } else {
                 null
             }
 
+            var mochaHitRateLimitInFolder = false
             if (mochaPrecheck is MochaPrecheck.Folder) {
                 log(
                     "[Mocha] Pasta detectada: '${mochaPrecheck.folderName}' " +
@@ -682,10 +884,14 @@ class FormiguinhaCatalogCrawler(
                             false
                         }
                     }
-                    if (file.kind == FileKind.GAME && !folderCapturedAny) {
-                        baseFailed = true
+                    mochaHitRateLimitInFolder = checkMochaCooldownRemainingMinutes() > 0L
+                    if (!mochaHitRateLimitInFolder || folderCapturedAny || file.akiraUrl.isNullOrBlank()) {
+                        if (file.kind == FileKind.GAME && !folderCapturedAny) {
+                            baseFailed = true
+                        }
+                        continue
                     }
-                    continue
+                    log("[Mocha-Pasta] Limite de taxa atingido sem captura; tentando fallback via Akirabox...")
                 } else {
                     log("[Mocha] Pasta '${mochaPrecheck.folderName}' não possui nenhum .pkg. Ignorando.")
                     if (file.akiraUrl.isNullOrBlank()) {
@@ -695,57 +901,206 @@ class FormiguinhaCatalogCrawler(
                 }
             }
 
-            if (skipAlreadyCataloged && isFileAlreadyCatalogedWithRecipe(post.title, downloadPageUrl, file)) {
-                log("Já catalogado/com receita salva: ${file.name}. Pulando.")
-                progress = progress.copy(skippedItems = progress.skippedItems + 1)
-                onProgress(progress)
-                continue
-            }
-
             var captured: CapturedDownload? = null
+            var capturedHosterUrl: String? = null
             var skippedNonPkgAllHosters = false
+            var mochaSkippedByCooldown = false
+            var handledViaAkiraFolder = false
 
             for (hoster in file.preferredHosters()) {
                 currentCoroutineContext().ensureActive()
-                if (hoster.hostName == "Mocha" && mochaPrecheck != null) {
-                    when (mochaPrecheck) {
-                        is MochaPrecheck.Unavailable -> {
-                            log("[Mocha] Indisponível (${mochaPrecheck.reason}) para ${file.name}. Pulando Mocha.")
+                if (hoster.hostName == "Mocha") {
+                    val cooldownMin = checkMochaCooldownRemainingMinutes()
+                    if (cooldownMin > 0L || mochaHitRateLimitInFolder) {
+                        val rem = cooldownMin.coerceAtLeast(1L)
+                        log("[Mocha] Pausa estratégica ativa (${rem}min restantes). Pulando Mocha para ${file.name}.")
+                        mochaSkippedByCooldown = true
+                        continue
+                    }
+                    if (mochaPrecheck != null) {
+                        when (mochaPrecheck) {
+                            is MochaPrecheck.Unavailable -> {
+                                log("[Mocha] Indisponível (${mochaPrecheck.reason}) para ${file.name}. Pulando Mocha.")
+                                continue
+                            }
+                            is MochaPrecheck.SingleFile -> {
+                                if (!mochaPrecheck.isPkg) {
+                                    log("[Mocha] Bypass rápido: '${mochaPrecheck.fileName}' não é .pkg. Ignorando.")
+                                    skippedNonPkgAllHosters = true
+                                    continue
+                                }
+                            }
+                            is MochaPrecheck.Folder -> continue
+                        }
+                    }
+
+                    log("Resolvendo ${hoster.hostName} (${hoster.url}) com origem=$downloadPageUrl...")
+                    when (val attempt = resolveHosterInWebView(hoster.hostName, hoster.url, downloadPageUrl)) {
+                        is SingleCaptureAttempt.Success -> {
+                            captured = attempt.download
+                            capturedHosterUrl = hoster.url
+                            skippedNonPkgAllHosters = false
+                            break
+                        }
+                        is SingleCaptureAttempt.NonPkgSkipped -> {
+                            log("[${hoster.hostName}] Bypass rápido (não é PKG): ${attempt.name}")
+                            skippedNonPkgAllHosters = true
+                        }
+                        is SingleCaptureAttempt.RateLimited -> {
+                            activateMochaCooldown(attempt.reason)
+                            mochaSkippedByCooldown = true
+                        }
+                        SingleCaptureAttempt.Failed -> Unit
+                    }
+                } else if (hoster.hostName == "Akirabox") {
+                    val akiraPrecheck = inspectAkiraShare(hoster.url)
+                    when (akiraPrecheck) {
+                        is AkiraPrecheck.Unavailable -> {
+                            log("[Akirabox] Indisponível (${akiraPrecheck.reason}) para ${file.name}. Pulando Akirabox.")
                             continue
                         }
-                        is MochaPrecheck.SingleFile -> {
-                            if (!mochaPrecheck.isPkg) {
-                                log("[Mocha] Bypass rápido: '${mochaPrecheck.fileName}' não é .pkg. Ignorando.")
+                        is AkiraPrecheck.SingleFile -> {
+                            if (!akiraPrecheck.isPkg) {
+                                log("[Akirabox] Bypass rápido: '${akiraPrecheck.fileName}' não é .pkg. Ignorando.")
                                 skippedNonPkgAllHosters = true
                                 continue
                             }
                         }
-                        is MochaPrecheck.Folder -> continue
-                    }
-                }
+                        is AkiraPrecheck.Folder -> {
+                            log(
+                                "[Akirabox] Pasta detectada: '${akiraPrecheck.folderName}' " +
+                                    "(${akiraPrecheck.totalFiles} arquivo(s), ${akiraPrecheck.pkgEntries.size} PKG(s), " +
+                                    "${akiraPrecheck.skippedNonPkgCount} não-PKG ignorado(s))."
+                            )
+                            if (akiraPrecheck.skippedNonPkgCount > 0) {
+                                progress = progress.copy(skippedItems = progress.skippedItems + akiraPrecheck.skippedNonPkgCount)
+                                onProgress(progress)
+                            }
+                            val pendingEntries = if (skipAlreadyCataloged) {
+                                akiraPrecheck.pkgEntries.filter { entry ->
+                                    val already = isAkiraFolderEntryAlreadyCataloged(post.title, downloadPageUrl, entry)
+                                    if (already) {
+                                        log("[Akirabox-Pasta] Já catalogado: ${entry.fileName}. Pulando.")
+                                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                                        onProgress(progress)
+                                    }
+                                    !already
+                                }
+                            } else {
+                                akiraPrecheck.pkgEntries
+                            }
 
-                log("Resolvendo ${hoster.hostName} (${hoster.url}) com origem=$downloadPageUrl...")
-                when (val attempt = resolveHosterInWebView(hoster.hostName, hoster.url, downloadPageUrl)) {
-                    is SingleCaptureAttempt.Success -> {
-                        captured = attempt.download
-                        skippedNonPkgAllHosters = false
-                        break
+                            handledViaAkiraFolder = true
+                            if (pendingEntries.isEmpty()) {
+                                log("Todos os PKGs da pasta Akirabox '${akiraPrecheck.folderName}' já estão catalogados.")
+                                break
+                            }
+
+                            var akiraFolderCapturedAny = false
+                            for ((entryIdx, entry) in pendingEntries.withIndex()) {
+                                currentCoroutineContext().ensureActive()
+                                val entryUrl = "https://akirabox.to/${entry.id}/file"
+                                progress = progress.copy(
+                                    currentStageLabel = "Akirabox (${entryIdx + 1}/${pendingEntries.size}): ${entry.fileName}"
+                                )
+                                onProgress(progress)
+                                log("[Akirabox-Pasta] (${entryIdx + 1}/${pendingEntries.size}) Resolvendo ${entry.fileName} ($entryUrl)...")
+                                when (val attempt = resolveAkiraInWebView(entryUrl, hoster.url)) {
+                                    is SingleCaptureAttempt.Success -> {
+                                        val entryDl = attempt.download
+                                        val savedOk = withContext(Dispatchers.IO) {
+                                            saveReplayRecipe(
+                                                originUrl = downloadPageUrl,
+                                                hosterUrl = entryUrl,
+                                                hostName = "Akirabox",
+                                                explicitMochaRef = "akira:${entry.id}",
+                                                buttonText = entry.fileName
+                                            )
+                                        }
+                                        val reg = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                catalogManager.registerOrUpdateCaptured(
+                                                    sourceUrl = downloadPageUrl,
+                                                    directUrl = entryDl.directUrl,
+                                                    fileName = entryDl.fileName.ifBlank { entry.fileName }
+                                                )
+                                            }.getOrNull()
+                                        }
+                                        if (reg?.success == true) {
+                                            akiraFolderCapturedAny = true
+                                            progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
+                                            log(
+                                                "SUCESSO [${file.kind.label}] ${entryDl.fileName} " +
+                                                    "(receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}"
+                                            )
+                                        } else {
+                                            progress = progress.copy(failedItems = progress.failedItems + 1)
+                                            log(
+                                                "Falha ao registrar [${file.kind.label}] ${entryDl.fileName}: " +
+                                                    (reg?.message ?: "erro desconhecido")
+                                            )
+                                        }
+                                    }
+                                    is SingleCaptureAttempt.NonPkgSkipped -> {
+                                        log("[Akirabox-Pasta] Ignorado (não é PKG): ${attempt.name}")
+                                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                                    }
+                                    is SingleCaptureAttempt.RateLimited -> {
+                                        log("[Akirabox-Pasta] Limite de taxa em ${entry.fileName}.")
+                                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                                    }
+                                    SingleCaptureAttempt.Failed -> {
+                                        progress = progress.copy(failedItems = progress.failedItems + 1)
+                                    }
+                                }
+                                onProgress(progress)
+                            }
+                            if (file.kind == FileKind.GAME && !akiraFolderCapturedAny) {
+                                baseFailed = true
+                            }
+                            break
+                        }
+                        null -> Unit
                     }
-                    is SingleCaptureAttempt.NonPkgSkipped -> {
-                        log("[${hoster.hostName}] Bypass rápido (não é PKG): ${attempt.name}")
-                        skippedNonPkgAllHosters = true
+
+                    log("Resolvendo Akirabox (${hoster.url}) com origem=$downloadPageUrl...")
+                    when (val attempt = resolveAkiraInWebView(hoster.url, downloadPageUrl)) {
+                        is SingleCaptureAttempt.Success -> {
+                            captured = attempt.download
+                            capturedHosterUrl = hoster.url
+                            skippedNonPkgAllHosters = false
+                            break
+                        }
+                        is SingleCaptureAttempt.NonPkgSkipped -> {
+                            log("[Akirabox] Bypass rápido (não é PKG): ${attempt.name}")
+                            skippedNonPkgAllHosters = true
+                        }
+                        is SingleCaptureAttempt.RateLimited -> {
+                            log("[Akirabox] Limite de taxa detectado (${attempt.reason}).")
+                        }
+                        SingleCaptureAttempt.Failed -> Unit
                     }
-                    SingleCaptureAttempt.Failed -> Unit
                 }
             }
 
+            if (handledViaAkiraFolder) {
+                continue
+            }
+
             if (captured == null) {
-                if (skippedNonPkgAllHosters) {
-                    log("[${file.kind.label}] ${file.name} ignorado (arquivo não-PKG, ex.: .rar/.zip).")
-                    progress = progress.copy(skippedItems = progress.skippedItems + 1)
-                } else {
-                    log("Não foi possível capturar .pkg para [${file.kind.label}] ${file.name}.")
-                    progress = progress.copy(failedItems = progress.failedItems + 1)
+                when {
+                    skippedNonPkgAllHosters -> {
+                        log("[${file.kind.label}] ${file.name} ignorado (arquivo não-PKG, ex.: .rar/.zip).")
+                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                    }
+                    mochaSkippedByCooldown -> {
+                        log("[${file.kind.label}] ${file.name} pulado (Mocha em pausa de 60min e sem Akirabox disponível).")
+                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                    }
+                    else -> {
+                        log("Não foi possível capturar .pkg para [${file.kind.label}] ${file.name}.")
+                        progress = progress.copy(failedItems = progress.failedItems + 1)
+                    }
                 }
                 onProgress(progress)
                 if (file.kind == FileKind.GAME) baseFailed = true
@@ -755,7 +1110,7 @@ class FormiguinhaCatalogCrawler(
             val savedRecipeOk = withContext(Dispatchers.IO) {
                 saveReplayRecipe(
                     originUrl = downloadPageUrl,
-                    hosterUrl = file.mochaUrl ?: file.akiraUrl ?: captured.directUrl,
+                    hosterUrl = capturedHosterUrl ?: file.mochaUrl ?: file.akiraUrl ?: captured.directUrl,
                     hostName = captured.hostUsed
                 )
             }
@@ -944,19 +1299,94 @@ class FormiguinhaCatalogCrawler(
         }
     }
 
+    private fun checkMochaCooldownRemainingMinutes(): Long {
+        val until = mochaCooldownUntilMs
+        if (until <= 0L) return 0L
+        val remainingMs = until - System.currentTimeMillis()
+        if (remainingMs <= 0L) {
+            mochaCooldownUntilMs = 0L
+            if (mochaCooldownLoggedActive) {
+                mochaCooldownLoggedActive = false
+                log("[Mocha] Pausa estratégica de 60min encerrada! Retomando capturas Mocha.")
+            }
+            return 0L
+        }
+        return ((remainingMs + 59_999L) / 60_000L).coerceAtLeast(1L)
+    }
+
+    private fun activateMochaCooldown(reason: String) {
+        val alreadyActive = checkMochaCooldownRemainingMinutes() > 0L
+        mochaCooldownUntilMs = System.currentTimeMillis() + MOCHA_RATE_LIMIT_COOLDOWN_MS
+        mochaCooldownLoggedActive = true
+        if (!alreadyActive) {
+            log(
+                "[Mocha] BLOQUEIO DE TAXA DETECTADO ($reason). " +
+                    "Pausa estratégica de 60min ativada somente nesta execução: links Mocha serão pulados; " +
+                    "jogos com Akirabox continuarão normalmente."
+            )
+        }
+    }
+
+    private fun extractNormalizedVersionTag(text: String): String? {
+        val m = Regex("\\bv?(\\d{1,2})\\.(\\d{1,3})\\b", RegexOption.IGNORE_CASE).find(text) ?: return null
+        val major = m.groupValues[1].toIntOrNull() ?: return null
+        val minor = m.groupValues[2].toIntOrNull() ?: return null
+        return "$major.$minor"
+    }
+
     private fun isFileAlreadyCatalogedWithRecipe(
         postTitle: String,
         originUrl: String,
-        file: DownloadFileEntry
+        file: DownloadFileEntry,
+        sameKindCount: Int = 1
     ): Boolean {
         val cleanOrigin = originUrl.trim().trimEnd('/')
         val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
         val mochaRef = file.mochaUrl?.let { extractMochaToken(it) }
+        val akiraRef = file.akiraUrl?.let { extractAkiraShareId(it) }?.let { "akira:$it" }
         val hasRecipe = recipes.any { r ->
             val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
             val sameMocha = !mochaRef.isNullOrBlank() &&
                 r.mochaRef.trim().equals(mochaRef, ignoreCase = true)
-            sameOrigin || sameMocha
+            val sameAkira = !akiraRef.isNullOrBlank() &&
+                r.mochaRef.trim().equals(akiraRef, ignoreCase = true)
+            sameOrigin || sameMocha || sameAkira
+        }
+        if (!hasRecipe) return false
+
+        val cleanTitle = postTitle.replace(Regex("\\bPS4\\b", RegexOption.IGNORE_CASE), "").trim()
+        val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
+        val matchingItems = items.filter { item ->
+            val sameSource = item.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
+            val sameTitle = cleanTitle.length >= 3 && item.title.contains(cleanTitle, ignoreCase = true)
+            (sameSource || sameTitle) && file.kind.matchesCatalogType(item.type, item.category)
+        }
+        if (matchingItems.isEmpty()) return false
+        if (sameKindCount <= 1) return true
+
+        val expectedVer = extractNormalizedVersionTag("${file.name} ${file.note}")
+        if (!expectedVer.isNullOrBlank()) {
+            return matchingItems.any { item ->
+                val itemVer = extractNormalizedVersionTag("${item.version} ${item.fileName} ${item.title}")
+                itemVer == expectedVer
+            }
+        }
+        return matchingItems.size >= sameKindCount
+    }
+
+    private fun isAkiraFolderEntryAlreadyCataloged(
+        postTitle: String,
+        originUrl: String,
+        entry: AkiraFolderEntry
+    ): Boolean {
+        val cleanOrigin = originUrl.trim().trimEnd('/')
+        val expectedFile = entry.fileName.trim()
+        val expectedRef = "akira:${entry.id}"
+        val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
+        val hasRecipe = recipes.any { r ->
+            val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
+            val sameRef = r.mochaRef.trim().equals(expectedRef, ignoreCase = true)
+            sameOrigin || sameRef
         }
         if (!hasRecipe) return false
 
@@ -965,7 +1395,8 @@ class FormiguinhaCatalogCrawler(
         return items.any { item ->
             val sameSource = item.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
             val sameTitle = cleanTitle.length >= 3 && item.title.contains(cleanTitle, ignoreCase = true)
-            (sameSource || sameTitle) && file.kind.matchesCatalogType(item.type, item.category)
+            val sameFileName = item.fileName.trim().equals(expectedFile, ignoreCase = true)
+            (sameSource || sameTitle) && sameFileName
         }
     }
 
@@ -1100,6 +1531,142 @@ class FormiguinhaCatalogCrawler(
         val segments = uri.pathSegments.filter { it.isNotBlank() }
         val shareIdx = segments.indexOfFirst { it.equals("share", ignoreCase = true) }
         return if (shareIdx >= 0 && shareIdx + 1 < segments.size) segments[shareIdx + 1] else segments.lastOrNull()
+    }
+
+    private fun extractAkiraShareId(url: String): String? {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
+        if (!(uri.host?.lowercase()?.contains("akirabox") == true)) return null
+        val segments = uri.pathSegments.filter { it.isNotBlank() }
+        return segments.firstOrNull { !it.equals("file", ignoreCase = true) && !it.equals("folder", ignoreCase = true) }
+    }
+
+    private fun extractJsonSegmentAfter(text: String, prefix: String, openCh: Char, closeCh: Char): String? {
+        val startIdx = text.indexOf(prefix)
+        if (startIdx < 0) return null
+        val jsonStart = startIdx + prefix.length - 1
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in jsonStart until text.length) {
+            val ch = text[i]
+            if (escaped) {
+                escaped = false
+                continue
+            }
+            if (ch == '\\') {
+                escaped = true
+                continue
+            }
+            if (ch == '"') {
+                inString = !inString
+                continue
+            }
+            if (!inString) {
+                if (ch == openCh) depth++
+                else if (ch == closeCh) {
+                    depth--
+                    if (depth == 0) return text.substring(jsonStart, i + 1)
+                }
+            }
+        }
+        return null
+    }
+
+    private suspend fun inspectAkiraShare(akiraUrl: String): AkiraPrecheck? = withContext(Dispatchers.IO) {
+        try {
+            val conn = (URL(akiraUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+            }
+            val html: String = try {
+                val code = conn.responseCode
+                if (code in 400..499) {
+                    return@withContext AkiraPrecheck.Unavailable("HTTP $code")
+                }
+                if (code !in 200..299) return@withContext null
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
+
+            val normalized = html.replace("\\\"", "\"")
+            if (normalized.contains("\"password\":true", ignoreCase = true)) {
+                return@withContext AkiraPrecheck.Unavailable("protegido por senha")
+            }
+
+            val itemsJson = extractJsonSegmentAfter(normalized, "\"items\":[", '[', ']')
+            if (!itemsJson.isNullOrBlank()) {
+                val arr = runCatching { JSONArray(itemsJson) }.getOrNull()
+                if (arr != null) {
+                    val entries = ArrayList<AkiraFolderEntry>(arr.length())
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val kind = obj.optString("kind", "file").trim()
+                        if (kind.equals("folder", ignoreCase = true)) continue
+                        val id = obj.optString("id", "").trim()
+                        val rawName = obj.optString("name", "").trim()
+                        val ext = obj.optString("extension", "").trim().trimStart('.')
+                        if (id.isBlank() || rawName.isBlank()) continue
+                        val fullName = if (ext.isNotBlank() && !rawName.endsWith(".$ext", ignoreCase = true)) {
+                            "$rawName.$ext"
+                        } else {
+                            rawName
+                        }
+                        val isPkg = fullName.lowercase().endsWith(".pkg")
+                        entries.add(AkiraFolderEntry(id = id, fileName = fullName, isPkg = isPkg))
+                    }
+                    val pkgEntries = entries.filter { it.isPkg }
+                    val rawTitle = runCatching { Jsoup.parse(html).title() }.getOrDefault("").trim()
+                    val folderName = rawTitle
+                        .replace(Regex("\\s*[-|]\\s*Akirabox.*$", RegexOption.IGNORE_CASE), "")
+                        .trim()
+                        .ifBlank { "Pasta Akirabox" }
+                    return@withContext AkiraPrecheck.Folder(
+                        folderName = folderName,
+                        totalFiles = entries.size,
+                        pkgEntries = pkgEntries,
+                        skippedNonPkgCount = (entries.size - pkgEntries.size).coerceAtLeast(0)
+                    )
+                }
+            }
+
+            val fileJson = extractJsonSegmentAfter(normalized, "\"file\":{", '{', '}')
+            if (!fileJson.isNullOrBlank()) {
+                val obj = runCatching { JSONObject(fileJson) }.getOrNull()
+                if (obj != null) {
+                    val rawName = obj.optString("name", "").trim()
+                    val ext = obj.optString("extension", "").trim().trimStart('.')
+                    val fullName = when {
+                        rawName.isBlank() -> ""
+                        ext.isNotBlank() && !rawName.endsWith(".$ext", ignoreCase = true) -> "$rawName.$ext"
+                        else -> rawName
+                    }
+                    val isPkg = fullName.isBlank() || !hasNonPkgExtension(fullName)
+                    return@withContext AkiraPrecheck.SingleFile(fileName = fullName, isPkg = isPkg)
+                }
+            }
+
+            val doc = runCatching { Jsoup.parse(html) }.getOrNull()
+            val titleLower = doc?.title()?.lowercase().orEmpty()
+            val bodyLower = doc?.body()?.text()?.lowercase().orEmpty()
+            if (titleLower == "not found" || titleLower.contains("404") || titleLower.contains("file not found") || titleLower.contains("page not found") || titleLower.contains("not found - akira") || titleLower.contains("not found | akira") ||
+                bodyLower.contains("this file is unavailable") ||
+                bodyLower.contains("file was removed") ||
+                bodyLower.contains("has been deleted") ||
+                bodyLower.contains("this folder is unavailable")
+            ) {
+                return@withContext AkiraPrecheck.Unavailable("link indisponível")
+            }
+
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private suspend fun fetchHtmlWithRetry(url: String, referer: String? = null): String? {
@@ -1494,6 +2061,10 @@ class FormiguinhaCatalogCrawler(
                     turnstileAlreadyOpen = true
                     break
                 }
+                if (probe == "RATE_LIMITED") {
+                    outcomeDeferred.complete(WebViewOutcome.RateLimited("Slow down a little"))
+                    break
+                }
                 if (probe == "UNAVAILABLE") {
                     outcomeDeferred.complete(WebViewOutcome.Unavailable("Link Unavailable / Share not found"))
                     break
@@ -1538,6 +2109,10 @@ class FormiguinhaCatalogCrawler(
                     if (elapsedAfterClicks % 2_500L == 0L) {
                         val probe = evaluateJs(webView, PROBE_HOSTER_BUTTON_JS)
                         when {
+                            probe == "RATE_LIMITED" -> {
+                                outcomeDeferred.complete(WebViewOutcome.RateLimited("Slow down a little"))
+                                break
+                            }
                             probe == "TURNSTILE_OPEN" -> {
                                 if (!loggedModal) {
                                     loggedModal = true
@@ -1565,6 +2140,10 @@ class FormiguinhaCatalogCrawler(
                     val diag = evaluateJs(webView, INSPECT_MOCHA_DOM_JS)
                     log("Falha em $hostName: Tempo esgotado aguardando .pkg. Diag=$diag")
                     SingleCaptureAttempt.Failed
+                }
+                is WebViewOutcome.RateLimited -> {
+                    log("[$hostName] Limite de taxa detectado na página: ${outcome.reason}")
+                    SingleCaptureAttempt.RateLimited(outcome.reason)
                 }
                 is WebViewOutcome.Unavailable -> {
                     log("[$hostName] Página retornou: ${outcome.reason}")
@@ -1600,6 +2179,359 @@ class FormiguinhaCatalogCrawler(
             throw e
         } catch (e: Exception) {
             log("Erro em $hostName: ${e.message ?: "falha no WebView"}")
+            SingleCaptureAttempt.Failed
+        } finally {
+            withContext(NonCancellable) {
+                runCatching {
+                    webView.stopLoading()
+                    (webView.parent as? FrameLayout)?.removeView(webView)
+                    webView.destroy()
+                }
+            }
+        }
+    }
+
+    private fun dispatchNativeTapOnWebView(webView: WebView, coordsCsv: String) {
+        val parts = coordsCsv.split(',')
+        if (parts.size != 2) return
+        val x = parts[0].trim().toFloatOrNull() ?: return
+        val y = parts[1].trim().toFloatOrNull() ?: return
+        if (x <= 0f || y <= 0f) return
+        val w = webView.width.takeIf { it > 0 }?.toFloat() ?: 1080f
+        val h = webView.height.takeIf { it > 0 }?.toFloat() ?: 1920f
+        val clampedX = x.coerceIn(4f, w - 4f)
+        val clampedY = y.coerceIn(4f, h - 4f)
+        val downTime = SystemClock.uptimeMillis()
+        val downEvent = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, clampedX, clampedY, 0)
+        val upEvent = MotionEvent.obtain(downTime, downTime + 45L, MotionEvent.ACTION_UP, clampedX, clampedY, 0)
+        try {
+            webView.dispatchTouchEvent(downEvent)
+            webView.dispatchTouchEvent(upEvent)
+        } finally {
+            downEvent.recycle()
+            upEvent.recycle()
+        }
+    }
+
+    private suspend fun resolveAkiraInWebView(
+        akiraUrl: String,
+        originUrl: String
+    ): SingleCaptureAttempt = withContext(Dispatchers.Main) {
+        val outcomeDeferred = CompletableDeferred<WebViewOutcome>()
+        val pageLoading = AtomicBoolean(true)
+        val hasOriginHopped = AtomicBoolean(false)
+        val originHost = runCatching { Uri.parse(originUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val targetHost = runCatching { Uri.parse(akiraUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val normalizedOrigin = originUrl.trim().trimEnd('/')
+        var currentPageUrl = akiraUrl
+
+        val hostContainer = hostContainerProvider()
+        val webContext = hostContainer?.context ?: appContext
+        val webView = WebView(webContext)
+
+        fun completeDownload(url: String, contentDisposition: String? = null) {
+            if (outcomeDeferred.isCompleted) return
+            val clean = url.trim()
+            if (!clean.startsWith("http://", ignoreCase = true) &&
+                !clean.startsWith("https://", ignoreCase = true)
+            ) return
+            if (clean.contains("probe=1", ignoreCase = true)) return
+            if (clean.contains("hyperdownloadmanager.com", ignoreCase = true)) return
+
+            if (isNonPkgDownload(clean, contentDisposition)) {
+                val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
+                outcomeDeferred.complete(WebViewOutcome.NonPkg(hint))
+                return
+            }
+            outcomeDeferred.complete(WebViewOutcome.Captured(clean, contentDisposition))
+        }
+
+        try {
+            configureHosterWebView(webView, hostContainer, webContext)
+
+            webView.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                    val msg = consoleMessage.message().orEmpty()
+                    if ((msg.contains("turnstile", true) && !msg.contains("report-only", true)) ||
+                        msg.contains("verification failed", true)
+                    ) {
+                        log("[Akirabox][JS] $msg")
+                    }
+                    return true
+                }
+
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean = false
+            }
+
+            webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                if (url.isNullOrBlank()) return@setDownloadListener
+                if (url.contains("hyperdownloadmanager.com", ignoreCase = true)) return@setDownloadListener
+                log("[Akirabox] DownloadListener disparado: $url")
+                if (isNonPkgDownload(url, contentDisposition) ||
+                    looksLikePkgUrl(url, contentDisposition) ||
+                    url.contains("/download", ignoreCase = true) ||
+                    mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
+                ) {
+                    completeDownload(url, contentDisposition)
+                }
+            }
+
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val reqUrl = request?.url?.toString()?.trim().orEmpty()
+                    if (request?.isForMainFrame == true &&
+                        normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        reqUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        val safeHref = org.jsoup.nodes.Entities.escape(akiraUrl)
+                        val hopHtml = """
+                            <!DOCTYPE html>
+                            <html>
+                            <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
+                            <body><a id="gt_hop" href="$safeHref">Download</a></body>
+                            </html>
+                        """.trimIndent()
+                        return WebResourceResponse(
+                            "text/html",
+                            "UTF-8",
+                            200,
+                            "OK",
+                            mapOf("Cache-Control" to "no-store"),
+                            ByteArrayInputStream(hopHtml.toByteArray(Charsets.UTF_8))
+                        )
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val urlString = request?.url?.toString()?.trim().orEmpty()
+                    if (urlString.isBlank()) return false
+                    if (urlString.contains("hyperdownloadmanager.com", ignoreCase = true)) {
+                        log("[Akirabox] Anúncio bloqueado: $urlString")
+                        return true
+                    }
+                    if (isNonPkgDownload(urlString)) {
+                        completeDownload(urlString)
+                        return true
+                    }
+                    if (looksLikePkgUrl(urlString)) {
+                        completeDownload(urlString)
+                        return true
+                    }
+                    if (request?.isForMainFrame == false) return false
+                    if (!isDomainPermitted(urlString, originHost, targetHost)) {
+                        log("[Akirabox] Popup/anúncio bloqueado: $urlString")
+                        return true
+                    }
+                    return false
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    pageLoading.set(true)
+                    val safeUrl = url.orEmpty()
+                    if (safeUrl.contains("hyperdownloadmanager.com", ignoreCase = true)) {
+                        view?.stopLoading()
+                        return
+                    }
+                    if (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl)) {
+                        completeDownload(safeUrl)
+                        view?.stopLoading()
+                        return
+                    }
+                    if (safeUrl.isNotBlank() && !isDomainPermitted(safeUrl, originHost, targetHost)) {
+                        view?.stopLoading()
+                        if (currentPageUrl.isNotBlank() && view?.url != currentPageUrl) {
+                            view?.loadUrl(currentPageUrl)
+                        }
+                    }
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    val safeUrl = url.orEmpty()
+                    if (normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        safeUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        hasOriginHopped.set(true)
+                        pageLoading.set(true)
+                        view?.evaluateJavascript(
+                            "(function(){ var a=document.getElementById('gt_hop'); if(a){ a.click(); } })();",
+                            null
+                        )
+                        return
+                    }
+
+                    pageLoading.set(false)
+                    if (safeUrl.isNotBlank() &&
+                        !looksLikePkgUrl(safeUrl) &&
+                        !safeUrl.trimEnd('/').endsWith("/downloads", ignoreCase = true) &&
+                        isDomainPermitted(safeUrl, originHost, targetHost)
+                    ) {
+                        currentPageUrl = safeUrl
+                    }
+                    view?.evaluateJavascript(
+                        "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
+                        null
+                    )
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        pageLoading.set(false)
+                    }
+                }
+            }
+
+            if (normalizedOrigin.startsWith("http")) {
+                webView.loadUrl(originUrl)
+            } else {
+                hasOriginHopped.set(true)
+                webView.loadUrl(akiraUrl)
+            }
+
+            var waitLoadMs = 0L
+            while ((pageLoading.get() || !hasOriginHopped.get()) &&
+                waitLoadMs < 15_000L &&
+                !outcomeDeferred.isCompleted
+            ) {
+                currentCoroutineContext().ensureActive()
+                delay(300L)
+                waitLoadMs += 300L
+            }
+
+            var elapsed = 0L
+            var loggedVerify = false
+            var loggedCountdown = false
+            var lastAlertLogged = ""
+            var clickedReadyOnce = false
+
+            while (elapsed < AKIRA_WAIT_TIMEOUT_MS && !outcomeDeferred.isCompleted) {
+                currentCoroutineContext().ensureActive()
+                val probe = evaluateJs(webView, PROBE_AKIRA_JS)
+                when {
+                    probe == "RATE_LIMITED" -> {
+                        outcomeDeferred.complete(WebViewOutcome.RateLimited("Slow down a little"))
+                        break
+                    }
+                    probe == "UNAVAILABLE" -> {
+                        outcomeDeferred.complete(WebViewOutcome.Unavailable("Arquivo Akirabox indisponível"))
+                        break
+                    }
+                    probe.startsWith("READY_URL|") -> {
+                        val directHref = probe.removePrefix("READY_URL|").trim()
+                        log("[Akirabox] Link download-ready capturado em a#download.")
+                        completeDownload(directHref)
+                        break
+                    }
+                    probe == "READY_CLICK" && !clickedReadyOnce -> {
+                        clickedReadyOnce = true
+                        val clickRes = evaluateJs(webView, CLICK_AKIRA_DOWNLOAD_JS)
+                        log("[Akirabox] Clique em a#download liberado: $clickRes")
+                    }
+                    probe.startsWith("ALERT|") -> {
+                        val alertMsg = probe.removePrefix("ALERT|").trim()
+                        if (alertMsg != lastAlertLogged) {
+                            lastAlertLogged = alertMsg
+                            log("[Akirabox] Alerta na página: $alertMsg")
+                        }
+                        val lowerAlert = alertMsg.lowercase()
+                        if (lowerAlert.contains("unavailable") ||
+                            lowerAlert.contains("not found") ||
+                            lowerAlert.contains("deleted") ||
+                            lowerAlert.contains("expired")
+                        ) {
+                            outcomeDeferred.complete(WebViewOutcome.Unavailable(alertMsg))
+                            break
+                        }
+                    }
+                    probe == "NEED_VERIFY" -> {
+                        if (!loggedVerify) {
+                            loggedVerify = true
+                            log("[Akirabox] #download-button focado; aguardando verificação Turnstile...")
+                        }
+                        if (elapsed == 8_000L || elapsed == 20_000L) {
+                            val coords = evaluateJs(webView, GET_AKIRA_TURNSTILE_TAP_COORDS_JS)
+                            if (coords.isNotBlank()) {
+                                log("[Akirabox] Toque auxiliar no widget Turnstile ($coords)...")
+                                dispatchNativeTapOnWebView(webView, coords)
+                            }
+                        }
+                    }
+                    probe == "COUNTDOWN" -> {
+                        if (!loggedCountdown) {
+                            loggedCountdown = true
+                            log("[Akirabox] Turnstile validado; gerando link de download...")
+                        }
+                    }
+                }
+                delay(500L)
+                elapsed += 500L
+            }
+
+            val outcome = if (outcomeDeferred.isCompleted) outcomeDeferred.await() else null
+            when (outcome) {
+                null -> {
+                    val diag = evaluateJs(webView, INSPECT_AKIRA_DOM_JS)
+                    log("Falha em Akirabox: Tempo esgotado aguardando a#download.download-ready. Diag=$diag")
+                    SingleCaptureAttempt.Failed
+                }
+                is WebViewOutcome.RateLimited -> {
+                    log("[Akirabox] Limite de taxa detectado: ${outcome.reason}")
+                    SingleCaptureAttempt.RateLimited(outcome.reason)
+                }
+                is WebViewOutcome.Unavailable -> {
+                    log("[Akirabox] Página retornou: ${outcome.reason}")
+                    SingleCaptureAttempt.Failed
+                }
+                is WebViewOutcome.NonPkg -> {
+                    SingleCaptureAttempt.NonPkgSkipped(outcome.fileNameOrUrl)
+                }
+                is WebViewOutcome.Captured -> {
+                    runCatching { CookieManager.getInstance().flush() }
+                    val resolvedUrl = resolveDirectRedirectUrl(outcome.url, currentPageUrl)
+                    val dispName = extractFilenameFromDisposition(outcome.contentDisposition)
+                    val guessed = URLUtil.guessFileName(resolvedUrl, outcome.contentDisposition, null).trim()
+                    val finalName = dispName.takeIf { it.isNotBlank() }
+                        ?: guessed.takeIf { it.isNotBlank() && it != "download.bin" }
+                        ?: Uri.parse(resolvedUrl).lastPathSegment?.substringBefore('?')?.takeIf { it.isNotBlank() }
+                        ?: "download.pkg"
+
+                    if (hasNonPkgExtension(finalName) || hasNonPkgExtension(resolvedUrl)) {
+                        SingleCaptureAttempt.NonPkgSkipped(finalName)
+                    } else {
+                        SingleCaptureAttempt.Success(
+                            CapturedDownload(
+                                directUrl = resolvedUrl,
+                                fileName = finalName,
+                                hostUsed = "Akirabox"
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Erro em Akirabox: ${e.message ?: "falha no WebView"}")
             SingleCaptureAttempt.Failed
         } finally {
             withContext(NonCancellable) {
@@ -1815,6 +2747,10 @@ class FormiguinhaCatalogCrawler(
                     folderAvailable = true
                     break
                 }
+                if (probe == "RATE_LIMITED") {
+                    activateMochaCooldown("Slow down a little (pasta)")
+                    return@withContext progress.copy(skippedItems = progress.skippedItems + pendingEntries.size)
+                }
                 if (probe == "UNAVAILABLE") {
                     log("[Mocha-Pasta] Pasta indisponível ou vazia.")
                     return@withContext progress.copy(failedItems = progress.failedItems + 1)
@@ -1890,6 +2826,10 @@ class FormiguinhaCatalogCrawler(
                         if (elapsed % 2_500L == 0L) {
                             val probe = evaluateJs(webView, PROBE_FOLDER_READY_JS)
                             when {
+                                probe == "RATE_LIMITED" -> {
+                                    entryDeferred.complete(WebViewOutcome.RateLimited("Slow down a little (pasta)"))
+                                    break
+                                }
                                 probe == "TURNSTILE_OPEN" -> {
                                     if (!loggedModal) {
                                         loggedModal = true
@@ -1944,6 +2884,13 @@ class FormiguinhaCatalogCrawler(
                     is WebViewOutcome.NonPkg -> {
                         log("[Mocha-Pasta] Ignorado (não é PKG): ${outcome.fileNameOrUrl}")
                         progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                    }
+                    is WebViewOutcome.RateLimited -> {
+                        activateMochaCooldown(outcome.reason)
+                        val remainingInFolder = pendingEntries.size - idx
+                        progress = progress.copy(skippedItems = progress.skippedItems + remainingInFolder)
+                        onProgress(progress)
+                        break
                     }
                     else -> {
                         log("[Mocha-Pasta] Timeout/falha em ${entry.fileName}; seguindo para o próximo.")
@@ -2006,10 +2953,10 @@ class FormiguinhaCatalogCrawler(
             ),
             RecordedWebStep(
                 pageUrl = hosterUrl,
-                selector = "button[title=\"Download\"], button, a",
-                text = buttonText,
+                selector = if (hostLower.contains("akira")) "#download, a.download-ready, a.download-button" else "button[title=\"Download\"], button, a",
+                text = if (hostLower.contains("akira") && buttonText == "Download file") "Download" else buttonText,
                 href = "",
-                tag = "button",
+                tag = if (hostLower.contains("akira")) "a" else "button",
                 elementIndex = -1,
                 expectedNextHost = ""
             )
