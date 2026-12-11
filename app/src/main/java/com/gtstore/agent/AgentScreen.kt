@@ -61,7 +61,6 @@ private const val AGENT_CTX = 4096
 private const val AGENT_BATCH = 512
 private const val AGENT_THREADS = 4
 private const val AGENT_MAX_TOKENS = 220
-private const val AGENT_START_URL = "https://www.superpsx.com/category/ps4/"
 
 private val DEFAULT_AGENT_HOSTS = listOf(
     "superpsx.com",
@@ -74,26 +73,6 @@ private class AskState(
     val positiveLabel: String,
     val answer: CompletableDeferred<Boolean>
 )
-
-private fun buildCatalogSummaryForAgent(
-    catalogManager: CatalogManager,
-    maxItems: Int = 5
-): String {
-    val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
-    if (items.isEmpty()) {
-        return "Catálogo atual: vazio (nenhum jogo, update ou DLC cadastrado ainda)."
-    }
-
-    val preview = items.takeLast(maxItems).joinToString("\n") { item ->
-        val src = item.sourceUrl.takeIf { it.isNotBlank() }?.let { " | origem: $it" }.orEmpty()
-        "- [${item.type}] ${item.title} (${item.contentId}, v=${item.version.ifBlank { "-" }})$src"
-    }
-
-    val omitted = (items.size - maxItems).coerceAtLeast(0)
-    val extraNote = if (omitted > 0) "\n(+$omitted itens anteriores omitidos por limite de contexto)" else ""
-
-    return "Itens já existentes no catálogo (${items.size} no total) — evite duplicar ou cadastrar o que já consta aqui:\n$preview$extraNote"
-}
 
 @Composable
 fun AgentScreen(modifier: Modifier = Modifier) {
@@ -147,6 +126,12 @@ fun AgentScreen(modifier: Modifier = Modifier) {
         val fileName = resolveDisplayName(uri)
         LocalAIEngine.persistModelUri(appContext, uri, fileName)
         scope.launch {
+            val st = LocalAIEngine.status.value
+            if (st.nCtx != AGENT_CTX || st.nBatch != AGENT_BATCH || st.nThreads != AGENT_THREADS) {
+                LocalAIEngine.updateRuntimeConfig(
+                    appContext, nCtx = AGENT_CTX, nThreads = AGENT_THREADS, nBatch = AGENT_BATCH
+                )
+            }
             appendLog("A copiar e a carregar o modelo: $fileName…")
             val loaded = LocalAIEngine.ensureModelLoaded(appContext)
             appendLog(
@@ -185,40 +170,47 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                 appendLog("Allowlist ativa: ${Allowlist.hosts().joinToString(", ")}")
 
                 val st = LocalAIEngine.status.value
-                val configChanged = st.nCtx != AGENT_CTX || st.nBatch != AGENT_BATCH || st.nThreads != AGENT_THREADS
-                if (configChanged) {
+                if (st.nCtx != AGENT_CTX || st.nBatch != AGENT_BATCH || st.nThreads != AGENT_THREADS) {
                     LocalAIEngine.updateRuntimeConfig(
                         appContext, nCtx = AGENT_CTX, nThreads = AGENT_THREADS, nBatch = AGENT_BATCH
                     )
                 }
-                val alreadyReady = !configChanged &&
-                    st.state.name.equals("READY", ignoreCase = true) &&
-                    st.displayName.isNotBlank()
-
-                if (alreadyReady) {
-                    appendLog("Modelo já carregado (${st.displayName}).")
-                } else {
-                    appendLog("A carregar o modelo…")
-                    if (!LocalAIEngine.ensureModelLoaded(appContext)) {
-                        appendLog("Modelo não carregou: ${LocalAIEngine.status.value.detail}")
-                        return@launch
-                    }
+                appendLog("A carregar o modelo…")
+                if (!LocalAIEngine.ensureModelLoaded(appContext)) {
+                    appendLog("Modelo não carregou: ${LocalAIEngine.status.value.detail}")
+                    return@launch
                 }
+
+                val selectedFormat = chatFormatForModel(LocalAIEngine.status.value.displayName)
+                appendLog("Formato de chat: ${selectedFormat::class.simpleName}")
+
+                var discoveredSourceUrl: String? = runCatching {
+                    catalogManager.getAll().firstOrNull {
+                        it.title.contains(task, ignoreCase = true) && it.sourceUrl.isNotBlank()
+                    }?.sourceUrl
+                }.getOrNull()
 
                 var currentStage: FormiguinhaStage? = FormiguinhaStage.BASE
                 var completedAnyStage = false
 
                 while (currentStage != null) {
                     val stage = currentStage
-                    val stageTask = FormiguinhaTask(title = task, stage = stage)
+                    val stageTask = FormiguinhaTask(
+                        title = task,
+                        sourceUrl = discoveredSourceUrl,
+                        stage = stage
+                    )
                     val recipeHint = WebActionRecorder.buildAdaptiveModelHint(appContext)
-                    val baseStageGoal = FormiguinhaPlanner.buildStageGoal(
+                    val fullGoal = FormiguinhaPlanner.buildStageGoal(
                         task = stageTask,
                         catalogManager = catalogManager,
                         recipeModelHint = recipeHint
                     )
-                    val catalogSummary = buildCatalogSummaryForAgent(catalogManager, maxItems = 5)
-                    val fullGoal = "$baseStageGoal\n\n$catalogSummary"
+                    val stageStartUrl = when {
+                        !discoveredSourceUrl.isNullOrBlank() -> discoveredSourceUrl!!
+                        task.startsWith("https://", ignoreCase = true) -> task
+                        else -> FormiguinhaPlanner.buildSearchUrl(task)
+                    }
 
                     val baseLlm = LocalAgentLlm(
                         context = appContext,
@@ -242,11 +234,11 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                     val loop = AgentLoop(
                         llm = llmBridge,
                         browser = controller,
-                        format = Phi4Format
+                        format = selectedFormat
                     )
 
                     var stageSucceeded = false
-                    loop.run(fullGoal, startUrl = AGENT_START_URL)
+                    loop.run(fullGoal, startUrl = stageStartUrl)
                         .catch { e ->
                             appendLog("Erro na execução: ${e.message ?: "falha desconhecida"}")
                         }
@@ -283,7 +275,20 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                             }
                         }
 
-                    currentStage = if (autoChainStages && stageSucceeded) {
+                    if (!controller.lastSavedSourceUrl.isNullOrBlank()) {
+                        discoveredSourceUrl = controller.lastSavedSourceUrl
+                    }
+
+                    val baseFound = stage != FormiguinhaStage.BASE ||
+                        controller.savedRecipesInRun > 0 ||
+                        runCatching {
+                            catalogManager.getAll().any {
+                                it.title.contains(task, ignoreCase = true) &&
+                                    (it.type.equals("GAME", true) || it.category.equals("gd", true))
+                            }
+                        }.getOrDefault(false)
+
+                    currentStage = if (autoChainStages && stageSucceeded && baseFound) {
                         stage.next()
                     } else {
                         null
