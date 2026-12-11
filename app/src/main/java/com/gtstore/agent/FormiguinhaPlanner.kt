@@ -23,10 +23,21 @@ data class FormiguinhaTask(
 
 object FormiguinhaPlanner {
 
+    fun buildSearchUrl(title: String): String {
+        val cleanQuery = title
+            .replace(Regex("\\bPS4\\b", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .ifBlank { title.trim() }
+        val encodedQuery = runCatching {
+            URLEncoder.encode(cleanQuery, "UTF-8")
+        }.getOrDefault(cleanQuery.replace(" ", "+"))
+        return "https://www.superpsx.com/?s=$encodedQuery"
+    }
+
     fun buildStageGoal(
         task: FormiguinhaTask,
         catalogManager: CatalogManager,
-        maxCatalogItems: Int = 10,
+        maxCatalogItems: Int = 6,
         recipeModelHint: String = ""
     ): String {
         val existing = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
@@ -52,42 +63,32 @@ object FormiguinhaPlanner {
             val sample = relatedItems.takeLast(maxCatalogItems).joinToString(" | ") {
                 "${it.title} [${it.type} v${it.version.ifBlank { "-" }}]"
             }
-            "Registros já salvos para este jogo (evite duplicar): $sample"
+            "Registros já salvos para este jogo (não duplicar): $sample"
         }
 
-        val cleanQuery = task.title
-            .replace(Regex("\\bPS4\\b", RegexOption.IGNORE_CASE), "")
-            .trim()
-            .ifBlank { task.title.trim() }
-        val encodedQuery = runCatching {
-            URLEncoder.encode(cleanQuery, "UTF-8")
-        }.getOrDefault(cleanQuery.replace(" ", "+"))
-        val searchUrl = "https://www.superpsx.com/?s=$encodedQuery"
-
+        val searchUrl = buildSearchUrl(task.title)
         val targetHint = if (!task.sourceUrl.isNullOrBlank()) {
-            "Abra ou localize a página do jogo em ${task.sourceUrl} (ou use open em $searchUrl)."
+            "Página do jogo já localizada: ${task.sourceUrl}."
         } else {
-            "A página inicial já abre em https://www.superpsx.com/category/ps4/. " +
-                "Procure \"${task.title}\" nos links/textos listados. Se NÃO aparecer na lista atual, NÃO chute [ref] inexistentes e NÃO clique em [ref] aleatórios de menu: chame open em \"$searchUrl\" para buscar o jogo diretamente!"
+            "A página inicial já abre na busca $searchUrl. Se o jogo aparecer nos resultados, clique no post dele; se não houver resultados (ou 'Nothing Found'), tente no máximo uma busca mais curta com open ou finalize com finish."
         }
 
         val stageInstruction = when (task.stage) {
             FormiguinhaStage.BASE ->
-                "Foque EXCLUSIVAMENTE no JOGO BASE (PKG). Use apenas um [ref] que exista na leitura atual. Primeiro abra o post do jogo, clique em Download, depois clique no link do host (Mocha / Akirabox) do jogo base e siga até o destino final (.pkg). NÃO chame save_recipe nem finish antes dos cliques chegarem ao destino."
+                "Etapa: JOGO BASE (PKG). Fluxo: post do jogo -> Download -> link do host (Mocha/Akirabox) do jogo base -> seguir até detectar .pkg -> save_recipe -> finish. Se o jogo não existir no site, use finish imediatamente."
             FormiguinhaStage.UPDATE ->
-                "Foque EXCLUSIVAMENTE no UPDATE MAIS ATUAL disponível para \"${task.title}\". Use apenas um [ref] que exista na leitura atual. Abra o post do jogo -> Download -> link do host da versão de update mais recente até o destino final. NÃO chame save_recipe antes de clicar até o destino (só use finish direto se confirmar na página que não existe update)."
+                "Etapa: UPDATE MAIS ATUAL de \"${task.title}\". Fluxo: Download -> host do update mais recente -> seguir até .pkg -> save_recipe -> finish. Se confirmar que não existe update, use finish."
             FormiguinhaStage.DLC ->
-                "Foque EXCLUSIVAMENTE nas DLCs disponíveis para \"${task.title}\". Use apenas um [ref] que exista na leitura atual. Abra o post do jogo -> Download -> link do host da DLC disponível até o destino final. NÃO chame save_recipe antes de clicar até o destino (só use finish direto se confirmar na página que não existem DLCs)."
+                "Etapa: DLCs de \"${task.title}\". Fluxo: Download -> host da DLC -> seguir até .pkg -> save_recipe -> finish. Se confirmar que não existem DLCs, use finish."
         }
 
         return buildString {
-            append("Modo formiguinha (um passo por turno, sem pular etapas).\n")
-            append("Domínios autorizados: superpsx.com, mocha.my, akirabox.com\n")
-            append("Título alvo: ${task.title} | Etapa atual: ${task.stage.label}\n")
+            append("Modo formiguinha (1 passo por turno).\n")
+            append("Alvo: ${task.title} | ${task.stage.label}\n")
             append(targetHint).append("\n")
             append(stageInstruction).append("\n")
             if (alreadyHasStage) {
-                append("Aviso: já existe um registro semelhante para ${task.stage.label} no catálogo — confirme na página se há versão nova antes de salvar, ou finalize com finish.\n")
+                append("Aviso: já existe registro para ${task.stage.label}; só salve se houver versão mais nova.\n")
             }
             append(catalogHint)
             if (recipeModelHint.isNotBlank()) {
