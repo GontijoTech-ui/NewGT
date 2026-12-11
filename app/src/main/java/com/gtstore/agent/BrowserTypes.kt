@@ -21,6 +21,7 @@ data class PageSnapshot(
     val scrollMax: Int,
     val rawLastAction: JSONObject? = null
 ) {
+    /** Formato compacto para o modelo: poucos tokens, referências numéricas sem cortar o fim do .pkg. */
     fun format(): String {
         val els = elements.joinToString("\n") { e ->
             val kind = when {
