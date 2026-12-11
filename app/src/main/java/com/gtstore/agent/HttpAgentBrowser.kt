@@ -90,7 +90,8 @@ class HttpAgentBrowser(
         private const val INITIAL_PRE_CLICK_DELAY_MS = 5_000L
         private const val CONSECUTIVE_CLICK_COUNT = 3
         private const val CONSECUTIVE_CLICK_INTERVAL_MS = 1_500L
-        private const val POST_CLICKS_WAIT_MS = 20_000L
+        private const val POST_CLICKS_WAIT_MS = 22_000L
+        private const val MAX_EXTRA_RECOVERY_CLICKS = 2
         private const val MAX_ELEMENTS_IN_SNAPSHOT = 60
         private const val MAX_TEXT_CHARS = 3200
         private const val PAGE_LINE_WINDOW = 22
@@ -122,12 +123,12 @@ class HttpAgentBrowser(
                 const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"]'))
                     .filter(isVisible);
                 const exactBtn = candidates.find(el => {
-                    const txt = (el.innerText || el.textContent || el.value || '').trim().toLowerCase();
+                    const txt = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
                     return txt === 'download file' || txt === 'download' || txt === 'free download' || txt === 'start download' || txt === 'download now' || txt === 'baixar';
                 });
                 if (exactBtn) return 'READY';
                 const looseBtn = candidates.find(el => {
-                    const txt = (el.innerText || el.textContent || el.value || '').trim().toLowerCase();
+                    const txt = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
                     const href = (el.getAttribute('href') || '').toLowerCase();
                     const title = (el.getAttribute('title') || '').toLowerCase();
                     if (title.includes('download manager') || title.includes('direct link')) return false;
@@ -227,21 +228,21 @@ class HttpAgentBrowser(
         lastSavedSourceUrl = null
     }
 
-    override suspend fun execute(action: AgentAction): BrowserResult {
+    override suspend fun execute(action: AgentAction): BrowserResult = withContext(Dispatchers.IO) {
         if (action is AgentAction.SaveRecipe) {
-            return executeSaveRecipe(action.sourceUrl)
+            return@withContext executeSaveRecipe(action.sourceUrl)
         }
         if (action is AgentAction.Finish) {
             val currentUrl = currentEntry?.url.orEmpty()
-            return BrowserResult.Page(action.summary, currentUrl, null, currentEntry?.scrollOffset ?: 0)
+            return@withContext BrowserResult.Page(action.summary, currentUrl, null, currentEntry?.scrollOffset ?: 0)
         }
 
         if (actions >= BrowserPolicy.MAX_ACTIONS_PER_RUN) {
-            return BrowserResult.Error("Limite de ${BrowserPolicy.MAX_ACTIONS_PER_RUN} ações atingido.")
+            return@withContext BrowserResult.Error("Limite de ${BrowserPolicy.MAX_ACTIONS_PER_RUN} ações atingido.")
         }
         actions++
 
-        return when (action) {
+        when (action) {
             is AgentAction.Open -> handleOpen(action.url)
             is AgentAction.Read -> handleRead()
             is AgentAction.Click -> handleClick(action.ref)
@@ -259,7 +260,10 @@ class HttpAgentBrowser(
         val url = uri.toString()
 
         if (!Allowlist.isAllowed(url)) {
-            if (!askUser("O agente quer abrir ${uri.host}, que não estava no pedido.", "Permitir site")) {
+            val approved = withContext(Dispatchers.Main) {
+                askUser("O agente quer abrir ${uri.host}, que não estava no pedido.", "Permitir site")
+            }
+            if (!approved) {
                 return BrowserResult.Error("Usuário bloqueou ${uri.host}.")
             }
             Allowlist.allow(uri.host)
@@ -283,7 +287,10 @@ class HttpAgentBrowser(
 
         if (BrowserPolicy.isRiskyElement(target.element)) {
             val label = target.element.label.ifBlank { "elemento #$ref" }
-            if (!askUser("Clicar em \"$label\"?", "Continuar")) {
+            val approved = withContext(Dispatchers.Main) {
+                askUser("Clicar em \"$label\"?", "Continuar")
+            }
+            if (!approved) {
                 return BrowserResult.Error("Usuário cancelou clique em \"$label\".")
             }
         }
@@ -305,7 +312,10 @@ class HttpAgentBrowser(
 
         val targetUri = BrowserPolicy.parseHttpsUrl(actionUrl)
         if (targetUri != null && !Allowlist.isAllowed(actionUrl) && !isKnownDownloadHoster(actionUrl)) {
-            if (!askUser("O link [$ref] aponta para ${targetUri.host}. Permitir?", "Permitir")) {
+            val approved = withContext(Dispatchers.Main) {
+                askUser("O link [$ref] aponta para ${targetUri.host}. Permitir?", "Permitir")
+            }
+            if (!approved) {
                 return BrowserResult.Error("Domínio ${targetUri.host} bloqueado pelo usuário.")
             }
             Allowlist.allow(targetUri.host)
@@ -321,7 +331,10 @@ class HttpAgentBrowser(
             ?: return BrowserResult.Error("Campo [$ref] não encontrado.")
 
         if (target.element.sensitive || (lastSnapshot?.let { BrowserPolicy.pageHasSensitiveFields(it) } == true && submit)) {
-            if (!askUser("Enviar dados no formulário da página?", "Confirmar envio")) {
+            val approved = withContext(Dispatchers.Main) {
+                askUser("Enviar dados no formulário da página?", "Confirmar envio")
+            }
+            if (!approved) {
                 return BrowserResult.Error("Usuário cancelou envio.")
             }
         }
@@ -589,7 +602,7 @@ class HttpAgentBrowser(
         }
     }
 
-    private fun onPkgCaptured(url: String, fileName: String) {
+    private suspend fun onPkgCaptured(url: String, fileName: String) {
         lastCapturedPkgUrl = url
         lastCapturedPkgFileName = fileName
         AppLogger.log("[HttpAgentBrowser] PKG capturado: $fileName -> $url")
@@ -605,7 +618,7 @@ class HttpAgentBrowser(
         return "CAPTURA DETECTADA: $name ($url). Agora chame save_recipe com a URL da página do jogo/download em superpsx.com."
     }
 
-    private fun executeSaveRecipe(sourceUrl: String): BrowserResult {
+    private suspend fun executeSaveRecipe(sourceUrl: String): BrowserResult {
         val cleanSource = sourceUrl.trim().ifBlank { lastSuperpsxSourceCandidate.orEmpty() }
         if (!WebActionRecorder.isSuperPsxOrigin(cleanSource)) {
             return BrowserResult.Error(
@@ -629,10 +642,10 @@ class HttpAgentBrowser(
         }
     }
 
-    private fun persistRecipeAndRegister(sourceUrl: String): Boolean {
+    private suspend fun persistRecipeAndRegister(sourceUrl: String): Boolean = withContext(Dispatchers.IO) {
         val cleanSource = sourceUrl.trim()
         val pkgUrl = lastCapturedPkgUrl?.trim().orEmpty()
-        if (cleanSource.isBlank() || pkgUrl.isBlank()) return false
+        if (cleanSource.isBlank() || pkgUrl.isBlank()) return@withContext false
 
         val originIndex = recordedSteps.indexOfLast {
             it.pageUrl.trim().trimEnd('/').equals(cleanSource.trimEnd('/'), ignoreCase = true)
@@ -683,7 +696,7 @@ class HttpAgentBrowser(
                 lastRegisteredPkgUrl = pkgUrl
             }
         }
-        return saved
+        saved
     }
 
     private fun isKnownDownloadHoster(url: String): Boolean {
@@ -1005,8 +1018,24 @@ class HttpAgentBrowser(
                 }
             }
 
-            val hit = withTimeoutOrNull(POST_CLICKS_WAIT_MS) {
+            val hit = if (capturedDeferred.isCompleted) {
                 capturedDeferred.await()
+            } else {
+                var elapsedAfterClicks = 0L
+                var recoveryClicksDone = 0
+                while (elapsedAfterClicks < POST_CLICKS_WAIT_MS && !capturedDeferred.isCompleted) {
+                    delay(500L)
+                    elapsedAfterClicks += 500L
+                    if (elapsedAfterClicks % 2_500L == 0L) {
+                        val probe = evaluateJs(webView, PROBE_HOSTER_BUTTON_JS)
+                        if (probe == "TURNSTILE_ERR") break
+                        if (probe == "READY" && recoveryClicksDone < MAX_EXTRA_RECOVERY_CLICKS) {
+                            recoveryClicksDone++
+                            evaluateJs(webView, CLICK_HOSTER_BUTTON_JS)
+                        }
+                    }
+                }
+                if (capturedDeferred.isCompleted) capturedDeferred.await() else null
             } ?: return@withContext null
 
             runCatching { CookieManager.getInstance().flush() }
