@@ -453,7 +453,7 @@ class HttpAgentBrowser(
 
     private suspend fun isMochaShareValidPkg(url: String): Boolean = withContext(Dispatchers.IO) {
         val token = extractMochaToken(url) ?: return@withContext true
-        runCatching {
+        try {
             val conn = (URL("https://mocha.my/api/shares/$token").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8_000
                 readTimeout = 8_000
@@ -462,25 +462,27 @@ class HttpAgentBrowser(
                 setRequestProperty("Accept", "application/json")
             }
             try {
-                if (conn.responseCode in 400..499) return@runCatching false
-                if (conn.responseCode !in 200..299) return@runCatching true
+                if (conn.responseCode in 400..499) return@withContext false
+                if (conn.responseCode !in 200..299) return@withContext true
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val root = JSONObject(body)
                 val share = root.optJSONObject("publicShare") ?: root.optJSONObject("share") ?: root
-                if (share.optBoolean("dmcaLocked", false)) return@runCatching false
-                if (share.optBoolean("passwordProtected", false)) return@runCatching false
-                if (share.has("isActive") && !share.optBoolean("isActive", true)) return@runCatching false
+                if (share.optBoolean("dmcaLocked", false)) return@withContext false
+                if (share.optBoolean("passwordProtected", false)) return@withContext false
+                if (share.has("isActive") && !share.optBoolean("isActive", true)) return@withContext false
                 if (!share.optBoolean("isFolder", false)) {
                     val originalName = share.optString("originalName", "").trim()
                     if (originalName.isNotBlank() && hasNonPkgExtension(originalName)) {
-                        return@runCatching false
+                        return@withContext false
                     }
                 }
                 true
             } finally {
                 conn.disconnect()
             }
-        }.getOrDefault(true)
+        } catch (_: Exception) {
+            true
+        }
     }
 
     private suspend fun fetchHttpPage(url: String, referer: String?): Pair<String, String>? =
@@ -543,7 +545,8 @@ class HttpAgentBrowser(
                         type = type,
                         label = cleanLabel.ifBlank { actionUrl?.take(48).orEmpty() },
                         href = href,
-                        sensitive = sensitive
+                        sensitive = sensitive,
+                        disabled = false
                     ),
                     actionUrl = actionUrl,
                     formUrl = formUrl,
@@ -1015,7 +1018,7 @@ class HttpAgentBrowser(
                     pageLoading.set(false)
                     if (safeUrl.isNotBlank() &&
                         !looksLikePkgUrl(safeUrl) &&
-                        isPermittedInTempWebView(safeUrl, originHost, targetHost)
+                        isDomainPermitted(safeUrl, originHost, targetHost)
                     ) {
                         currentPageUrl = safeUrl
                     }
