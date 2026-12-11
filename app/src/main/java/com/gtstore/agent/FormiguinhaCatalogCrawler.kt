@@ -999,7 +999,7 @@ class FormiguinhaCatalogCrawler(
 
     private suspend fun inspectMochaShare(mochaUrl: String): MochaPrecheck? = withContext(Dispatchers.IO) {
         val token = extractMochaToken(mochaUrl) ?: return@withContext null
-        runCatching {
+        try {
             val conn = (URL("https://mocha.my/api/shares/$token").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8_000
                 readTimeout = 8_000
@@ -1010,9 +1010,9 @@ class FormiguinhaCatalogCrawler(
             val shareJson: JSONObject = try {
                 val code = conn.responseCode
                 if (code in 400..499) {
-                    return@runCatching MochaPrecheck.Unavailable("HTTP $code")
+                    return@withContext MochaPrecheck.Unavailable("HTTP $code")
                 }
-                if (code !in 200..299) return@runCatching null
+                if (code !in 200..299) return@withContext null
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val root = JSONObject(body)
                 root.optJSONObject("publicShare") ?: root.optJSONObject("share") ?: root
@@ -1021,21 +1021,21 @@ class FormiguinhaCatalogCrawler(
             }
 
             if (shareJson.optBoolean("dmcaLocked", false)) {
-                return@runCatching MochaPrecheck.Unavailable("DMCA")
+                return@withContext MochaPrecheck.Unavailable("DMCA")
             }
             if (shareJson.optBoolean("passwordProtected", false)) {
-                return@runCatching MochaPrecheck.Unavailable("protegido por senha")
+                return@withContext MochaPrecheck.Unavailable("protegido por senha")
             }
             if (shareJson.has("isActive") && !shareJson.optBoolean("isActive", true)) {
-                return@runCatching MochaPrecheck.Unavailable("link inativo")
+                return@withContext MochaPrecheck.Unavailable("link inativo")
             }
 
             val isFolder = shareJson.optBoolean("isFolder", false)
             if (isFolder) {
                 val folderName = shareJson.optString("folderName", "Pasta Mocha").trim().ifBlank { "Pasta Mocha" }
-                val folderEntries = fetchMochaFolderEntries(token) ?: return@runCatching null
+                val folderEntries = fetchMochaFolderEntries(token) ?: return@withContext null
                 val pkgEntries = folderEntries.filter { it.fileName.trim().lowercase().endsWith(".pkg") }
-                return@runCatching MochaPrecheck.Folder(
+                return@withContext MochaPrecheck.Folder(
                     folderName = folderName,
                     totalFiles = folderEntries.size,
                     pkgEntries = pkgEntries,
@@ -1045,7 +1045,7 @@ class FormiguinhaCatalogCrawler(
 
             val status = shareJson.optString("status", "")
             if (status.equals("failed", ignoreCase = true)) {
-                return@runCatching MochaPrecheck.Unavailable("status=failed")
+                return@withContext MochaPrecheck.Unavailable("status=failed")
             }
 
             val originalName = shareJson.optString("originalName", "").trim()
@@ -1054,11 +1054,13 @@ class FormiguinhaCatalogCrawler(
                 fileName = originalName,
                 isPkg = isPkg
             )
-        }.getOrNull()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun fetchMochaFolderEntries(token: String): List<MochaFolderEntry>? {
-        return runCatching {
+        return try {
             val conn = (URL("https://mocha.my/api/shares/$token/folder").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 10_000
@@ -1067,27 +1069,29 @@ class FormiguinhaCatalogCrawler(
                 setRequestProperty("Accept", "application/json")
             }
             try {
-                if (conn.responseCode !in 200..299) return@runCatching null
+                if (conn.responseCode !in 200..299) return null
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val root = JSONObject(body)
                 val entriesArr = root.optJSONArray("entries") ?: JSONArray()
-                buildList {
-                    for (i in 0 until entriesArr.length()) {
-                        val obj = entriesArr.optJSONObject(i) ?: continue
-                        val id = obj.optString("id", "").trim()
-                        val path = obj.optString("path", "").trim()
-                        val fileName = obj.optString("fileName", "").trim()
-                            .ifBlank { path.substringAfterLast('/').trim() }
-                        val fileSize = obj.optLong("fileSize", 0L)
-                        if (fileName.isNotBlank()) {
-                            add(MochaFolderEntry(id = id, path = path, fileName = fileName, fileSize = fileSize))
-                        }
+                val entries = ArrayList<MochaFolderEntry>(entriesArr.length())
+                for (i in 0 until entriesArr.length()) {
+                    val obj = entriesArr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id", "").trim()
+                    val path = obj.optString("path", "").trim()
+                    val fileName = obj.optString("fileName", "").trim()
+                        .ifBlank { path.substringAfterLast('/').trim() }
+                    val fileSize = obj.optLong("fileSize", 0L)
+                    if (fileName.isNotBlank()) {
+                        entries.add(MochaFolderEntry(id = id, path = path, fileName = fileName, fileSize = fileSize))
                     }
                 }
+                entries
             } finally {
                 conn.disconnect()
             }
-        }.getOrNull()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun extractMochaToken(url: String): String? {
@@ -1825,14 +1829,12 @@ class FormiguinhaCatalogCrawler(
                 return@withContext progress.copy(failedItems = progress.failedItems + 1)
             }
 
-            // Expande eventuais subpastas fechadas (até 4 níveis)
             repeat(4) {
                 val expandedNow = evaluateJs(webView, EXPAND_ALL_FOLDERS_JS).toIntOrNull() ?: 0
                 if (expandedNow <= 0) return@repeat
                 delay(350L)
             }
 
-            // Pré-calcula ocorrência por fileName caso existam nomes repetidos em subpastas diferentes
             val sortedAll = allPkgEntries.sortedBy { it.path.lowercase() }
             val occurrenceById = HashMap<String, Int>()
             val countByName = HashMap<String, Int>()
