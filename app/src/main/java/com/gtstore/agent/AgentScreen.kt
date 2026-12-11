@@ -60,7 +60,7 @@ import kotlinx.coroutines.launch
 private const val AGENT_CTX = 4096
 private const val AGENT_BATCH = 512
 private const val AGENT_THREADS = 4
-private const val AGENT_MAX_TOKENS = 220
+private const val AGENT_MAX_TOKENS = 120
 
 private val DEFAULT_AGENT_HOSTS = listOf(
     "superpsx.com",
@@ -98,8 +98,8 @@ fun AgentScreen(modifier: Modifier = Modifier) {
 
     val catalogManager = remember(appContext) { CatalogManager(appContext) }
 
-    val controller = remember(appContext) {
-        BrowserController(appContext) { message, positive ->
+    val controller = remember(appContext, catalogManager) {
+        BrowserController(appContext, catalogManager) { message, positive ->
             val answer = CompletableDeferred<Boolean>()
             ask = AskState(message, positive, answer)
             try {
