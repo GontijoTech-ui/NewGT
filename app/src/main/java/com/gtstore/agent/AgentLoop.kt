@@ -130,13 +130,15 @@ class AgentLoop(
                 consecutiveReads = 0
             }
 
-            val key = repeatKeyFor(action, raw.trim())
+            val key = repeatKeyFor(action, currentPageUrl, raw.trim())
             val count = if (action is AgentAction.Read) {
                 1
             } else {
                 ((repeats[key] ?: 0) + 1).also { repeats[key] = it }
             }
-            if (count >= REPEAT_STOP) {
+            val warnThreshold = if (action is AgentAction.Click) CLICK_RETRY_LIMIT + 1 else REPEAT_WARN
+            val stopThreshold = if (action is AgentAction.Click) CLICK_RETRY_LIMIT + 2 else REPEAT_STOP
+            if (count >= stopThreshold) {
                 emit(AgentEvent.Stopped(StopReason.LOOP_GUARD))
                 return@flow
             }
@@ -154,8 +156,12 @@ class AgentLoop(
             if (reopeningSamePage) {
                 observation = "Você JÁ está na página $currentPageUrl. Não chame open nela de novo: use click em um [ref] listado, type, scroll ou read."
                 ok = false
-            } else if (count >= REPEAT_WARN && action !is AgentAction.Read) {
-                observation = "Você repetiu a mesma ação sem progresso. Tente outro [ref] visível, use open na URL de busca ?s=, scroll ou finish."
+            } else if (count >= warnThreshold && action !is AgentAction.Read) {
+                observation = if (action is AgentAction.Click) {
+                    "Você já tentou clicar $CLICK_RETRY_LIMIT vezes em [${action.ref}] sem navegar. Tente outro [ref] visível, use open na URL de busca ?s=, scroll ou finish."
+                } else {
+                    "Você repetiu a mesma ação sem progresso. Tente outro [ref] visível, use open na URL de busca ?s=, scroll ou finish."
+                }
                 ok = false
             } else {
                 when (action) {
@@ -198,15 +204,18 @@ class AgentLoop(
 
     private fun normalizeUrl(url: String): String = url.trim().trimEnd('/')
 
-    private fun repeatKeyFor(action: AgentAction, fallbackRaw: String): String = when (action) {
-        is AgentAction.Open -> "open:${normalizeUrl(action.url).lowercase()}"
-        is AgentAction.SaveRecipe -> "save_recipe:${normalizeUrl(action.sourceUrl).lowercase()}"
-        is AgentAction.Click -> "click:${action.ref}"
-        is AgentAction.Type -> "type:${action.ref}:${action.text.trim().lowercase()}:${action.submit}"
-        is AgentAction.Scroll -> "scroll:${action.down}"
-        is AgentAction.Back -> "back"
-        is AgentAction.Read -> "read"
-        is AgentAction.Finish -> fallbackRaw
+    private fun repeatKeyFor(action: AgentAction, pageUrl: String?, fallbackRaw: String): String {
+        val pagePrefix = pageUrl?.lowercase().orEmpty()
+        return when (action) {
+            is AgentAction.Open -> "open:${normalizeUrl(action.url).lowercase()}"
+            is AgentAction.SaveRecipe -> "save_recipe:${normalizeUrl(action.sourceUrl).lowercase()}"
+            is AgentAction.Click -> "click:$pagePrefix:${action.ref}"
+            is AgentAction.Type -> "type:$pagePrefix:${action.ref}:${action.text.trim().lowercase()}:${action.submit}"
+            is AgentAction.Scroll -> "scroll:$pagePrefix:${action.down}"
+            is AgentAction.Back -> "back:$pagePrefix"
+            is AgentAction.Read -> "read"
+            is AgentAction.Finish -> fallbackRaw
+        }
     }
 
     private fun render(system: String, turns: List<Turn>): String =
@@ -221,6 +230,7 @@ class AgentLoop(
     }
 
     companion object {
+        private const val CLICK_RETRY_LIMIT = 3
         private const val REPEAT_WARN = 2
         private const val REPEAT_STOP = 4
         private const val READ_STOP = 5
