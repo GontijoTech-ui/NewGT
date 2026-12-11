@@ -4,9 +4,13 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Message
+import android.view.View
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -665,8 +669,32 @@ class FormiguinhaCatalogCrawler(
     }
 
     // -------------------------------------------------------------------------
-    // WebView oculta pontual apenas para resolver Mocha / Akirabox com Referer
+    // WebView oculta com configs idênticas à PkgLinkCaptureScreen manual
+    //   - Viewport real medido/layoutado (sem 0x0)
+    //   - Bloqueio de anúncios externos (isDomainPermitted)
+    //   - Espera inicial de 5s + até 3 cliques consecutivos espaçados (1,5s)
     // -------------------------------------------------------------------------
+
+    private fun isDomainPermitted(urlString: String, hostOptionUrl: String, visitedHosts: Set<String>): Boolean {
+        val host = WebActionRecorder.extractHost(urlString)?.lowercase().orEmpty()
+        if (host.isBlank()) return false
+        val expectedHost = WebActionRecorder.extractHost(hostOptionUrl)?.lowercase().orEmpty()
+        if (expectedHost.isNotBlank() && (host == expectedHost || host.endsWith(".$expectedHost"))) {
+            return true
+        }
+        if (visitedHosts.any { h -> host == h || host.endsWith(".$h") }) {
+            return true
+        }
+        return host.contains("superpsx.com") ||
+            host.contains("mocha.") ||
+            host.contains("akirabox.") ||
+            host.contains("matchaup.") ||
+            host.contains("filekeeper.") ||
+            host.contains("cloudflare") ||
+            host.contains("challenges.cloudflare") ||
+            host.contains("hcaptcha") ||
+            host.contains("dlproxy")
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun capturePkgFromHoster(
@@ -676,8 +704,12 @@ class FormiguinhaCatalogCrawler(
         var capturedPkgUrl: String? = null
         var capturedFileName: String? = null
         var isPageLoading = true
+        var currentSafeUrl = hostOption.url
         val recordedSteps = Collections.synchronizedList(mutableListOf<RecordedWebStep>())
-        val visited = Collections.synchronizedSet(mutableSetOf<String>())
+        val visited = Collections.synchronizedSet(mutableSetOf<String>()).apply {
+            WebActionRecorder.extractHost(originUrl)?.let { add(it.lowercase()) }
+            WebActionRecorder.extractHost(hostOption.url)?.let { add(it.lowercase()) }
+        }
         val doneSignal = CompletableDeferred<Unit>()
 
         fun onPkgFound(url: String, cd: String? = null, mime: String? = null) {
@@ -685,10 +717,14 @@ class FormiguinhaCatalogCrawler(
             if (capturedPkgUrl == null) {
                 capturedPkgUrl = url.trim()
                 capturedFileName = URLUtil.guessFileName(url, cd, mime).trim().ifBlank { "download.pkg" }
-                WebActionRecorder.extractHost(url)?.let { visited.add(it) }
+                WebActionRecorder.extractHost(url)?.let { visited.add(it.lowercase()) }
                 doneSignal.complete(Unit)
             }
         }
+
+        val dm = appContext.resources.displayMetrics
+        val viewWidth = dm.widthPixels.coerceAtLeast(1080)
+        val viewHeight = dm.heightPixels.coerceAtLeast(1920)
 
         val webView = WebView(appContext).apply {
             settings.apply {
@@ -707,8 +743,24 @@ class FormiguinhaCatalogCrawler(
                 setSupportMultipleWindows(false)
                 setGeolocationEnabled(false)
             }
+            measure(
+                View.MeasureSpec.makeMeasureSpec(viewWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(viewHeight, View.MeasureSpec.EXACTLY)
+            )
+            layout(0, 0, viewWidth, viewHeight)
+
             cookieManager.setAcceptCookie(true)
             cookieManager.setAcceptThirdPartyCookies(this, true)
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean = false
+            }
 
             addJavascriptInterface(
                 object {
@@ -755,23 +807,47 @@ class FormiguinhaCatalogCrawler(
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val u = request?.url?.toString()?.trim().orEmpty()
                     if (u.isBlank()) return false
+                    if (u.contains("filekeeper.net", ignoreCase = true)) {
+                        WebActionRecorder.extractHost(u)?.let { visited.add(it.lowercase()) }
+                        return false
+                    }
                     if (looksLikePkgUrl(u)) {
                         onPkgFound(u)
                         return true
                     }
-                    WebActionRecorder.extractHost(u)?.let { visited.add(it) }
+                    if (!isDomainPermitted(u, hostOption.url, visited)) {
+                        return true
+                    }
+                    WebActionRecorder.extractHost(u)?.let { visited.add(it.lowercase()) }
                     return false
                 }
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     isPageLoading = true
+                    val safe = url.orEmpty()
+                    val isNotIntermediate = !safe.contains("filekeeper.net", ignoreCase = true)
+                    val isPkg = looksLikePkgUrl(safe)
+                    if (safe.isNotBlank() && isNotIntermediate && !isPkg && !isDomainPermitted(safe, hostOption.url, visited)) {
+                        view?.stopLoading()
+                        if (currentSafeUrl.isNotBlank() && view?.url != currentSafeUrl) {
+                            view?.loadUrl(currentSafeUrl)
+                        }
+                    }
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     isPageLoading = false
-                    url?.let { WebActionRecorder.extractHost(it)?.let { h -> visited.add(h) } }
+                    val safe = url.orEmpty()
+                    if (safe.isNotBlank() && !looksLikePkgUrl(safe) && isDomainPermitted(safe, hostOption.url, visited)) {
+                        currentSafeUrl = safe
+                        WebActionRecorder.extractHost(safe)?.let { visited.add(it.lowercase()) }
+                    }
+                    view?.evaluateJavascript(
+                        "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
+                        null
+                    )
                     cookieManager.flush()
                 }
             }
@@ -780,25 +856,27 @@ class FormiguinhaCatalogCrawler(
         try {
             webView.loadUrl(hostOption.url, mapOf("Referer" to originUrl))
 
+            // 1. Aguarda carregamento inicial da página
             var loadWait = 0L
             while (isPageLoading && loadWait < 15_000L && !doneSignal.isCompleted) {
                 delay(350L)
                 loadWait += 350L
             }
 
-            var clicked = false
+            // 2. Aguarda o botão de download surgir no DOM (hidratação SPA)
+            var buttonReady = false
             for (attempt in 1..14) {
                 if (doneSignal.isCompleted) break
-                val status = evalJs(webView, CLICK_HOSTER_BUTTON_JS)
-                if (status == "PKG_LINK_FOUND") break
-                if (status == "CLICKED") {
-                    clicked = true
+                val probe = evalJs(webView, PROBE_HOSTER_BUTTON_JS)
+                if (probe == "PKG_LINK_FOUND") break
+                if (probe == "READY") {
+                    buttonReady = true
                     break
                 }
-                delay(500L)
+                delay(450L)
             }
 
-            if (!clicked && !doneSignal.isCompleted) {
+            if (!buttonReady && !doneSignal.isCompleted) {
                 return@withContext HosterCaptureResult(
                     pkgUrl = null,
                     fileName = null,
@@ -808,7 +886,49 @@ class FormiguinhaCatalogCrawler(
                 )
             }
 
-            withTimeoutOrNull(18_000L) {
+            // 3. Regra Akira / Mocha: espera 5 segundos antes do 1º clique
+            if (!doneSignal.isCompleted) {
+                delay(INITIAL_PRE_CLICK_DELAY_MS)
+            }
+
+            // 4. Até 3 cliques consecutivos não muito rápidos (1,5s entre cliques)
+            var anyClickDispatched = false
+            for (clickRound in 1..CONSECUTIVE_CLICK_COUNT) {
+                if (doneSignal.isCompleted) break
+
+                var innerWait = 0L
+                while (isPageLoading && innerWait < 4_000L && !doneSignal.isCompleted) {
+                    delay(300L)
+                    innerWait += 300L
+                }
+                if (doneSignal.isCompleted) break
+
+                val status = evalJs(webView, CLICK_HOSTER_BUTTON_JS)
+                if (status == "PKG_LINK_FOUND") break
+                if (status == "CLICKED") {
+                    anyClickDispatched = true
+                }
+
+                val stepsInInterval = (CONSECUTIVE_CLICK_INTERVAL_MS / 300L).toInt().coerceAtLeast(1)
+                for (tick in 1..stepsInInterval) {
+                    if (doneSignal.isCompleted) break
+                    evalJs(webView, CHECK_GENERATED_PKG_LINK_JS)
+                    if (!doneSignal.isCompleted) delay(300L)
+                }
+            }
+
+            if (!anyClickDispatched && !doneSignal.isCompleted) {
+                return@withContext HosterCaptureResult(
+                    pkgUrl = null,
+                    fileName = null,
+                    steps = recordedSteps.toList(),
+                    visitedHosts = visited.toList(),
+                    error = "Botão de download não ficou clicável em ${hostOption.hostName}."
+                )
+            }
+
+            // 5. Aguarda resposta final do servidor/Turnstile após os cliques
+            withTimeoutOrNull(16_000L) {
                 while (!doneSignal.isCompleted) {
                     evalJs(webView, CHECK_GENERATED_PKG_LINK_JS)
                     delay(450L)
@@ -830,7 +950,7 @@ class FormiguinhaCatalogCrawler(
                 fileName = capturedFileName,
                 steps = recordedSteps.toList(),
                 visitedHosts = visited.toList(),
-                error = if (finalPkg == null) "Tempo esgotado aguardando .pkg após clicar." else null
+                error = if (finalPkg == null) "Tempo esgotado aguardando .pkg após 3 cliques." else null
             )
         } finally {
             withContext(NonCancellable) {
@@ -886,6 +1006,32 @@ class FormiguinhaCatalogCrawler(
         private const val PREFS_NAME = "GTSTORE_FORMIGUINHA_CRAWLER"
         private const val KEY_NEXT_PAGE_URL = "next_page_url"
         private const val KEY_NEXT_GAME_INDEX = "next_game_index"
+
+        private const val INITIAL_PRE_CLICK_DELAY_MS = 5_000L
+        private const val CONSECUTIVE_CLICK_COUNT = 3
+        private const val CONSECUTIVE_CLICK_INTERVAL_MS = 1_500L
+
+        private val PROBE_HOSTER_BUTTON_JS = """
+            (function() {
+              var directPkg = document.querySelector('a[href*=".pkg"]');
+              if (directPkg && directPkg.href) {
+                if (window.CrawlerBridge) CrawlerBridge.onPkgHrefFound(directPkg.href);
+                return 'PKG_LINK_FOUND';
+              }
+              var all = Array.from(document.querySelectorAll('button, a[href], [role="button"], input[type="button"], input[type="submit"]'));
+              for (var i = 0; i < all.length; i++) {
+                var el = all[i];
+                var r = el.getBoundingClientRect();
+                var st = window.getComputedStyle(el);
+                if (r.width <= 0 || r.height <= 0 || st.display === 'none' || st.visibility === 'hidden' || el.disabled) continue;
+                var txt = (el.innerText || el.textContent || el.value || '').trim().toLowerCase();
+                if (txt.indexOf('download') !== -1 || txt.indexOf('baixar') !== -1) {
+                  return 'READY';
+                }
+              }
+              return 'WAITING';
+            })();
+        """.trimIndent()
 
         private val CLICK_HOSTER_BUTTON_JS = """
             (function() {
