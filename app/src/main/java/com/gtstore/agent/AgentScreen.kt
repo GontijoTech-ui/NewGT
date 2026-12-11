@@ -353,7 +353,6 @@ fun AgentScreen(modifier: Modifier = Modifier) {
             color = TextMuted
         )
 
-        // Controles da Varredura Formiguinha (superpsx.com/category/ps4/)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -404,7 +403,6 @@ fun AgentScreen(modifier: Modifier = Modifier) {
             )
         }
 
-        // Busca pontual com IA local (opcional)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
