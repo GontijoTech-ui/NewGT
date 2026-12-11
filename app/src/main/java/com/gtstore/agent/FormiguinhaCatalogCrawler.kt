@@ -15,7 +15,6 @@ import com.gtstore.CatalogManager
 import com.gtstore.RecordedActionRecipe
 import com.gtstore.RecordedWebStep
 import com.gtstore.WebActionRecorder
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -37,9 +36,11 @@ import kotlin.coroutines.coroutineContext
 
 /**
  * Orquestrador "Formiguinha" para varrer https://www.superpsx.com/category/ps4/
- * página por página, jogo por jogo, na ordem:
- *   GAME (Base) -> UPDATE -> DLC
- * usando Mocha ou Akirabox (com fallback automático entre os dois).
+ * página por página, jogo por jogo:
+ *   - Seleciona APENAS 1 versão por jogo (preferência USA -> EUR -> outra),
+ *     considerando apenas versões com links Mocha ou Akirabox.
+ *   - Se nenhuma versão tiver Mocha/Akirabox, desiste e vai para o próximo jogo.
+ *   - Cadastra na ordem: GAME (Base) -> UPDATE -> DLC.
  */
 class FormiguinhaCatalogCrawler(
     private val appContext: Context,
@@ -70,6 +71,14 @@ class FormiguinhaCatalogCrawler(
         val note: String,
         val originalIndex: Int,
         val hosts: List<HostOption>
+    )
+
+    private data class VersionCandidate(
+        val versionLabel: String,
+        val sourceUrl: String,
+        val regionPriority: Int,
+        val originalOrder: Int,
+        val files: List<DownloadFileEntry>
     )
 
     private data class HosterCaptureResult(
@@ -152,7 +161,7 @@ class FormiguinhaCatalogCrawler(
                 break
             }
 
-            val games = extractCategoryGames(categoryDoc, pageUrl)
+            val games = extractCategoryGames(categoryDoc)
             val nextPageUrl = extractNextPageUrl(categoryDoc, pageUrl)
             stats = stats.copy(pagesVisited = stats.pagesVisited + 1)
 
@@ -194,122 +203,133 @@ class FormiguinhaCatalogCrawler(
                     }
                 }
 
+                // Coleta todas as versões disponíveis no jogo que possuam Mocha ou Akirabox
+                val allCandidates = mutableListOf<VersionCandidate>()
+                var candidateOrder = 0
                 for (sourceUrl in sourcePagesToInspect) {
                     coroutineContext.ensureActive()
                     val dllDoc = if (sourceUrl == game.postUrl) {
                         postDoc
                     } else {
-                        onLog("Abrindo página de links: $sourceUrl")
+                        onLog("Inspecionando página de links: $sourceUrl")
                         fetchHtmlDocument(sourceUrl, referer = game.postUrl)
                     }
-
                     if (dllDoc == null) {
                         onLog("Aviso: falha ao abrir $sourceUrl.")
-                        stats = stats.copy(failedItems = stats.failedItems + 1)
+                        continue
+                    }
+                    val found = extractVersionCandidates(dllDoc, sourceUrl, candidateOrder)
+                    candidateOrder += found.size
+                    allCandidates.addAll(found)
+                }
+
+                // Seleciona APENAS 1 versão (USA > EUR > outra). Se nenhuma tiver Mocha/Akirabox, desiste e vai para o próximo jogo.
+                val chosenVersion = allCandidates
+                    .sortedWith(compareBy({ it.regionPriority }, { it.originalOrder }))
+                    .firstOrNull()
+
+                if (chosenVersion == null) {
+                    onLog("Nenhuma versão de \"${game.title}\" possui links Mocha ou Akirabox. Desistindo e indo para o próximo jogo.")
+                    continue
+                }
+
+                val sourceUrl = chosenVersion.sourceUrl
+                val filesOrdered = chosenVersion.files
+                onLog("Versão selecionada (única): ${chosenVersion.versionLabel} | Origem: $sourceUrl")
+                onLog(
+                    "Ordem de captura (${filesOrdered.size}): " +
+                        filesOrdered.joinToString(" -> ") { "${it.stage.label}: ${it.name}" }
+                )
+
+                for (fileEntry in filesOrdered) {
+                    coroutineContext.ensureActive()
+                    onLog("Processando [${fileEntry.stage.label}] ${fileEntry.name}...")
+
+                    if (skipAlreadyCataloged && isFileAlreadyProcessed(fileEntry, sourceUrl)) {
+                        onLog("Já catalogado/com receita salva: ${fileEntry.name}. Pulando.")
+                        stats = stats.copy(skippedExisting = stats.skippedExisting + 1)
                         continue
                     }
 
-                    val filesOrdered = extractOrderedFiles(dllDoc, sourceUrl)
-                    if (filesOrdered.isEmpty()) {
-                        onLog("Nenhum link Mocha/Akirabox encontrado em $sourceUrl.")
-                        continue
-                    }
-
-                    onLog(
-                        "Itens detectados em ordem (${filesOrdered.size}): " +
-                            filesOrdered.joinToString(" -> ") { "${it.stage.label}: ${it.name}" }
-                    )
-
-                    for (fileEntry in filesOrdered) {
+                    var capturedThisEntry = false
+                    for (hostOption in fileEntry.hosts) {
                         coroutineContext.ensureActive()
-                        onLog("Processando [${fileEntry.stage.label}] ${fileEntry.name}...")
 
-                        if (skipAlreadyCataloged && isFileAlreadyProcessed(fileEntry, sourceUrl)) {
-                            onLog("Já catalogado/com receita salva: ${fileEntry.name}. Pulando.")
-                            stats = stats.copy(skippedExisting = stats.skippedExisting + 1)
+                        // Pré-check rápido no Mocha para evitar abrir WebView se não for .pkg (ex.: .rar/.zip)
+                        if (hostOption.hostName == "Mocha") {
+                            val metaName = fetchMochaOriginalName(hostOption.url)
+                            if (metaName != null && !metaName.endsWith(".pkg", ignoreCase = true)) {
+                                onLog("Ignorado em Mocha (não é .pkg): $metaName")
+                                continue
+                            }
+                        }
+
+                        onLog("Resolvendo ${hostOption.hostName} (${hostOption.url}) com Referer=$sourceUrl...")
+                        val result = capturePkgFromHoster(
+                            originUrl = sourceUrl,
+                            hostOption = hostOption
+                        )
+
+                        val pkgUrl = result.pkgUrl
+                        if (pkgUrl.isNullOrBlank()) {
+                            onLog("Falha em ${hostOption.hostName}: ${result.error ?: "PKG não capturado"}")
                             continue
                         }
 
-                        var capturedThisEntry = false
-                        for (hostOption in fileEntry.hosts) {
-                            coroutineContext.ensureActive()
+                        val fileName = result.fileName.orEmpty().ifBlank {
+                            URLUtil.guessFileName(pkgUrl, null, null).trim().ifBlank { "download.pkg" }
+                        }
 
-                            // Pré-check rápido no Mocha para evitar abrir WebView se não for .pkg (ex.: .rar/.zip)
-                            if (hostOption.hostName == "Mocha") {
-                                val metaName = fetchMochaOriginalName(hostOption.url)
-                                if (metaName != null && !metaName.endsWith(".pkg", ignoreCase = true)) {
-                                    onLog("Ignorado em Mocha (não é .pkg): $metaName")
-                                    continue
-                                }
-                            }
-
-                            onLog("Resolvendo ${hostOption.hostName} (${hostOption.url}) com Referer=$sourceUrl...")
-                            val result = capturePkgFromHoster(
-                                originUrl = sourceUrl,
-                                hostOption = hostOption
-                            )
-
-                            val pkgUrl = result.pkgUrl
-                            if (pkgUrl.isNullOrBlank()) {
-                                onLog("Falha em ${hostOption.hostName}: ${result.error ?: "PKG não capturado"}")
-                                continue
-                            }
-
-                            val fileName = result.fileName.orEmpty().ifBlank {
-                                URLUtil.guessFileName(pkgUrl, null, null).trim().ifBlank { "download.pkg" }
-                            }
-
-                            val recipeSteps = buildList {
-                                add(
-                                    RecordedWebStep(
-                                        pageUrl = sourceUrl,
-                                        selector = hostOption.selector,
-                                        text = hostOption.hostName,
-                                        href = hostOption.url,
-                                        tag = "a",
-                                        elementIndex = hostOption.elementIndex,
-                                        expectedNextHost = WebActionRecorder.extractHost(hostOption.url).orEmpty()
-                                    )
+                        val recipeSteps = buildList {
+                            add(
+                                RecordedWebStep(
+                                    pageUrl = sourceUrl,
+                                    selector = hostOption.selector,
+                                    text = hostOption.hostName,
+                                    href = hostOption.url,
+                                    tag = "a",
+                                    elementIndex = hostOption.elementIndex,
+                                    expectedNextHost = WebActionRecorder.extractHost(hostOption.url).orEmpty()
                                 )
-                                addAll(result.steps)
-                            }
-                            val recipe = RecordedActionRecipe(
-                                mochaRef = hostOption.refKey,
+                            )
+                            addAll(result.steps)
+                        }
+                        val recipe = RecordedActionRecipe(
+                            mochaRef = hostOption.refKey,
+                            sourceUrl = sourceUrl,
+                            steps = recipeSteps,
+                            expectedPkgCount = 1,
+                            allowedHosts = (listOfNotNull(
+                                WebActionRecorder.extractHost(sourceUrl),
+                                WebActionRecorder.extractHost(hostOption.url)
+                            ) + result.visitedHosts).distinct()
+                        )
+                        val recipeSaved = WebActionRecorder.saveRecipe(
+                            context = appContext,
+                            recipe = recipe,
+                            mochaReference = hostOption.refKey
+                        )
+
+                        val opResult = withContext(Dispatchers.IO) {
+                            catalogManager.registerOrUpdateCaptured(
                                 sourceUrl = sourceUrl,
-                                steps = recipeSteps,
-                                expectedPkgCount = 1,
-                                allowedHosts = (listOfNotNull(
-                                    WebActionRecorder.extractHost(sourceUrl),
-                                    WebActionRecorder.extractHost(hostOption.url)
-                                ) + result.visitedHosts).distinct()
+                                directUrl = pkgUrl,
+                                fileName = fileName
                             )
-                            val recipeSaved = WebActionRecorder.saveRecipe(
-                                context = appContext,
-                                recipe = recipe,
-                                mochaReference = hostOption.refKey
-                            )
-
-                            val opResult = withContext(Dispatchers.IO) {
-                                catalogManager.registerOrUpdateCaptured(
-                                    sourceUrl = sourceUrl,
-                                    directUrl = pkgUrl,
-                                    fileName = fileName
-                                )
-                            }
-
-                            if (opResult.success) {
-                                onLog("CADASTRADO [${fileEntry.stage.label}]: $fileName (receita=${if (recipeSaved) "OK" else "não"}, ${opResult.message})")
-                                stats = stats.copy(pkgsRegistered = stats.pkgsRegistered + 1)
-                                capturedThisEntry = true
-                                break
-                            } else {
-                                onLog("Falha ao cadastrar $fileName: ${opResult.message}")
-                            }
                         }
 
-                        if (!capturedThisEntry) {
-                            stats = stats.copy(failedItems = stats.failedItems + 1)
+                        if (opResult.success) {
+                            onLog("CADASTRADO [${fileEntry.stage.label}]: $fileName (receita=${if (recipeSaved) "OK" else "não"}, ${opResult.message})")
+                            stats = stats.copy(pkgsRegistered = stats.pkgsRegistered + 1)
+                            capturedThisEntry = true
+                            break
+                        } else {
+                            onLog("Falha ao cadastrar $fileName: ${opResult.message}")
                         }
+                    }
+
+                    if (!capturedThisEntry) {
+                        stats = stats.copy(failedItems = stats.failedItems + 1)
                     }
                 }
             }
@@ -333,7 +353,7 @@ class FormiguinhaCatalogCrawler(
     }
 
     // -------------------------------------------------------------------------
-    // HTTP + Jsoup (Categoria, Post e /dll-.../)
+    // HTTP + Jsoup (Categoria, Post, Versões USA/EUR e /dll-.../)
     // -------------------------------------------------------------------------
 
     private suspend fun fetchHtmlDocument(rawUrl: String, referer: String?): Document? =
@@ -381,7 +401,7 @@ class FormiguinhaCatalogCrawler(
             null
         }
 
-    private fun extractCategoryGames(doc: Document, baseUrl: String): List<GamePostEntry> {
+    private fun extractCategoryGames(doc: Document): List<GamePostEntry> {
         val seen = HashSet<String>()
         val result = mutableListOf<GamePostEntry>()
         val links = doc.select("article h2.entry-title a[href], article h2 a[href], .penci-wrapper-posts-content article h2 a[href]")
@@ -444,8 +464,71 @@ class FormiguinhaCatalogCrawler(
         return seen.toList()
     }
 
-    private fun extractOrderedFiles(doc: Document, sourceUrl: String): List<DownloadFileEntry> {
-        val fileBoxes = doc.select(".spsx-file")
+    private fun extractVersionCandidates(
+        doc: Document,
+        sourceUrl: String,
+        startOrder: Int
+    ): List<VersionCandidate> {
+        val versionSections = doc.select(".spsx-ver")
+        val candidates = mutableListOf<VersionCandidate>()
+
+        if (versionSections.isNotEmpty()) {
+            versionSections.forEachIndexed { idx, verEl ->
+                val verTitle = verEl.selectFirst(".spsx-ver-t, .spsx-ver-head")?.text()?.trim()
+                    .orEmpty()
+                    .ifBlank { doc.title().trim() }
+                val files = extractOrderedFilesInContainer(verEl, doc, sourceUrl)
+                if (files.isNotEmpty()) {
+                    candidates.add(
+                        VersionCandidate(
+                            versionLabel = verTitle,
+                            sourceUrl = sourceUrl,
+                            regionPriority = regionPriority(verTitle),
+                            originalOrder = startOrder + idx,
+                            files = files
+                        )
+                    )
+                }
+            }
+        } else {
+            val title = doc.title().trim().ifBlank { sourceUrl }
+            val files = extractOrderedFilesInContainer(doc, doc, sourceUrl)
+            if (files.isNotEmpty()) {
+                candidates.add(
+                    VersionCandidate(
+                        versionLabel = title,
+                        sourceUrl = sourceUrl,
+                        regionPriority = regionPriority(title),
+                        originalOrder = startOrder,
+                        files = files
+                    )
+                )
+            }
+        }
+        return candidates
+    }
+
+    /**
+     * Prioridade de região:
+     *   0 = USA
+     *   1 = EUR
+     *   2 = Outras regiões (JPN/ASIA/etc., só se não houver USA nem EUR)
+     */
+    private fun regionPriority(versionLabel: String): Int {
+        val upper = versionLabel.uppercase()
+        return when {
+            Regex("\\bUSA\\b|\\bUS\\b").containsMatchIn(upper) -> 0
+            Regex("\\bEUR\\b|\\bEU\\b").containsMatchIn(upper) -> 1
+            else -> 2
+        }
+    }
+
+    private fun extractOrderedFilesInContainer(
+        container: Element,
+        doc: Document,
+        sourceUrl: String
+    ): List<DownloadFileEntry> {
+        val fileBoxes = container.select(".spsx-file")
         val extracted = mutableListOf<DownloadFileEntry>()
 
         if (fileBoxes.isNotEmpty()) {
@@ -466,7 +549,7 @@ class FormiguinhaCatalogCrawler(
                 }
             }
         } else {
-            val hosts = extractPreferredHosts(doc.select("a[href*='mocha.'], a[href*='akirabox.']"), doc)
+            val hosts = extractPreferredHosts(container.select("a[href*='mocha.'], a[href*='akirabox.']"), doc)
             if (hosts.isNotEmpty()) {
                 extracted.add(
                     DownloadFileEntry(
@@ -537,7 +620,7 @@ class FormiguinhaCatalogCrawler(
         return if (hostName == "Mocha") slug.ifBlank { url } else "akira_${slug.ifBlank { url.hashCode().toString() }}"
     }
 
-    private suspend fun isFileAlreadyProcessed(entry: DownloadFileEntry, sourceUrl: String): Boolean {
+    private fun isFileAlreadyProcessed(entry: DownloadFileEntry, sourceUrl: String): Boolean {
         val recipes = WebActionRecorder.getAllRecipes(appContext)
         val hasRecipeForHost = entry.hosts.any { hostOpt ->
             recipes.any {
@@ -697,14 +780,12 @@ class FormiguinhaCatalogCrawler(
         try {
             webView.loadUrl(hostOption.url, mapOf("Referer" to originUrl))
 
-            // Aguarda carregamento inicial
             var loadWait = 0L
             while (isPageLoading && loadWait < 15_000L && !doneSignal.isCompleted) {
                 delay(350L)
                 loadWait += 350L
             }
 
-            // Aguarda botão de download aparecer (hidratação Next.js + Turnstile invisível) e clica
             var clicked = false
             for (attempt in 1..14) {
                 if (doneSignal.isCompleted) break
@@ -727,7 +808,6 @@ class FormiguinhaCatalogCrawler(
                 )
             }
 
-            // Aguarda o Turnstile verificar e o link .pkg surgir no DOM ou DownloadListener
             withTimeoutOrNull(18_000L) {
                 while (!doneSignal.isCompleted) {
                     evalJs(webView, CHECK_GENERATED_PKG_LINK_JS)
@@ -735,7 +815,6 @@ class FormiguinhaCatalogCrawler(
                 }
             }
 
-            // Atualiza expectedNextHost no último passo se capturou
             val finalPkg = capturedPkgUrl
             if (finalPkg != null && recordedSteps.isNotEmpty()) {
                 val pkgHost = WebActionRecorder.extractHost(finalPkg).orEmpty()
