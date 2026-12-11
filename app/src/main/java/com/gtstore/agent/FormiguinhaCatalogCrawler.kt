@@ -16,7 +16,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import com.gtstore.AppLogger
 import com.gtstore.CatalogManager
 import com.gtstore.RecordedActionRecipe
 import com.gtstore.RecordedWebStep
@@ -131,7 +130,8 @@ class FormiguinhaCatalogCrawler(
         private const val INITIAL_PRE_CLICK_DELAY_MS = 5_000L
         private const val CONSECUTIVE_CLICK_COUNT = 3
         private const val CONSECUTIVE_CLICK_INTERVAL_MS = 1_500L
-        private const val POST_CLICKS_WAIT_MS = 20_000L
+        private const val POST_CLICKS_WAIT_MS = 22_000L
+        private const val MAX_EXTRA_RECOVERY_CLICKS = 2
         private const val MAX_PAGES_GUARD = 500
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
@@ -161,12 +161,12 @@ class FormiguinhaCatalogCrawler(
                 const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"]'))
                     .filter(isVisible);
                 const exactBtn = candidates.find(el => {
-                    const txt = (el.innerText || el.textContent || el.value || '').trim().toLowerCase();
+                    const txt = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
                     return txt === 'download file' || txt === 'download' || txt === 'free download' || txt === 'start download' || txt === 'download now' || txt === 'baixar';
                 });
                 if (exactBtn) return 'READY';
                 const looseBtn = candidates.find(el => {
-                    const txt = (el.innerText || el.textContent || el.value || '').trim().toLowerCase();
+                    const txt = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
                     const href = (el.getAttribute('href') || '').toLowerCase();
                     const title = (el.getAttribute('title') || '').toLowerCase();
                     if (title.includes('download manager') || title.includes('direct link')) return false;
@@ -264,7 +264,6 @@ class FormiguinhaCatalogCrawler(
     }
 
     private fun log(msg: String) {
-        AppLogger.log("[FormiguinhaCrawler] $msg")
         onLog(msg)
     }
 
@@ -310,7 +309,7 @@ class FormiguinhaCatalogCrawler(
     suspend fun crawlAll(
         restartFromBeginning: Boolean = false,
         skipAlreadyCataloged: Boolean = true
-    ): FormiguinhaProgress {
+    ): FormiguinhaProgress = withContext(Dispatchers.IO) {
         val start = loadCheckpoint(restartFromBeginning)
         var currentPageUrl: String? = start.pageUrl
         var pageNumber = start.pageNumber
@@ -398,7 +397,7 @@ class FormiguinhaCatalogCrawler(
             "Varredura finalizada | Jogos processados=${progress.processedGames} | " +
                 "PKGs capturados=${progress.capturedPkgs} | Pulados=${progress.skippedItems} | Falhas=${progress.failedItems}"
         )
-        return progress
+        progress
     }
 
     private suspend fun processGamePost(
@@ -498,19 +497,23 @@ class FormiguinhaCatalogCrawler(
                 continue
             }
 
-            val savedRecipeOk = saveReplayRecipe(
-                originUrl = downloadPageUrl,
-                hosterUrl = file.mochaUrl ?: file.akiraUrl ?: captured.directUrl,
-                hostName = captured.hostUsed
-            )
-
-            val regResult = runCatching {
-                catalogManager.registerOrUpdateCaptured(
-                    sourceUrl = downloadPageUrl,
-                    directUrl = captured.directUrl,
-                    fileName = captured.fileName
+            val savedRecipeOk = withContext(Dispatchers.IO) {
+                saveReplayRecipe(
+                    originUrl = downloadPageUrl,
+                    hosterUrl = file.mochaUrl ?: file.akiraUrl ?: captured.directUrl,
+                    hostName = captured.hostUsed
                 )
-            }.getOrNull()
+            }
+
+            val regResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    catalogManager.registerOrUpdateCaptured(
+                        sourceUrl = downloadPageUrl,
+                        directUrl = captured.directUrl,
+                        fileName = captured.fileName
+                    )
+                }.getOrNull()
+            }
 
             if (regResult?.success == true) {
                 log(
@@ -930,11 +933,13 @@ class FormiguinhaCatalogCrawler(
             webView.webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
                     val msg = consoleMessage.message().orEmpty()
-                    if (msg.contains("turnstile", true) ||
-                        msg.contains("verify", true) ||
-                        msg.contains("blocked", true) ||
+                    if (msg.contains("turnstile", true) &&
+                        !msg.contains("report-only", true)
+                    ) {
+                        log("[$hostName][JS] $msg")
+                    } else if (msg.contains("blocked", true) ||
                         msg.contains("refused", true) ||
-                        msg.contains("failed", true)
+                        msg.contains("verification failed", true)
                     ) {
                         log("[$hostName][JS] $msg")
                     }
@@ -951,7 +956,7 @@ class FormiguinhaCatalogCrawler(
 
             webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
                 if (url.isNullOrBlank()) return@setDownloadListener
-                log("[$hostName] DownloadListener disparado: $url (disp=${contentDisposition.orEmpty()})")
+                log("[$hostName] DownloadListener disparado: $url")
                 if (looksLikePkgUrl(url, contentDisposition) ||
                     url.contains("/download", ignoreCase = true) ||
                     mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
@@ -1148,18 +1153,29 @@ class FormiguinhaCatalogCrawler(
             } else {
                 var elapsedAfterClicks = 0L
                 var loggedModal = turnstileAlreadyOpen
+                var recoveryClicksDone = 0
                 while (elapsedAfterClicks < POST_CLICKS_WAIT_MS && !capturedDeferred.isCompleted) {
                     delay(500L)
                     elapsedAfterClicks += 500L
-                    if (!loggedModal && elapsedAfterClicks % 2_000L == 0L) {
+                    if (elapsedAfterClicks % 2_500L == 0L) {
                         val probe = evaluateJs(webView, PROBE_HOSTER_BUTTON_JS)
-                        if (probe == "TURNSTILE_OPEN") {
-                            loggedModal = true
-                            log("[$hostName] Modal Turnstile detectado; aguardando liberação do download...")
-                        } else if (probe == "TURNSTILE_ERR") {
-                            val diag = evaluateJs(webView, INSPECT_MOCHA_DOM_JS)
-                            log("[$hostName] Erro no Turnstile: $diag")
-                            break
+                        when {
+                            probe == "TURNSTILE_OPEN" -> {
+                                if (!loggedModal) {
+                                    loggedModal = true
+                                    log("[$hostName] Turnstile aberto; aguardando liberação do download...")
+                                }
+                            }
+                            probe == "TURNSTILE_ERR" -> {
+                                val diag = evaluateJs(webView, INSPECT_MOCHA_DOM_JS)
+                                log("[$hostName] Erro no Turnstile: $diag")
+                                break
+                            }
+                            probe == "READY" && recoveryClicksDone < MAX_EXTRA_RECOVERY_CLICKS -> {
+                                recoveryClicksDone++
+                                val retryRes = evaluateJs(webView, CLICK_HOSTER_BUTTON_JS)
+                                log("[$hostName] Clique extra ($recoveryClicksDone/$MAX_EXTRA_RECOVERY_CLICKS): $retryRes")
+                            }
                         }
                     }
                 }
