@@ -21,7 +21,6 @@ data class PageSnapshot(
     val scrollMax: Int,
     val rawLastAction: JSONObject? = null
 ) {
-    /** Formato compacto para o modelo: poucos tokens, referências numéricas. */
     fun format(): String {
         val els = elements.joinToString("\n") { e ->
             val kind = when {
@@ -30,10 +29,12 @@ data class PageSnapshot(
                 else -> e.tag
             }
             val flags = (if (e.sensitive) " [SENSÍVEL]" else "") + (if (e.disabled) " [off]" else "")
-            val cleanLabel = e.label.ifBlank {
-                e.href?.substringBefore("?")?.trimEnd('/')?.substringAfterLast('/')?.ifBlank { "item" } ?: "item"
-            }
-            "[${e.ref}] $kind \"$cleanLabel\"$flags"
+            val href = if (!e.href.isNullOrEmpty()) {
+                val clean = e.href.substringBefore("?")
+                val display = if (clean.length <= 115) clean else clean.take(50) + "..." + clean.takeLast(60)
+                " -> $display"
+            } else ""
+            "[${e.ref}] $kind \"${e.label}\"$flags$href"
         }
         return "URL: $url\nTÍTULO: $title\nTEXTO:\n$text\nELEMENTOS:\n${els.ifEmpty { "(nenhum)" }}\nROLAGEM: $scrollY/$scrollMax"
     }
@@ -45,15 +46,13 @@ data class PageSnapshot(
             if (arr != null) {
                 for (i in 0 until arr.length()) {
                     val e = arr.optJSONObject(i) ?: continue
-                    val rawType = if (e.has("type") && !e.isNull("type")) e.optString("type", "") else ""
-                    val rawHref = if (e.has("href") && !e.isNull("href")) e.optString("href", "") else ""
                     els.add(
                         PageElement(
                             ref = e.optInt("ref"),
-                            tag = e.optString("tag", ""),
-                            type = rawType.ifBlank { null },
-                            label = e.optString("label", ""),
-                            href = rawHref.ifBlank { null },
+                            tag = e.optString("tag"),
+                            type = if (e.has("type") && !e.isNull("type")) e.optString("type") else null,
+                            label = e.optString("label"),
+                            href = if (e.has("href") && !e.isNull("href")) e.optString("href") else null,
                             sensitive = e.optBoolean("sensitive"),
                             disabled = e.optBoolean("disabled")
                         )
@@ -61,9 +60,9 @@ data class PageSnapshot(
                 }
             }
             return PageSnapshot(
-                url = o.optString("url", ""),
-                title = o.optString("title", ""),
-                text = o.optString("text", ""),
+                url = o.optString("url"),
+                title = o.optString("title"),
+                text = o.optString("text"),
                 elements = els,
                 scrollY = o.optInt("scrollY"),
                 scrollMax = o.optInt("scrollMax"),
