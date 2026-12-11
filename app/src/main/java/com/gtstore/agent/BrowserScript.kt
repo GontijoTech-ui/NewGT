@@ -1,11 +1,5 @@
 package com.gtstore.agent
 
-/**
- * JS injetado no WebView. Preserva títulos e paginação dentro de main/article
- * (evitando que <header class="entry-header"> e <nav class="navigation"> do WordPress
- * sejam descartados como chrome), unifica links duplicados, preserva links acima se
- * o viewport tiver poucos itens após rolagem e mantém a gravação via onAction.
- */
 object BrowserScript {
     const val SOURCE = """
 (function () {
@@ -256,6 +250,7 @@ object BrowserScript {
     return null;
   }
   window.__pp = function (id, cmd) {
+    window.__ppActiveId = id;
     var posted = false;
     function post(p) {
       if (posted) { return; }
@@ -264,8 +259,29 @@ object BrowserScript {
     }
     try {
       var actionInfo = run(cmd);
+      if (cmd.op === 'read') {
+        try { post({ok: true, data: snapshot(actionInfo)}); } catch (e) { post({ok: false, error: String(e.message || e)}); }
+        return;
+      }
       var isBtn = actionInfo && actionInfo.tag === 'button';
-      var delay = (cmd.op === 'read') ? 0 : (cmd.expectsNav ? (isBtn ? 1600 : 1000) : 450);
+      var isHost = /mocha|akirabox|matchaup/i.test(location.hostname || '');
+      if (isBtn && isHost) {
+        var tries = 0, maxTries = 14;
+        var timer = setInterval(function () {
+          if (window.__ppActiveId !== id || posted) {
+            clearInterval(timer);
+            return;
+          }
+          tries++;
+          var pkgLink = document.querySelector('a[href*=".pkg"], body > a[href^="http"]');
+          if (pkgLink || tries >= maxTries) {
+            clearInterval(timer);
+            try { post({ok: true, data: snapshot(actionInfo)}); } catch (e) { post({ok: false, error: String(e.message || e)}); }
+          }
+        }, 400);
+        return;
+      }
+      var delay = cmd.expectsNav ? 1000 : 450;
       setTimeout(function () {
         try { post({ok: true, data: snapshot(actionInfo)}); } catch (e) { post({ok: false, error: String(e.message || e)}); }
       }, delay);
