@@ -5,755 +5,942 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Message
-import android.view.View
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import com.gtstore.AppLogger
 import com.gtstore.CatalogManager
 import com.gtstore.RecordedActionRecipe
 import com.gtstore.RecordedWebStep
 import com.gtstore.WebActionRecorder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
-import org.jsoup.nodes.Element
-import java.io.ByteArrayOutputStream
+import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
-import java.net.URI
 import java.net.URL
-import java.nio.charset.StandardCharsets
-import java.util.Collections
-import kotlin.coroutines.coroutineContext
+import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Orquestrador "Formiguinha" para varrer https://www.superpsx.com/category/ps4/
- * página por página, jogo por jogo:
- *   - Seleciona APENAS 1 versão por jogo (preferência USA -> EUR -> outra),
- *     considerando apenas versões com links Mocha ou Akirabox.
- *   - Se nenhuma versão tiver Mocha/Akirabox, desiste e vai para o próximo jogo.
- *   - Cadastra na ordem: GAME (Base) -> UPDATE -> DLC.
- */
 class FormiguinhaCatalogCrawler(
     private val appContext: Context,
-    private val catalogManager: CatalogManager
+    private val catalogManager: CatalogManager = CatalogManager(appContext),
+    private val hostContainerProvider: () -> FrameLayout? = { null },
+    private val onProgress: (FormiguinhaProgress) -> Unit = {},
+    private val onLog: (String) -> Unit = {}
 ) {
-    enum class ItemStage(val priority: Int, val label: String) {
-        BASE(0, "GAME BASE"),
-        UPDATE(1, "UPDATE"),
-        DLC(2, "DLC")
+    data class FormiguinhaProgress(
+        val currentPageUrl: String = START_CATEGORY_URL,
+        val pageNumber: Int = 1,
+        val postIndexOnPage: Int = 0,
+        val totalPostsOnPage: Int = 0,
+        val currentGameTitle: String = "",
+        val currentStageLabel: String = "",
+        val processedGames: Int = 0,
+        val capturedPkgs: Int = 0,
+        val skippedItems: Int = 0,
+        val failedItems: Int = 0
+    )
+
+    private enum class FileKind(val label: String, val priority: Int) {
+        GAME("GAME BASE", 0),
+        UPDATE("UPDATE", 1),
+        DLC("DLC", 2);
+
+        fun matchesCatalogType(type: String, category: String): Boolean {
+            return when (this) {
+                GAME -> type.equals("GAME", ignoreCase = true) || category.equals("gd", ignoreCase = true)
+                UPDATE -> type.equals("UPDATE", ignoreCase = true) || category.equals("gp", ignoreCase = true)
+                DLC -> type.equals("DLC", ignoreCase = true) || category.equals("ac", ignoreCase = true)
+            }
+        }
     }
 
-    private data class GamePostEntry(
+    private enum class RegionRank(val weight: Int) {
+        USA(0),
+        EUR(1),
+        OTHER(2)
+    }
+
+    private data class CategoryPost(
         val title: String,
         val postUrl: String
     )
 
-    private data class HostOption(
+    private data class HosterLink(
         val hostName: String,
-        val url: String,
-        val selector: String,
-        val elementIndex: Int,
-        val refKey: String
+        val url: String
     )
 
     private data class DownloadFileEntry(
-        val stage: ItemStage,
         val name: String,
         val note: String,
-        val originalIndex: Int,
-        val hosts: List<HostOption>
-    )
+        val kind: FileKind,
+        val mochaUrl: String?,
+        val akiraUrl: String?
+    ) {
+        fun preferredHosters(): List<HosterLink> = buildList {
+            if (!mochaUrl.isNullOrBlank()) add(HosterLink("Mocha", mochaUrl))
+            if (!akiraUrl.isNullOrBlank()) add(HosterLink("Akirabox", akiraUrl))
+        }
 
-    private data class VersionCandidate(
-        val versionLabel: String,
-        val sourceUrl: String,
-        val regionPriority: Int,
-        val originalOrder: Int,
+        fun hasSupportedHoster(): Boolean = !mochaUrl.isNullOrBlank() || !akiraUrl.isNullOrBlank()
+    }
+
+    private data class VersionBlock(
+        val title: String,
+        val regionRank: RegionRank,
         val files: List<DownloadFileEntry>
     )
 
-    private data class HosterCaptureResult(
-        val pkgUrl: String?,
-        val fileName: String?,
-        val steps: List<RecordedWebStep>,
-        val visitedHosts: List<String>,
-        val error: String? = null
+    private data class CapturedDownload(
+        val directUrl: String,
+        val fileName: String,
+        val hostUsed: String
     )
 
-    data class CrawlStats(
-        val pagesVisited: Int = 0,
-        val gamesScanned: Int = 0,
-        val pkgsRegistered: Int = 0,
-        val skippedExisting: Int = 0,
-        val failedItems: Int = 0
+    private data class CrawlCheckpoint(
+        val pageUrl: String,
+        val pageNumber: Int,
+        val postIndex: Int
     )
 
-    private val prefs by lazy {
+    companion object {
+        const val START_CATEGORY_URL = "https://www.superpsx.com/category/ps4/"
+        private const val PREFS_NAME = "GTSTORE_FORMIGUINHA_CRAWLER"
+        private const val KEY_PAGE_URL = "checkpoint_page_url"
+        private const val KEY_PAGE_NUMBER = "checkpoint_page_number"
+        private const val KEY_POST_INDEX = "checkpoint_post_index"
+
+        private const val HTTP_TIMEOUT_MS = 18_000
+        private const val INITIAL_PRE_CLICK_DELAY_MS = 5_000L
+        private const val CONSECUTIVE_CLICK_COUNT = 3
+        private const val CONSECUTIVE_CLICK_INTERVAL_MS = 1_500L
+        private const val POST_CLICKS_WAIT_MS = 20_000L
+        private const val MAX_PAGES_GUARD = 500
+        private const val BROWSER_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+
+        private val PROBE_HOSTER_BUTTON_JS = """
+            (function() {
+                const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                const hasTurnstileModal =
+                    bodyText.includes('protected by cloudflare turnstile') ||
+                    !!document.querySelector('iframe[src*="challenges.cloudflare.com"]');
+                if (hasTurnstileModal) {
+                    if (bodyText.includes('verification failed') || bodyText.includes('verification error')) {
+                        return 'TURNSTILE_ERR';
+                    }
+                    return 'TURNSTILE_OPEN';
+                }
+                if (bodyText.includes('link unavailable') || bodyText.includes('share not found')) {
+                    return 'UNAVAILABLE';
+                }
+                function isVisible(el) {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                }
+                const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"]'))
+                    .filter(isVisible);
+                const exactBtn = candidates.find(el => {
+                    const txt = (el.innerText || el.textContent || el.value || '').trim().toLowerCase();
+                    return txt === 'download file' || txt === 'download' || txt === 'free download' || txt === 'start download' || txt === 'download now' || txt === 'baixar';
+                });
+                if (exactBtn) return 'READY';
+                const looseBtn = candidates.find(el => {
+                    const txt = (el.innerText || el.textContent || el.value || '').trim().toLowerCase();
+                    const href = (el.getAttribute('href') || '').toLowerCase();
+                    const title = (el.getAttribute('title') || '').toLowerCase();
+                    if (title.includes('download manager') || title.includes('direct link')) return false;
+                    return txt.includes('download') || txt.includes('baixar') || href.includes('.pkg') || href.includes('/download');
+                });
+                return looseBtn ? 'READY' : 'WAITING';
+            })();
+        """.trimIndent()
+
+        private val CLICK_HOSTER_BUTTON_JS = """
+            (function() {
+                const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                if (bodyText.includes('protected by cloudflare turnstile') ||
+                    document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
+                    return 'TURNSTILE_ALREADY_OPEN';
+                }
+                function isVisible(el) {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                }
+                function fireClick(el, label) {
+                    const target = (el.getAttribute('target') || '').toLowerCase();
+                    if (target === '_blank' || target === '_new') {
+                        try { el.removeAttribute('target'); } catch (e) {}
+                    }
+                    try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                    try { el.focus(); } catch (e) {}
+                    try {
+                        const rect = el.getBoundingClientRect();
+                        const cx = rect.left + rect.width / 2;
+                        const cy = rect.top + rect.height / 2;
+                        ['pointerdown', 'mousedown', 'mouseup', 'pointerup'].forEach(evt => {
+                            el.dispatchEvent(new MouseEvent(evt, {
+                                bubbles: true,
+                                cancelable: true,
+                                view: window,
+                                clientX: cx,
+                                clientY: cy
+                            }));
+                        });
+                    } catch (e) {}
+                    try {
+                        el.click();
+                        return 'CLICKED_' + label;
+                    } catch (e) {}
+                    try {
+                        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+                        return 'DISPATCHED_' + label;
+                    } catch (e) {}
+                    return 'CLICK_ERR';
+                }
+                const all = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]'))
+                    .filter(isVisible);
+                const exactPriority = ['download file', 'start download', 'free download', 'download now', 'download', 'baixar'];
+                for (const wanted of exactPriority) {
+                    const match = all.find(el => {
+                        const t = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                        return t === wanted;
+                    });
+                    if (match) return fireClick(match, wanted);
+                }
+                const byHref = all.find(el => {
+                    const h = (el.getAttribute('href') || '').toLowerCase();
+                    return h.includes('.pkg') || h.includes('/download');
+                });
+                if (byHref) return fireClick(byHref, 'href');
+                const byText = all.find(el => {
+                    const t = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    const title = (el.getAttribute('title') || '').toLowerCase();
+                    if (title.includes('download manager') || title.includes('direct link')) return false;
+                    return t.includes('download') || t.includes('baixar') || t.includes('continue');
+                });
+                if (byText) return fireClick(byText, 'text');
+                return 'NOT_FOUND';
+            })();
+        """.trimIndent()
+
+        private val INSPECT_MOCHA_DOM_JS = """
+            (function() {
+                const txt = ((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').trim();
+                const hasTurnstile = !!document.querySelector('iframe[src*="challenges.cloudflare.com"]') ||
+                    txt.toLowerCase().includes('protected by cloudflare turnstile');
+                return JSON.stringify({
+                    url: location.href,
+                    ref: document.referrer || '',
+                    vis: document.visibilityState,
+                    hasTurnstile: hasTurnstile,
+                    snippet: txt.slice(0, 260)
+                });
+            })();
+        """.trimIndent()
+    }
+
+    private fun log(msg: String) {
+        AppLogger.log("[FormiguinhaCrawler] $msg")
+        onLog(msg)
+    }
+
+    fun hasSavedCheckpoint(): Boolean {
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val url = prefs.getString(KEY_PAGE_URL, null).orEmpty()
+        val idx = prefs.getInt(KEY_POST_INDEX, 0)
+        return url.isNotBlank() && (url != START_CATEGORY_URL || idx > 0)
+    }
+
+    fun getSavedCheckpointLabel(): String {
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val pageNum = prefs.getInt(KEY_PAGE_NUMBER, 1)
+        val idx = prefs.getInt(KEY_POST_INDEX, 0)
+        return "Pág. $pageNum, jogo #${idx + 1}"
+    }
+
+    fun resetCheckpoint() {
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
+    private fun saveCheckpoint(pageUrl: String, pageNumber: Int, postIndex: Int) {
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    }
-
-    private val cookieManager: CookieManager by lazy {
-        CookieManager.getInstance().apply { setAcceptCookie(true) }
-    }
-
-    private val cleanUserAgent: String by lazy {
-        runCatching {
-            WebSettings.getDefaultUserAgent(appContext)
-                .replace("; wv", "")
-                .replace("Version/4.0 ", "")
-        }.getOrDefault(
-            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-        )
-    }
-
-    fun getSavedNextPageUrl(): String? =
-        prefs.getString(KEY_NEXT_PAGE_URL, null)?.takeIf { it.isNotBlank() }
-
-    fun getSavedNextGameIndex(): Int =
-        prefs.getInt(KEY_NEXT_GAME_INDEX, 0).coerceAtLeast(0)
-
-    fun clearSavedProgress() {
-        prefs.edit().remove(KEY_NEXT_PAGE_URL).remove(KEY_NEXT_GAME_INDEX).apply()
-    }
-
-    private fun saveProgress(pageUrl: String, gameIndex: Int) {
-        prefs.edit()
-            .putString(KEY_NEXT_PAGE_URL, pageUrl)
-            .putInt(KEY_NEXT_GAME_INDEX, gameIndex)
+            .edit()
+            .putString(KEY_PAGE_URL, pageUrl)
+            .putInt(KEY_PAGE_NUMBER, pageNumber)
+            .putInt(KEY_POST_INDEX, postIndex)
             .apply()
     }
 
-    suspend fun run(
-        startUrl: String = DEFAULT_CATEGORY_URL,
-        resumeFromSaved: Boolean = true,
-        skipAlreadyCataloged: Boolean = true,
-        onLog: (String) -> Unit
-    ): CrawlStats {
-        var stats = CrawlStats()
-        var currentPageUrl: String? = if (resumeFromSaved) {
-            getSavedNextPageUrl() ?: startUrl
-        } else {
-            clearSavedProgress()
-            startUrl
+    private fun loadCheckpoint(restartFromBeginning: Boolean): CrawlCheckpoint {
+        if (restartFromBeginning) {
+            resetCheckpoint()
+            return CrawlCheckpoint(START_CATEGORY_URL, 1, 0)
         }
-        var startGameIdx = if (resumeFromSaved) getSavedNextGameIndex() else 0
-        var pageNumber = extractPageNumber(currentPageUrl ?: startUrl)
-
-        onLog("Iniciando varredura Formiguinha em: $currentPageUrl (índice inicial=$startGameIdx)")
-
-        while (!currentPageUrl.isNullOrBlank()) {
-            coroutineContext.ensureActive()
-            val pageUrl = currentPageUrl!!
-            onLog("========== Página $pageNumber: $pageUrl ==========")
-
-            val categoryDoc = fetchHtmlDocument(pageUrl, referer = DEFAULT_CATEGORY_URL)
-            if (categoryDoc == null) {
-                onLog("Falha ao abrir página $pageNumber ($pageUrl). Encerrando para retomada segura.")
-                break
-            }
-
-            val games = extractCategoryGames(categoryDoc)
-            val nextPageUrl = extractNextPageUrl(categoryDoc, pageUrl)
-            stats = stats.copy(pagesVisited = stats.pagesVisited + 1)
-
-            onLog("Página $pageNumber: ${games.size} post(s) encontrado(s). Próxima página: ${nextPageUrl ?: "(última)"}")
-
-            if (games.isEmpty()) {
-                onLog("Nenhum post encontrado na página $pageNumber. Varredura concluída.")
-                clearSavedProgress()
-                break
-            }
-
-            val firstIdx = startGameIdx.coerceIn(0, games.size)
-            startGameIdx = 0
-
-            for (idx in firstIdx until games.size) {
-                coroutineContext.ensureActive()
-                saveProgress(pageUrl, idx)
-                val game = games[idx]
-                stats = stats.copy(gamesScanned = stats.gamesScanned + 1)
-                onLog("---- [${idx + 1}/${games.size}] ${game.title} ----")
-                onLog("Abrindo post: ${game.postUrl}")
-
-                val postDoc = fetchHtmlDocument(game.postUrl, referer = pageUrl)
-                if (postDoc == null) {
-                    onLog("Aviso: falha ao carregar post de ${game.title}. Pulando para o próximo.")
-                    stats = stats.copy(failedItems = stats.failedItems + 1)
-                    continue
-                }
-
-                val dllUrls = extractDownloadPageUrls(postDoc, game.postUrl)
-                val sourcePagesToInspect = if (dllUrls.isNotEmpty()) dllUrls else listOf(game.postUrl)
-
-                if (dllUrls.isEmpty()) {
-                    val hasInlineFiles = postDoc.select(".spsx-file").isNotEmpty() ||
-                        postDoc.select("a[href*='mocha.'], a[href*='akirabox.']").isNotEmpty()
-                    if (!hasInlineFiles) {
-                        onLog("Post sem links de download PS4 (${game.title}). Pulando.")
-                        continue
-                    }
-                }
-
-                // Coleta todas as versões disponíveis no jogo que possuam Mocha ou Akirabox
-                val allCandidates = mutableListOf<VersionCandidate>()
-                var candidateOrder = 0
-                for (sourceUrl in sourcePagesToInspect) {
-                    coroutineContext.ensureActive()
-                    val dllDoc = if (sourceUrl == game.postUrl) {
-                        postDoc
-                    } else {
-                        onLog("Inspecionando página de links: $sourceUrl")
-                        fetchHtmlDocument(sourceUrl, referer = game.postUrl)
-                    }
-                    if (dllDoc == null) {
-                        onLog("Aviso: falha ao abrir $sourceUrl.")
-                        continue
-                    }
-                    val found = extractVersionCandidates(dllDoc, sourceUrl, candidateOrder)
-                    candidateOrder += found.size
-                    allCandidates.addAll(found)
-                }
-
-                // Seleciona APENAS 1 versão (USA > EUR > outra). Se nenhuma tiver Mocha/Akirabox, desiste e vai para o próximo jogo.
-                val chosenVersion = allCandidates
-                    .sortedWith(compareBy({ it.regionPriority }, { it.originalOrder }))
-                    .firstOrNull()
-
-                if (chosenVersion == null) {
-                    onLog("Nenhuma versão de \"${game.title}\" possui links Mocha ou Akirabox. Desistindo e indo para o próximo jogo.")
-                    continue
-                }
-
-                val sourceUrl = chosenVersion.sourceUrl
-                val filesOrdered = chosenVersion.files
-                onLog("Versão selecionada (única): ${chosenVersion.versionLabel} | Origem: $sourceUrl")
-                onLog(
-                    "Ordem de captura (${filesOrdered.size}): " +
-                        filesOrdered.joinToString(" -> ") { "${it.stage.label}: ${it.name}" }
-                )
-
-                for (fileEntry in filesOrdered) {
-                    coroutineContext.ensureActive()
-                    onLog("Processando [${fileEntry.stage.label}] ${fileEntry.name}...")
-
-                    if (skipAlreadyCataloged && isFileAlreadyProcessed(fileEntry, sourceUrl)) {
-                        onLog("Já catalogado/com receita salva: ${fileEntry.name}. Pulando.")
-                        stats = stats.copy(skippedExisting = stats.skippedExisting + 1)
-                        continue
-                    }
-
-                    var capturedThisEntry = false
-                    for (hostOption in fileEntry.hosts) {
-                        coroutineContext.ensureActive()
-
-                        // Pré-check rápido no Mocha para evitar abrir WebView se não for .pkg (ex.: .rar/.zip)
-                        if (hostOption.hostName == "Mocha") {
-                            val metaName = fetchMochaOriginalName(hostOption.url)
-                            if (metaName != null && !metaName.endsWith(".pkg", ignoreCase = true)) {
-                                onLog("Ignorado em Mocha (não é .pkg): $metaName")
-                                continue
-                            }
-                        }
-
-                        onLog("Resolvendo ${hostOption.hostName} (${hostOption.url}) com Referer=$sourceUrl...")
-                        val result = capturePkgFromHoster(
-                            originUrl = sourceUrl,
-                            hostOption = hostOption
-                        )
-
-                        val pkgUrl = result.pkgUrl
-                        if (pkgUrl.isNullOrBlank()) {
-                            onLog("Falha em ${hostOption.hostName}: ${result.error ?: "PKG não capturado"}")
-                            continue
-                        }
-
-                        val fileName = result.fileName.orEmpty().ifBlank {
-                            URLUtil.guessFileName(pkgUrl, null, null).trim().ifBlank { "download.pkg" }
-                        }
-
-                        val recipeSteps = buildList {
-                            add(
-                                RecordedWebStep(
-                                    pageUrl = sourceUrl,
-                                    selector = hostOption.selector,
-                                    text = hostOption.hostName,
-                                    href = hostOption.url,
-                                    tag = "a",
-                                    elementIndex = hostOption.elementIndex,
-                                    expectedNextHost = WebActionRecorder.extractHost(hostOption.url).orEmpty()
-                                )
-                            )
-                            addAll(result.steps)
-                        }
-                        val recipe = RecordedActionRecipe(
-                            mochaRef = hostOption.refKey,
-                            sourceUrl = sourceUrl,
-                            steps = recipeSteps,
-                            expectedPkgCount = 1,
-                            allowedHosts = (listOfNotNull(
-                                WebActionRecorder.extractHost(sourceUrl),
-                                WebActionRecorder.extractHost(hostOption.url)
-                            ) + result.visitedHosts).distinct()
-                        )
-                        val recipeSaved = WebActionRecorder.saveRecipe(
-                            context = appContext,
-                            recipe = recipe,
-                            mochaReference = hostOption.refKey
-                        )
-
-                        val opResult = withContext(Dispatchers.IO) {
-                            catalogManager.registerOrUpdateCaptured(
-                                sourceUrl = sourceUrl,
-                                directUrl = pkgUrl,
-                                fileName = fileName
-                            )
-                        }
-
-                        if (opResult.success) {
-                            onLog("CADASTRADO [${fileEntry.stage.label}]: $fileName (receita=${if (recipeSaved) "OK" else "não"}, ${opResult.message})")
-                            stats = stats.copy(pkgsRegistered = stats.pkgsRegistered + 1)
-                            capturedThisEntry = true
-                            break
-                        } else {
-                            onLog("Falha ao cadastrar $fileName: ${opResult.message}")
-                        }
-                    }
-
-                    if (!capturedThisEntry) {
-                        stats = stats.copy(failedItems = stats.failedItems + 1)
-                    }
-                }
-            }
-
-            if (nextPageUrl.isNullOrBlank() || nextPageUrl == pageUrl) {
-                onLog("Todas as páginas da categoria foram concluídas!")
-                clearSavedProgress()
-                break
-            }
-
-            saveProgress(nextPageUrl, 0)
-            currentPageUrl = nextPageUrl
-            pageNumber = extractPageNumber(nextPageUrl)
-        }
-
-        onLog(
-            "Resumo Formiguinha: páginas=${stats.pagesVisited}, jogos=${stats.gamesScanned}, " +
-                "cadastrados=${stats.pkgsRegistered}, pulados=${stats.skippedExisting}, falhas=${stats.failedItems}"
-        )
-        return stats
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val url = prefs.getString(KEY_PAGE_URL, null)?.takeIf { it.startsWith("http") } ?: START_CATEGORY_URL
+        val pageNum = prefs.getInt(KEY_PAGE_NUMBER, 1).coerceAtLeast(1)
+        val idx = prefs.getInt(KEY_POST_INDEX, 0).coerceAtLeast(0)
+        return CrawlCheckpoint(url, pageNum, idx)
     }
 
-    // -------------------------------------------------------------------------
-    // HTTP + Jsoup (Categoria, Post, Versões USA/EUR e /dll-.../)
-    // -------------------------------------------------------------------------
+    suspend fun crawlAll(
+        restartFromBeginning: Boolean = false,
+        skipAlreadyCataloged: Boolean = true
+    ): FormiguinhaProgress {
+        val start = loadCheckpoint(restartFromBeginning)
+        var currentPageUrl: String? = start.pageUrl
+        var pageNumber = start.pageNumber
+        var startIndexOnFirstPage = start.postIndex
 
-    private suspend fun fetchHtmlDocument(rawUrl: String, referer: String?): Document? =
-        withContext(Dispatchers.IO) {
-            var currentUrl = rawUrl
-            var currentReferer = referer
+        var progress = FormiguinhaProgress(
+            currentPageUrl = start.pageUrl,
+            pageNumber = pageNumber,
+            postIndexOnPage = startIndexOnFirstPage
+        )
+        onProgress(progress)
 
-            for (hop in 0 until 6) {
-                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                    instanceFollowRedirects = false
-                    connectTimeout = 20_000
-                    readTimeout = 20_000
-                    requestMethod = "GET"
-                    setRequestProperty("User-Agent", cleanUserAgent)
-                    setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                    setRequestProperty("Accept-Language", "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7")
-                    if (!currentReferer.isNullOrBlank()) {
-                        setRequestProperty("Referer", currentReferer)
-                    }
-                    cookieManager.getCookie(currentUrl)?.takeIf { it.isNotBlank() }?.let {
-                        setRequestProperty("Cookie", it)
-                    }
-                }
+        log(
+            if (restartFromBeginning) "Iniciando varredura Formiguinha do início: $START_CATEGORY_URL"
+            else "Iniciando varredura Formiguinha em: ${start.pageUrl} (pág=$pageNumber, índice=${startIndexOnFirstPage})"
+        )
 
-                try {
-                    val code = conn.responseCode
-                    saveResponseCookies(currentUrl, conn)
-                    if (code in 300..399) {
-                        val loc = conn.getHeaderField("Location")?.trim().orEmpty()
-                        if (loc.isBlank()) return@withContext null
-                        currentReferer = currentUrl
-                        currentUrl = URI(currentUrl).resolve(loc).toString()
-                        continue
-                    }
-                    if (code !in 200..299) return@withContext null
-                    val bytes = readStreamLimited(conn.inputStream, 1_500_000)
-                    val html = bytes.toString(StandardCharsets.UTF_8)
-                    return@withContext Jsoup.parse(html, currentUrl)
-                } catch (_: Exception) {
-                    return@withContext null
-                } finally {
-                    conn.disconnect()
-                }
+        val visitedPages = HashSet<String>()
+        var pagesGuard = 0
+
+        while (!currentPageUrl.isNullOrBlank() && pagesGuard < MAX_PAGES_GUARD) {
+            currentCoroutineContext().ensureActive()
+            val pageUrl = currentPageUrl!!
+            val normalizedPageUrl = pageUrl.trimEnd('/')
+            if (!visitedPages.add(normalizedPageUrl)) {
+                log("Paginação chegou em URL já visitada ($pageUrl). Encerrando.")
+                break
             }
-            null
+            pagesGuard++
+
+            log("========== Página $pageNumber: $pageUrl ==========")
+            val pageHtml = fetchHtmlWithRetry(pageUrl)
+            if (pageHtml.isNullOrBlank()) {
+                log("Falha ao carregar página de categoria $pageUrl. Encerrando para retomada posterior.")
+                saveCheckpoint(pageUrl, pageNumber, startIndexOnFirstPage)
+                break
+            }
+
+            val (posts, nextPageUrl) = parseCategoryPage(pageHtml, pageUrl)
+            if (posts.isEmpty()) {
+                log("Nenhum jogo encontrado na página $pageUrl. Fim da listagem.")
+                break
+            }
+
+            log("Página $pageNumber: ${posts.size} post(s) encontrado(s). Próxima página: ${nextPageUrl ?: "(última)"}")
+
+            val firstIdx = startIndexOnFirstPage.coerceIn(0, posts.size)
+            startIndexOnFirstPage = 0
+
+            for (idx in firstIdx until posts.size) {
+                currentCoroutineContext().ensureActive()
+                val post = posts[idx]
+                saveCheckpoint(pageUrl, pageNumber, idx)
+
+                progress = progress.copy(
+                    currentPageUrl = pageUrl,
+                    pageNumber = pageNumber,
+                    postIndexOnPage = idx + 1,
+                    totalPostsOnPage = posts.size,
+                    currentGameTitle = post.title,
+                    currentStageLabel = "Abrindo post..."
+                )
+                onProgress(progress)
+
+                log("---- [${idx + 1}/${posts.size}] ${post.title} ----")
+                progress = processGamePost(post, skipAlreadyCataloged, progress)
+                progress = progress.copy(processedGames = progress.processedGames + 1)
+                onProgress(progress)
+
+                saveCheckpoint(pageUrl, pageNumber, idx + 1)
+            }
+
+            if (nextPageUrl.isNullOrBlank()) {
+                log("Fim de todas as páginas de /category/ps4/. Limpando checkpoint.")
+                resetCheckpoint()
+                break
+            }
+
+            currentPageUrl = nextPageUrl
+            pageNumber++
+            saveCheckpoint(nextPageUrl, pageNumber, 0)
         }
 
-    private fun extractCategoryGames(doc: Document): List<GamePostEntry> {
-        val seen = HashSet<String>()
-        val result = mutableListOf<GamePostEntry>()
-        val links = doc.select("article h2.entry-title a[href], article h2 a[href], .penci-wrapper-posts-content article h2 a[href]")
-        for (a in links) {
-            val href = a.absUrl("href").ifBlank { a.attr("href") }.trim()
-            val title = a.text().replace(Regex("\\s+"), " ").trim()
+        log(
+            "Varredura finalizada | Jogos processados=${progress.processedGames} | " +
+                "PKGs capturados=${progress.capturedPkgs} | Pulados=${progress.skippedItems} | Falhas=${progress.failedItems}"
+        )
+        return progress
+    }
+
+    private suspend fun processGamePost(
+        post: CategoryPost,
+        skipAlreadyCataloged: Boolean,
+        initialProgress: FormiguinhaProgress
+    ): FormiguinhaProgress {
+        var progress = initialProgress
+        log("Abrindo post: ${post.postUrl}")
+        val postHtml = fetchHtmlWithRetry(post.postUrl)
+        if (postHtml.isNullOrBlank()) {
+            log("Falha ao abrir post ${post.postUrl}. Pulando jogo.")
+            return progress.copy(failedItems = progress.failedItems + 1)
+        }
+
+        val downloadPageUrl = extractDownloadPageUrl(postHtml, post.postUrl)
+        if (downloadPageUrl.isNullOrBlank()) {
+            log("Post sem link /dll- ou página de download (${post.title}). Pulando.")
+            return progress
+        }
+
+        log("Inspecionando página de links: $downloadPageUrl")
+        val dllHtml = fetchHtmlWithRetry(downloadPageUrl, referer = post.postUrl)
+        if (dllHtml.isNullOrBlank()) {
+            log("Falha ao carregar página de links $downloadPageUrl. Pulando.")
+            return progress.copy(failedItems = progress.failedItems + 1)
+        }
+
+        val selectedVersion = pickSingleVersionWithMochaOrAkira(dllHtml)
+        if (selectedVersion == null) {
+            log("Nenhuma versão com links Mocha ou Akirabox em ${post.title}. Desistindo e indo para o próximo jogo.")
+            return progress.copy(skippedItems = progress.skippedItems + 1)
+        }
+
+        log("Versão selecionada (única): ${selectedVersion.title} | Origem: $downloadPageUrl")
+
+        val orderedFiles = selectedVersion.files
+            .filter { it.hasSupportedHoster() }
+            .sortedWith(compareBy<DownloadFileEntry> { it.kind.priority }.thenBy { it.name.lowercase() })
+
+        if (orderedFiles.isEmpty()) {
+            log("Nenhum arquivo elegível com Mocha/Akirabox na versão ${selectedVersion.title}. Pulando.")
+            return progress.copy(skippedItems = progress.skippedItems + 1)
+        }
+
+        log(
+            "Ordem de captura (${orderedFiles.size}): " +
+                orderedFiles.joinToString(" -> ") { "${it.kind.label}: ${it.name}" }
+        )
+
+        var baseFailed = false
+        for (file in orderedFiles) {
+            currentCoroutineContext().ensureActive()
+
+            if (file.kind != FileKind.GAME && baseFailed) {
+                log("Base falhou nesta versão; pulando ${file.kind.label} (${file.name}).")
+                progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                onProgress(progress)
+                continue
+            }
+
+            progress = progress.copy(currentStageLabel = "${file.kind.label}: ${file.name}")
+            onProgress(progress)
+            log("Processando [${file.kind.label}] ${file.name}...")
+
+            if (skipAlreadyCataloged && isFileAlreadyCatalogedWithRecipe(post.title, downloadPageUrl, file)) {
+                log("Já catalogado/com receita salva: ${file.name}. Pulando.")
+                progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                onProgress(progress)
+                continue
+            }
+
+            if (!file.mochaUrl.isNullOrBlank()) {
+                val mochaAlive = checkMochaShareAlive(file.mochaUrl)
+                if (mochaAlive == false) {
+                    log("Pré-check Mocha indicou link indisponível/DMCA para ${file.name}.")
+                }
+            }
+
+            var captured: CapturedDownload? = null
+            for (hoster in file.preferredHosters()) {
+                currentCoroutineContext().ensureActive()
+                log("Resolvendo ${hoster.hostName} (${hoster.url}) com origem=$downloadPageUrl...")
+                captured = resolveHosterInWebView(
+                    hostName = hoster.hostName,
+                    hostUrl = hoster.url,
+                    originUrl = downloadPageUrl
+                )
+                if (captured != null) break
+            }
+
+            if (captured == null) {
+                log("Não foi possível capturar .pkg para [${file.kind.label}] ${file.name}.")
+                progress = progress.copy(failedItems = progress.failedItems + 1)
+                onProgress(progress)
+                if (file.kind == FileKind.GAME) baseFailed = true
+                continue
+            }
+
+            val savedRecipeOk = saveReplayRecipe(
+                originUrl = downloadPageUrl,
+                hosterUrl = file.mochaUrl ?: file.akiraUrl ?: captured.directUrl,
+                hostName = captured.hostUsed
+            )
+
+            val regResult = runCatching {
+                catalogManager.registerOrUpdateCaptured(
+                    sourceUrl = downloadPageUrl,
+                    directUrl = captured.directUrl,
+                    fileName = captured.fileName
+                )
+            }.getOrNull()
+
+            if (regResult?.success == true) {
+                log(
+                    "SUCESSO [${file.kind.label}] ${captured.fileName} " +
+                        "(receita=${if (savedRecipeOk) "OK" else "não salva"}): ${regResult.message}"
+                )
+                progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
+            } else {
+                log(
+                    "Falha ao registrar [${file.kind.label}] ${captured.fileName}: " +
+                        (regResult?.message ?: "erro desconhecido")
+                )
+                progress = progress.copy(failedItems = progress.failedItems + 1)
+                if (file.kind == FileKind.GAME) baseFailed = true
+            }
+            onProgress(progress)
+        }
+
+        return progress
+    }
+
+    private fun parseCategoryPage(html: String, baseUrl: String): Pair<List<CategoryPost>, String?> {
+        val doc = Jsoup.parse(html, baseUrl)
+        val seenUrls = LinkedHashSet<String>()
+        val posts = ArrayList<CategoryPost>()
+
+        val articleLinks = doc.select(
+            ".penci-wrapper-posts-content article h2.entry-title a[href], " +
+                "article.item h2.entry-title a[href], " +
+                "h2.entry-title a[href]"
+        )
+
+        for (a in articleLinks) {
+            val href = a.absUrl("href").trim()
+            val title = a.text().trim()
             if (href.isBlank() || title.isBlank()) continue
             if (!href.contains("superpsx.com", ignoreCase = true)) continue
-            if (href.contains("/category/", ignoreCase = true)) continue
-            if (seen.add(href.trimEnd('/'))) {
-                result.add(GamePostEntry(title = title, postUrl = href))
+            if (href.contains("/category/", ignoreCase = true) || href.contains("/tag/", ignoreCase = true)) continue
+            if (seenUrls.add(href.trimEnd('/'))) {
+                posts.add(CategoryPost(title = title, postUrl = href))
             }
         }
-        return result
+
+        val nextUrl = findNextPageUrl(doc, baseUrl)
+        return posts to nextUrl
     }
 
-    private fun extractNextPageUrl(doc: Document, currentPageUrl: String): String? {
-        val currentPage = extractPageNumber(currentPageUrl)
-        val pagination = doc.selectFirst(".penci-pagination, .pagination, .nav-links") ?: doc
+    private fun findNextPageUrl(doc: org.jsoup.nodes.Document, currentPageUrl: String): String? {
+        val explicitNext = doc.selectFirst(
+            ".penci-pagination a.next[href], " +
+                "a.next.page-numbers[href], " +
+                ".nav-links a.next[href], " +
+                "link[rel=next][href]"
+        )?.absUrl("href")?.trim()
+        if (!explicitNext.isNullOrBlank()) return explicitNext
 
-        pagination.selectFirst("a.next[href], a[rel=next][href]")?.let { el ->
-            val u = el.absUrl("href").ifBlank { el.attr("href") }.trim()
-            if (u.isNotBlank() && u != currentPageUrl) return u
+        val iconNext = doc.select(".penci-pagination a[href]:has(i.fa-angle-right), .penci-pagination a[href]:has(.fa-angle-right)")
+            .firstOrNull()?.absUrl("href")?.trim()
+        if (!iconNext.isNullOrBlank()) return iconNext
+
+        val currentPageNum = Regex("/page/(\\d+)").find(currentPageUrl)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        val expectedNext = "/page/${currentPageNum + 1}/"
+        return doc.select(".penci-pagination a[href], .pagination a[href]")
+            .map { it.absUrl("href").trim() }
+            .firstOrNull { it.contains(expectedNext) }
+    }
+
+    private fun extractDownloadPageUrl(postHtml: String, postUrl: String): String? {
+        val doc = Jsoup.parse(postHtml, postUrl)
+        val dllLink = doc.select("a[href]")
+            .map { it to it.absUrl("href").trim() }
+            .firstOrNull { (el, href) ->
+                href.contains("superpsx.com/dll-", ignoreCase = true) ||
+                    (href.contains("superpsx.com/", ignoreCase = true) &&
+                        el.text().trim().equals("Download", ignoreCase = true) &&
+                        href != postUrl)
+            }?.second
+
+        if (!dllLink.isNullOrBlank()) return dllLink
+        if (doc.select(".spsx-ver, .spsx-file").isNotEmpty()) return postUrl
+        return null
+    }
+
+    private fun pickSingleVersionWithMochaOrAkira(dllHtml: String): VersionBlock? {
+        val doc = Jsoup.parse(dllHtml)
+        val versionElements = doc.select(".spsx-ver")
+        val candidates = ArrayList<VersionBlock>()
+
+        if (versionElements.isNotEmpty()) {
+            for (verEl in versionElements) {
+                val verTitle = verEl.selectFirst(".spsx-ver-t")?.text()?.trim().orEmpty()
+                    .ifBlank { verEl.selectFirst("h3, h4, strong")?.text()?.trim().orEmpty() }
+                    .ifBlank { "Versão" }
+                val files = parseFilesInContainer(verEl)
+                if (files.any { it.hasSupportedHoster() }) {
+                    candidates.add(VersionBlock(verTitle, classifyRegion(verTitle), files))
+                }
+            }
+        } else {
+            val files = parseFilesInContainer(doc.body())
+            if (files.any { it.hasSupportedHoster() }) {
+                candidates.add(VersionBlock("Versão Única", RegionRank.OTHER, files))
+            }
         }
 
-        pagination.select("a[href]:has(i.fa-angle-right), a[href]:has(.fa-angle-right)").firstOrNull()?.let { el ->
-            val u = el.absUrl("href").ifBlank { el.attr("href") }.trim()
-            if (u.isNotBlank() && u != currentPageUrl) return u
-        }
+        if (candidates.isEmpty()) return null
+        return candidates.minWithOrNull(compareBy<VersionBlock> { it.regionRank.weight })
+    }
 
-        val expectedSuffix = "/page/${currentPage + 1}"
-        for (a in pagination.select("a[href*='/page/']")) {
-            val u = a.absUrl("href").ifBlank { a.attr("href") }.trim()
-            if (u.contains(expectedSuffix)) return u
+    private fun parseFilesInContainer(container: org.jsoup.nodes.Element): List<DownloadFileEntry> {
+        val files = ArrayList<DownloadFileEntry>()
+        val fileRows = container.select(".spsx-file")
+
+        for (row in fileRows) {
+            val name = row.selectFirst(".spsx-file-name")?.text()?.trim().orEmpty()
+                .ifBlank { row.selectFirst("strong, b")?.text()?.trim().orEmpty() }
+                .ifBlank { "Arquivo PS4" }
+            val note = row.selectFirst(".spsx-file-note")?.text()?.trim().orEmpty()
+
+            var mochaUrl: String? = null
+            var akiraUrl: String? = null
+
+            val hostAnchors = row.select(".spsx-file-hosts a[href], a[href]")
+            for (a in hostAnchors) {
+                val href = a.absUrl("href").trim().ifBlank { a.attr("href").trim() }
+                if (!href.startsWith("http", ignoreCase = true)) continue
+                val label = a.text().trim().lowercase()
+                val lowerHref = href.lowercase()
+                when {
+                    mochaUrl == null && (lowerHref.contains("mocha.my") || label.contains("mocha")) ->
+                        mochaUrl = href
+                    akiraUrl == null && (lowerHref.contains("akirabox.") || label.contains("akira")) ->
+                        akiraUrl = href
+                }
+            }
+
+            if (mochaUrl != null || akiraUrl != null) {
+                val kind = classifyFileKind(name, note)
+                files.add(
+                    DownloadFileEntry(
+                        name = name,
+                        note = note,
+                        kind = kind,
+                        mochaUrl = mochaUrl,
+                        akiraUrl = akiraUrl
+                    )
+                )
+            }
+        }
+        return files
+    }
+
+    private fun classifyRegion(versionTitle: String): RegionRank {
+        val upper = versionTitle.uppercase()
+        return when {
+            Regex("\\bUSA\\b|\\bUS\\b|\\bNTSC-U\\b").containsMatchIn(upper) -> RegionRank.USA
+            Regex("\\bEUR\\b|\\bEU\\b|\\bPAL\\b").containsMatchIn(upper) -> RegionRank.EUR
+            else -> RegionRank.OTHER
+        }
+    }
+
+    private fun classifyFileKind(name: String, note: String): FileKind {
+        val combined = "$name $note".lowercase()
+        return when {
+            combined.contains("dlc") ||
+                combined.contains("unlocker") ||
+                combined.contains("addon") ||
+                combined.contains("add-on") ||
+                combined.contains("season pass") ||
+                combined.contains("soundtrack") -> FileKind.DLC
+
+            combined.contains("update") ||
+                combined.contains("patch") ||
+                combined.contains("fix") ||
+                combined.contains("backport") -> FileKind.UPDATE
+
+            else -> FileKind.GAME
+        }
+    }
+
+    private fun isFileAlreadyCatalogedWithRecipe(
+        postTitle: String,
+        originUrl: String,
+        file: DownloadFileEntry
+    ): Boolean {
+        val cleanOrigin = originUrl.trim().trimEnd('/')
+        val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
+        val mochaRef = file.mochaUrl?.let { extractMochaToken(it) }
+
+        val hasRecipe = recipes.any { r ->
+            val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
+            val sameMocha = !mochaRef.isNullOrBlank() &&
+                r.mochaRef.trim().equals(mochaRef, ignoreCase = true)
+            sameOrigin || sameMocha
+        }
+        if (!hasRecipe) return false
+
+        val cleanTitle = postTitle.replace(Regex("\\bPS4\\b", RegexOption.IGNORE_CASE), "").trim()
+        val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
+        return items.any { item ->
+            val sameSource = item.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
+            val sameTitle = cleanTitle.length >= 3 && item.title.contains(cleanTitle, ignoreCase = true)
+            (sameSource || sameTitle) && file.kind.matchesCatalogType(item.type, item.category)
+        }
+    }
+
+    private suspend fun checkMochaShareAlive(mochaUrl: String): Boolean? = withContext(Dispatchers.IO) {
+        val token = extractMochaToken(mochaUrl) ?: return@withContext null
+        runCatching {
+            val conn = (URL("https://mocha.my/api/shares/$token").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                if (conn.responseCode !in 200..299) return@runCatching false
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                val share = json.optJSONObject("publicShare") ?: json.optJSONObject("share") ?: json
+                val dmcaLocked = share.optBoolean("dmcaLocked", false)
+                val status = share.optString("status", "")
+                !dmcaLocked && !status.equals("failed", ignoreCase = true)
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private fun extractMochaToken(url: String): String? {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
+        if (!(uri.host?.lowercase()?.contains("mocha") == true)) return null
+        val segments = uri.pathSegments.filter { it.isNotBlank() }
+        val shareIdx = segments.indexOfFirst { it.equals("share", ignoreCase = true) }
+        return if (shareIdx >= 0 && shareIdx + 1 < segments.size) segments[shareIdx + 1] else segments.lastOrNull()
+    }
+
+    private suspend fun fetchHtmlWithRetry(url: String, referer: String? = null): String? {
+        repeat(2) { attempt ->
+            currentCoroutineContext().ensureActive()
+            val html = fetchHtmlOnce(url, referer)
+            if (!html.isNullOrBlank()) return html
+            if (attempt == 0) delay(1_200L)
         }
         return null
     }
 
-    private fun extractPageNumber(url: String): Int {
-        val m = Regex("/page/(\\d+)/?").find(url)
-        return m?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
-    }
-
-    private fun extractDownloadPageUrls(postDoc: Document, postUrl: String): List<String> {
-        val seen = LinkedHashSet<String>()
-        for (a in postDoc.select("a[href*='/dll-']")) {
-            val href = a.absUrl("href").ifBlank { a.attr("href") }.trim()
-            if (href.contains("superpsx.com", ignoreCase = true)) {
-                seen.add(href)
+    private suspend fun fetchHtmlOnce(url: String, referer: String?): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = HTTP_TIMEOUT_MS
+                readTimeout = HTTP_TIMEOUT_MS
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9,pt-BR;q=0.8")
+                if (!referer.isNullOrBlank()) setRequestProperty("Referer", referer)
+                runCatching { CookieManager.getInstance().getCookie(url) }
+                    .getOrNull()?.takeIf { it.isNotBlank() }
+                    ?.let { setRequestProperty("Cookie", it) }
             }
-        }
-        if (seen.isEmpty()) {
-            for (a in postDoc.select("a.spsx-btn[href], a:containsOwn(Download)[href]")) {
-                val href = a.absUrl("href").ifBlank { a.attr("href") }.trim()
-                if (href.contains("superpsx.com", ignoreCase = true) && href.trimEnd('/') != postUrl.trimEnd('/')) {
-                    seen.add(href)
-                }
+            try {
+                if (conn.responseCode !in 200..399) return@runCatching null
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                conn.disconnect()
             }
-        }
-        return seen.toList()
+        }.getOrNull()
     }
 
-    private fun extractVersionCandidates(
-        doc: Document,
-        sourceUrl: String,
-        startOrder: Int
-    ): List<VersionCandidate> {
-        val versionSections = doc.select(".spsx-ver")
-        val candidates = mutableListOf<VersionCandidate>()
-
-        if (versionSections.isNotEmpty()) {
-            versionSections.forEachIndexed { idx, verEl ->
-                val verTitle = verEl.selectFirst(".spsx-ver-t, .spsx-ver-head")?.text()?.trim()
-                    .orEmpty()
-                    .ifBlank { doc.title().trim() }
-                val files = extractOrderedFilesInContainer(verEl, doc, sourceUrl)
-                if (files.isNotEmpty()) {
-                    candidates.add(
-                        VersionCandidate(
-                            versionLabel = verTitle,
-                            sourceUrl = sourceUrl,
-                            regionPriority = regionPriority(verTitle),
-                            originalOrder = startOrder + idx,
-                            files = files
-                        )
-                    )
-                }
-            }
-        } else {
-            val title = doc.title().trim().ifBlank { sourceUrl }
-            val files = extractOrderedFilesInContainer(doc, doc, sourceUrl)
-            if (files.isNotEmpty()) {
-                candidates.add(
-                    VersionCandidate(
-                        versionLabel = title,
-                        sourceUrl = sourceUrl,
-                        regionPriority = regionPriority(title),
-                        originalOrder = startOrder,
-                        files = files
-                    )
-                )
-            }
-        }
-        return candidates
-    }
-
-    /**
-     * Prioridade de região:
-     *   0 = USA
-     *   1 = EUR
-     *   2 = Outras regiões (JPN/ASIA/etc., só se não houver USA nem EUR)
-     */
-    private fun regionPriority(versionLabel: String): Int {
-        val upper = versionLabel.uppercase()
-        return when {
-            Regex("\\bUSA\\b|\\bUS\\b").containsMatchIn(upper) -> 0
-            Regex("\\bEUR\\b|\\bEU\\b").containsMatchIn(upper) -> 1
-            else -> 2
-        }
-    }
-
-    private fun extractOrderedFilesInContainer(
-        container: Element,
-        doc: Document,
-        sourceUrl: String
-    ): List<DownloadFileEntry> {
-        val fileBoxes = container.select(".spsx-file")
-        val extracted = mutableListOf<DownloadFileEntry>()
-
-        if (fileBoxes.isNotEmpty()) {
-            fileBoxes.forEachIndexed { idx, box ->
-                val name = box.selectFirst(".spsx-file-name")?.text()?.trim().orEmpty()
-                val note = box.selectFirst(".spsx-file-note")?.text()?.trim().orEmpty()
-                val hosts = extractPreferredHosts(box.select(".spsx-file-hosts a[href], a[href]"), doc)
-                if (hosts.isNotEmpty()) {
-                    extracted.add(
-                        DownloadFileEntry(
-                            stage = classifyStage(name, note),
-                            name = name.ifBlank { "Arquivo ${idx + 1}" },
-                            note = note,
-                            originalIndex = idx,
-                            hosts = hosts
-                        )
-                    )
-                }
-            }
-        } else {
-            val hosts = extractPreferredHosts(container.select("a[href*='mocha.'], a[href*='akirabox.']"), doc)
-            if (hosts.isNotEmpty()) {
-                extracted.add(
-                    DownloadFileEntry(
-                        stage = ItemStage.BASE,
-                        name = doc.title().ifBlank { sourceUrl },
-                        note = "",
-                        originalIndex = 0,
-                        hosts = hosts
-                    )
-                )
-            }
-        }
-
-        // Garante ordem fixa: GAME BASE -> UPDATE -> DLC
-        return extracted.sortedWith(compareBy({ it.stage.priority }, { it.originalIndex }))
-    }
-
-    private fun extractPreferredHosts(links: List<Element>, doc: Document): List<HostOption> {
-        val allClickable = doc.select("a, button, [role=button], input[type=button], input[type=submit]")
-        val options = mutableListOf<HostOption>()
-        for (a in links) {
-            val href = a.absUrl("href").ifBlank { a.attr("href") }.trim()
-            if (!href.startsWith("https://", ignoreCase = true)) continue
-            val low = href.lowercase()
-            val hostName = when {
-                low.contains("mocha.") -> "Mocha"
-                low.contains("akirabox.") -> "Akirabox"
-                else -> continue
-            }
-            val selector = if (href.contains("'")) a.cssSelector() else "a[href='$href']"
-            val elIndex = allClickable.indexOf(a)
-            options.add(
-                HostOption(
-                    hostName = hostName,
-                    url = href,
-                    selector = selector,
-                    elementIndex = elIndex,
-                    refKey = extractHostReference(href, hostName)
-                )
-            )
-        }
-        // Prioriza Mocha primeiro, depois Akirabox
-        return options.sortedBy { if (it.hostName == "Mocha") 0 else 1 }.distinctBy { it.url }
-    }
-
-    private fun classifyStage(name: String, note: String): ItemStage {
-        val n = name.lowercase()
-        val combined = "$name $note".lowercase()
-        return when {
-            n.contains("dlc") || n.contains("unlocker") || n.contains("season pass") ||
-                n.contains("addon") || n.contains("add-on") -> ItemStage.DLC
-            n.contains("update") || n.contains("patch") -> ItemStage.UPDATE
-            n.contains("game") || n.contains("base") -> ItemStage.BASE
-            combined.contains("dlc") || combined.contains("unlocker") -> ItemStage.DLC
-            combined.contains("update") || combined.contains("patch") -> ItemStage.UPDATE
-            else -> ItemStage.BASE
-        }
-    }
-
-    private fun extractHostReference(url: String, hostName: String): String {
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return url
-        val segments = uri.pathSegments.filter { it.isNotBlank() }
-        if (hostName == "Mocha") {
-            val shareIdx = segments.indexOfFirst { it.equals("share", ignoreCase = true) }
-            if (shareIdx >= 0 && shareIdx + 1 < segments.size) return segments[shareIdx + 1].trim()
-        }
-        val slug = segments.lastOrNull().orEmpty()
-        return if (hostName == "Mocha") slug.ifBlank { url } else "akira_${slug.ifBlank { url.hashCode().toString() }}"
-    }
-
-    private fun isFileAlreadyProcessed(entry: DownloadFileEntry, sourceUrl: String): Boolean {
-        val recipes = WebActionRecorder.getAllRecipes(appContext)
-        val hasRecipeForHost = entry.hosts.any { hostOpt ->
-            recipes.any {
-                WebActionRecorder.normalizeMochaRef(it.mochaRef).equals(hostOpt.refKey, ignoreCase = true)
-            }
-        }
-        if (!hasRecipeForHost) return false
-
-        val catalogItems = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
-        val expectedType = when (entry.stage) {
-            ItemStage.BASE -> "GAME"
-            ItemStage.UPDATE -> "UPDATE"
-            ItemStage.DLC -> "DLC"
-        }
-        return catalogItems.any { item ->
-            item.sourceUrl.trim().removeSuffix("/").equals(sourceUrl.trim().removeSuffix("/"), ignoreCase = true) &&
-                item.type.equals(expectedType, ignoreCase = true)
-        }
-    }
-
-    private suspend fun fetchMochaOriginalName(mochaUrl: String): String? = withContext(Dispatchers.IO) {
-        val token = extractHostReference(mochaUrl, "Mocha")
-        if (token.isBlank() || token.startsWith("http")) return@withContext null
-        val apiUrl = "https://mocha.my/api/shares/$token"
-        val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 8_000
-            readTimeout = 8_000
-            requestMethod = "GET"
-            setRequestProperty("User-Agent", cleanUserAgent)
-            setRequestProperty("Referer", mochaUrl)
-        }
-        try {
-            if (conn.responseCode !in 200..299) return@withContext null
-            val raw = readStreamLimited(conn.inputStream, 64_000).toString(StandardCharsets.UTF_8)
-            val share = JSONObject(raw).optJSONObject("share") ?: return@withContext null
-            share.optString("originalName", "").trim().ifBlank { null }
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // WebView oculta com configs idênticas à PkgLinkCaptureScreen manual
-    //   - Viewport real medido/layoutado (sem 0x0)
-    //   - Bloqueio de anúncios externos (isDomainPermitted)
-    //   - Espera inicial de 5s + até 3 cliques consecutivos espaçados (1,5s)
-    // -------------------------------------------------------------------------
-
-    private fun isDomainPermitted(urlString: String, hostOptionUrl: String, visitedHosts: Set<String>): Boolean {
-        val host = WebActionRecorder.extractHost(urlString)?.lowercase().orEmpty()
-        if (host.isBlank()) return false
-        val expectedHost = WebActionRecorder.extractHost(hostOptionUrl)?.lowercase().orEmpty()
-        if (expectedHost.isNotBlank() && (host == expectedHost || host.endsWith(".$expectedHost"))) {
-            return true
-        }
-        if (visitedHosts.any { h -> host == h || host.endsWith(".$h") }) {
-            return true
-        }
-        return host.contains("superpsx.com") ||
-            host.contains("mocha.") ||
-            host.contains("akirabox.") ||
-            host.contains("matchaup.") ||
-            host.contains("filekeeper.") ||
+    private fun isDomainPermitted(url: String, originHost: String, targetHost: String): Boolean {
+        val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull().orEmpty()
+        if (host.isBlank()) return true
+        val matchesOrigin = originHost.isNotBlank() && (host.contains(originHost) || originHost.contains(host))
+        val matchesTarget = targetHost.isNotBlank() && (host.contains(targetHost) || targetHost.contains(host))
+        val isAllowedCdn = host.contains("superpsx") ||
+            host.contains("filekeeper") ||
+            host.contains("dlproxy") ||
+            host.contains("akirabox") ||
+            host.contains("mocha") ||
+            host.contains("matchaup") ||
+            host.contains("zeppla") ||
             host.contains("cloudflare") ||
             host.contains("challenges.cloudflare") ||
-            host.contains("hcaptcha") ||
-            host.contains("dlproxy")
+            host.contains("hcaptcha")
+        return matchesOrigin || matchesTarget || isAllowedCdn
+    }
+
+    private fun looksLikePkgUrl(url: String, contentDisposition: String? = null): Boolean {
+        if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
+            return false
+        }
+        val clean = url.substringBefore("?").lowercase()
+        val lower = url.lowercase()
+        val disp = contentDisposition.orEmpty().lowercase()
+        return clean.endsWith(".pkg") ||
+            lower.contains(".pkg?") ||
+            lower.contains("%2epkg") ||
+            disp.contains(".pkg")
+    }
+
+    private suspend fun resolveDirectRedirectUrl(downloadUrl: String, referer: String): String {
+        if (looksLikePkgUrl(downloadUrl)) return downloadUrl
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                var current = downloadUrl
+                repeat(4) {
+                    val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 8_000
+                        readTimeout = 8_000
+                        requestMethod = "GET"
+                        setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                        setRequestProperty("Range", "bytes=0-0")
+                        setRequestProperty("Referer", referer)
+                        runCatching { CookieManager.getInstance().getCookie(current) }
+                            .getOrNull()?.takeIf { it.isNotBlank() }
+                            ?.let { setRequestProperty("Cookie", it) }
+                    }
+                    try {
+                        val code = conn.responseCode
+                        val loc = conn.getHeaderField("Location")?.trim().orEmpty()
+                        if (code in 300..399 && loc.isNotBlank()) {
+                            val next = URL(URL(current), loc).toString()
+                            current = next
+                            if (looksLikePkgUrl(next)) return@runCatching next
+                        } else {
+                            return@runCatching current
+                        }
+                    } finally {
+                        conn.disconnect()
+                    }
+                }
+                current
+            }.getOrDefault(downloadUrl)
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private suspend fun capturePkgFromHoster(
-        originUrl: String,
-        hostOption: HostOption
-    ): HosterCaptureResult = withContext(Dispatchers.Main) {
-        var capturedPkgUrl: String? = null
-        var capturedFileName: String? = null
-        var isPageLoading = true
-        var currentSafeUrl = hostOption.url
-        val recordedSteps = Collections.synchronizedList(mutableListOf<RecordedWebStep>())
-        val visited = Collections.synchronizedSet(mutableSetOf<String>()).apply {
-            WebActionRecorder.extractHost(originUrl)?.let { add(it.lowercase()) }
-            WebActionRecorder.extractHost(hostOption.url)?.let { add(it.lowercase()) }
-        }
-        val doneSignal = CompletableDeferred<Unit>()
+    private suspend fun resolveHosterInWebView(
+        hostName: String,
+        hostUrl: String,
+        originUrl: String
+    ): CapturedDownload? = withContext(Dispatchers.Main) {
+        val capturedDeferred = CompletableDeferred<Pair<String, String?>>()
+        val pageLoading = AtomicBoolean(true)
+        val hasOriginHopped = AtomicBoolean(false)
+        val originHost = runCatching { Uri.parse(originUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val targetHost = runCatching { Uri.parse(hostUrl).host?.lowercase() }.getOrNull().orEmpty()
+        val normalizedOrigin = originUrl.trim().trimEnd('/')
+        var currentPageUrl = originUrl.ifBlank { hostUrl }
 
-        fun onPkgFound(url: String, cd: String? = null, mime: String? = null) {
-            if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) return
-            if (capturedPkgUrl == null) {
-                capturedPkgUrl = url.trim()
-                capturedFileName = URLUtil.guessFileName(url, cd, mime).trim().ifBlank { "download.pkg" }
-                WebActionRecorder.extractHost(url)?.let { visited.add(it.lowercase()) }
-                doneSignal.complete(Unit)
+        val hostContainer = hostContainerProvider()
+        val webContext = hostContainer?.context ?: appContext
+        val webView = WebView(webContext)
+
+        fun completeCapture(url: String, contentDisposition: String? = null) {
+            if (capturedDeferred.isCompleted) return
+            val clean = url.trim()
+            if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
+                capturedDeferred.complete(clean to contentDisposition)
             }
         }
 
-        val dm = appContext.resources.displayMetrics
-        val viewWidth = dm.widthPixels.coerceAtLeast(1080)
-        val viewHeight = dm.heightPixels.coerceAtLeast(1920)
+        try {
+            if (hostContainer != null) {
+                hostContainer.removeAllViews()
+                hostContainer.addView(
+                    webView,
+                    FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+            } else {
+                val dm = webContext.resources.displayMetrics
+                val viewWidth = dm.widthPixels.coerceAtLeast(1080)
+                val viewHeight = dm.heightPixels.coerceAtLeast(1920)
+                webView.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(viewWidth, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(viewHeight, android.view.View.MeasureSpec.EXACTLY)
+                )
+                webView.layout(0, 0, viewWidth, viewHeight)
+            }
 
-        val webView = WebView(appContext).apply {
-            settings.apply {
-                userAgentString = cleanUserAgent
+            webView.isVerticalScrollBarEnabled = true
+            webView.isHorizontalScrollBarEnabled = false
+            webView.isFocusable = false
+            webView.isFocusableInTouchMode = false
+
+            val defaultUa = webView.settings.userAgentString
+            webView.settings.apply {
+                userAgentString = defaultUa
+                    .replace("; wv", "")
+                    .replace("Version/4.0 ", "")
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 databaseEnabled = true
                 loadsImagesAutomatically = true
                 cacheMode = WebSettings.LOAD_DEFAULT
-                allowFileAccess = true
                 allowContentAccess = true
+                allowFileAccess = true
                 useWideViewPort = true
                 loadWithOverviewMode = true
-                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                mediaPlaybackRequiresUserGesture = false
                 javaScriptCanOpenWindowsAutomatically = false
                 setSupportMultipleWindows(false)
-                setGeolocationEnabled(false)
+                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             }
-            measure(
-                View.MeasureSpec.makeMeasureSpec(viewWidth, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(viewHeight, View.MeasureSpec.EXACTLY)
-            )
-            layout(0, 0, viewWidth, viewHeight)
 
+            val cookieManager = CookieManager.getInstance()
             cookieManager.setAcceptCookie(true)
-            cookieManager.setAcceptThirdPartyCookies(this, true)
+            cookieManager.setAcceptThirdPartyCookies(webView, true)
 
-            webChromeClient = object : WebChromeClient() {
-                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true
+            webView.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                    val msg = consoleMessage.message().orEmpty()
+                    if (msg.contains("turnstile", true) ||
+                        msg.contains("verify", true) ||
+                        msg.contains("blocked", true) ||
+                        msg.contains("refused", true) ||
+                        msg.contains("failed", true)
+                    ) {
+                        log("[$hostName][JS] $msg")
+                    }
+                    return true
+                }
+
                 override fun onCreateWindow(
                     view: WebView?,
                     isDialog: Boolean,
@@ -762,345 +949,308 @@ class FormiguinhaCatalogCrawler(
                 ): Boolean = false
             }
 
-            addJavascriptInterface(
-                object {
-                    @JavascriptInterface
-                    fun onStepClicked(rawJson: String) {
-                        runCatching {
-                            val o = JSONObject(rawJson)
-                            val sel = o.optString("selector", "")
-                            if (sel.isNotBlank()) {
-                                val step = RecordedWebStep(
-                                    pageUrl = o.optString("pageUrl", hostOption.url),
-                                    selector = sel,
-                                    text = o.optString("text", ""),
-                                    href = o.optString("href", ""),
-                                    tag = o.optString("tag", ""),
-                                    elementIndex = o.optInt("elementIndex", -1),
-                                    expectedNextHost = ""
-                                )
-                                val last = recordedSteps.lastOrNull()
-                                if (last == null || last.selector != step.selector || last.pageUrl != step.pageUrl) {
-                                    recordedSteps.add(step)
-                                }
-                            }
-                        }
-                    }
-
-                    @JavascriptInterface
-                    fun onPkgHrefFound(href: String) {
-                        if (looksLikePkgUrl(href)) {
-                            onPkgFound(href)
-                        }
-                    }
-                },
-                "CrawlerBridge"
-            )
-
-            setDownloadListener { url, _, contentDisposition, mimeType, _ ->
-                if (!url.isNullOrBlank()) {
-                    onPkgFound(url, contentDisposition, mimeType)
+            webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                if (url.isNullOrBlank()) return@setDownloadListener
+                log("[$hostName] DownloadListener disparado: $url (disp=${contentDisposition.orEmpty()})")
+                if (looksLikePkgUrl(url, contentDisposition) ||
+                    url.contains("/download", ignoreCase = true) ||
+                    mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
+                ) {
+                    completeCapture(url, contentDisposition)
                 }
             }
 
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    val u = request?.url?.toString()?.trim().orEmpty()
-                    if (u.isBlank()) return false
-                    if (u.contains("filekeeper.net", ignoreCase = true)) {
-                        WebActionRecorder.extractHost(u)?.let { visited.add(it.lowercase()) }
+            webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val reqUrl = request?.url?.toString()?.trim().orEmpty()
+                    if (request?.isForMainFrame == true &&
+                        normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        reqUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        val safeHref = org.jsoup.nodes.Entities.escape(hostUrl)
+                        val hopHtml = """
+                            <!DOCTYPE html>
+                            <html>
+                            <head><meta name="referrer" content="no-referrer-when-downgrade"></head>
+                            <body><a id="gt_hop" href="$safeHref">Download</a></body>
+                            </html>
+                        """.trimIndent()
+                        return WebResourceResponse(
+                            "text/html",
+                            "UTF-8",
+                            200,
+                            "OK",
+                            mapOf("Cache-Control" to "no-store"),
+                            ByteArrayInputStream(hopHtml.toByteArray(Charsets.UTF_8))
+                        )
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val urlString = request?.url?.toString()?.trim().orEmpty()
+                    if (urlString.isBlank()) return false
+
+                    if (looksLikePkgUrl(urlString)) {
+                        completeCapture(urlString)
+                        return true
+                    }
+
+                    if (request?.isForMainFrame == false) {
                         return false
                     }
-                    if (looksLikePkgUrl(u)) {
-                        onPkgFound(u)
+
+                    if (urlString.contains("filekeeper.net", ignoreCase = true)) {
+                        return false
+                    }
+
+                    if (!isDomainPermitted(urlString, originHost, targetHost)) {
+                        log("[$hostName] Popup/anúncio bloqueado: $urlString")
                         return true
                     }
-                    if (!isDomainPermitted(u, hostOption.url, visited)) {
-                        return true
-                    }
-                    WebActionRecorder.extractHost(u)?.let { visited.add(it.lowercase()) }
                     return false
                 }
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
-                    isPageLoading = true
-                    val safe = url.orEmpty()
-                    val isNotIntermediate = !safe.contains("filekeeper.net", ignoreCase = true)
-                    val isPkg = looksLikePkgUrl(safe)
-                    if (safe.isNotBlank() && isNotIntermediate && !isPkg && !isDomainPermitted(safe, hostOption.url, visited)) {
+                    pageLoading.set(true)
+                    val safeUrl = url.orEmpty()
+                    if (looksLikePkgUrl(safeUrl)) {
+                        completeCapture(safeUrl)
                         view?.stopLoading()
-                        if (currentSafeUrl.isNotBlank() && view?.url != currentSafeUrl) {
-                            view?.loadUrl(currentSafeUrl)
+                        return
+                    }
+                    val isIntermediate = safeUrl.contains("filekeeper.net", ignoreCase = true)
+                    if (safeUrl.isNotBlank() && !isIntermediate &&
+                        !isDomainPermitted(safeUrl, originHost, targetHost)
+                    ) {
+                        view?.stopLoading()
+                        if (currentPageUrl.isNotBlank() && view?.url != currentPageUrl) {
+                            view?.loadUrl(currentPageUrl)
                         }
                     }
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    isPageLoading = false
-                    val safe = url.orEmpty()
-                    if (safe.isNotBlank() && !looksLikePkgUrl(safe) && isDomainPermitted(safe, hostOption.url, visited)) {
-                        currentSafeUrl = safe
-                        WebActionRecorder.extractHost(safe)?.let { visited.add(it.lowercase()) }
+                    val safeUrl = url.orEmpty()
+                    if (normalizedOrigin.startsWith("http") &&
+                        !hasOriginHopped.get() &&
+                        safeUrl.trimEnd('/').equals(normalizedOrigin, ignoreCase = true)
+                    ) {
+                        hasOriginHopped.set(true)
+                        pageLoading.set(true)
+                        view?.evaluateJavascript(
+                            "(function(){ var a=document.getElementById('gt_hop'); if(a){ a.click(); } })();",
+                            null
+                        )
+                        return
+                    }
+
+                    pageLoading.set(false)
+                    if (safeUrl.isNotBlank() &&
+                        !looksLikePkgUrl(safeUrl) &&
+                        isDomainPermitted(safeUrl, originHost, targetHost)
+                    ) {
+                        currentPageUrl = safeUrl
                     }
                     view?.evaluateJavascript(
-                        "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
+                        """
+                        (function() {
+                            try {
+                                window.dispatchEvent(new Event('resize'));
+                                window.dispatchEvent(new Event('scroll'));
+                            } catch(e) {}
+                        })();
+                        """.trimIndent(),
                         null
                     )
-                    cookieManager.flush()
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) {
+                        pageLoading.set(false)
+                    }
                 }
             }
-        }
 
-        try {
-            webView.loadUrl(hostOption.url, mapOf("Referer" to originUrl))
-
-            // 1. Aguarda carregamento inicial da página
-            var loadWait = 0L
-            while (isPageLoading && loadWait < 15_000L && !doneSignal.isCompleted) {
-                delay(350L)
-                loadWait += 350L
+            if (normalizedOrigin.startsWith("http")) {
+                webView.loadUrl(originUrl)
+            } else {
+                hasOriginHopped.set(true)
+                webView.loadUrl(hostUrl)
             }
 
-            // 2. Aguarda o botão de download surgir no DOM (hidratação SPA)
-            var buttonReady = false
-            for (attempt in 1..14) {
-                if (doneSignal.isCompleted) break
-                val probe = evalJs(webView, PROBE_HOSTER_BUTTON_JS)
-                if (probe == "PKG_LINK_FOUND") break
-                if (probe == "READY") {
-                    buttonReady = true
+            var waitLoadMs = 0L
+            while ((pageLoading.get() || !hasOriginHopped.get()) &&
+                waitLoadMs < 15_000L &&
+                !capturedDeferred.isCompleted
+            ) {
+                delay(300L)
+                waitLoadMs += 300L
+            }
+
+            var readyWaitMs = 0L
+            var turnstileAlreadyOpen = false
+            while (readyWaitMs < 12_000L && !capturedDeferred.isCompleted) {
+                val probe = evaluateJs(webView, PROBE_HOSTER_BUTTON_JS)
+                if (probe == "READY") break
+                if (probe == "TURNSTILE_OPEN") {
+                    turnstileAlreadyOpen = true
                     break
                 }
-                delay(450L)
-            }
-
-            if (!buttonReady && !doneSignal.isCompleted) {
-                return@withContext HosterCaptureResult(
-                    pkgUrl = null,
-                    fileName = null,
-                    steps = recordedSteps.toList(),
-                    visitedHosts = visited.toList(),
-                    error = "Botão de download não apareceu em ${hostOption.hostName}."
-                )
-            }
-
-            // 3. Regra Akira / Mocha: espera 5 segundos antes do 1º clique
-            if (!doneSignal.isCompleted) {
-                delay(INITIAL_PRE_CLICK_DELAY_MS)
-            }
-
-            // 4. Até 3 cliques consecutivos não muito rápidos (1,5s entre cliques)
-            var anyClickDispatched = false
-            for (clickRound in 1..CONSECUTIVE_CLICK_COUNT) {
-                if (doneSignal.isCompleted) break
-
-                var innerWait = 0L
-                while (isPageLoading && innerWait < 4_000L && !doneSignal.isCompleted) {
-                    delay(300L)
-                    innerWait += 300L
+                if (probe == "UNAVAILABLE") {
+                    log("[$hostName] Página retornou Link Unavailable / Share not found.")
+                    return@withContext null
                 }
-                if (doneSignal.isCompleted) break
+                delay(400L)
+                readyWaitMs += 400L
+            }
 
-                val status = evalJs(webView, CLICK_HOSTER_BUTTON_JS)
-                if (status == "PKG_LINK_FOUND") break
-                if (status == "CLICKED") {
-                    anyClickDispatched = true
+            if (!capturedDeferred.isCompleted && !turnstileAlreadyOpen) {
+                log("[$hostName] Aguardando ${INITIAL_PRE_CLICK_DELAY_MS / 1000}s antes de clicar...")
+                val preWait = withTimeoutOrNull(INITIAL_PRE_CLICK_DELAY_MS) {
+                    capturedDeferred.await()
                 }
-
-                val stepsInInterval = (CONSECUTIVE_CLICK_INTERVAL_MS / 300L).toInt().coerceAtLeast(1)
-                for (tick in 1..stepsInInterval) {
-                    if (doneSignal.isCompleted) break
-                    evalJs(webView, CHECK_GENERATED_PKG_LINK_JS)
-                    if (!doneSignal.isCompleted) delay(300L)
+                if (preWait == null) {
+                    for (clickIndex in 1..CONSECUTIVE_CLICK_COUNT) {
+                        if (capturedDeferred.isCompleted) break
+                        val clickResult = evaluateJs(webView, CLICK_HOSTER_BUTTON_JS)
+                        log("[$hostName] Clique $clickIndex/$CONSECUTIVE_CLICK_COUNT: $clickResult")
+                        if (clickResult == "TURNSTILE_ALREADY_OPEN") {
+                            turnstileAlreadyOpen = true
+                            break
+                        }
+                        if (clickIndex < CONSECUTIVE_CLICK_COUNT) {
+                            val earlyHit = withTimeoutOrNull(CONSECUTIVE_CLICK_INTERVAL_MS) {
+                                capturedDeferred.await()
+                            }
+                            if (earlyHit != null) break
+                        }
+                    }
                 }
             }
 
-            if (!anyClickDispatched && !doneSignal.isCompleted) {
-                return@withContext HosterCaptureResult(
-                    pkgUrl = null,
-                    fileName = null,
-                    steps = recordedSteps.toList(),
-                    visitedHosts = visited.toList(),
-                    error = "Botão de download não ficou clicável em ${hostOption.hostName}."
-                )
-            }
-
-            // 5. Aguarda resposta final do servidor/Turnstile após os cliques
-            withTimeoutOrNull(16_000L) {
-                while (!doneSignal.isCompleted) {
-                    evalJs(webView, CHECK_GENERATED_PKG_LINK_JS)
-                    delay(450L)
+            val firstCapture = if (capturedDeferred.isCompleted) {
+                capturedDeferred.await()
+            } else {
+                var elapsedAfterClicks = 0L
+                var loggedModal = turnstileAlreadyOpen
+                while (elapsedAfterClicks < POST_CLICKS_WAIT_MS && !capturedDeferred.isCompleted) {
+                    delay(500L)
+                    elapsedAfterClicks += 500L
+                    if (!loggedModal && elapsedAfterClicks % 2_000L == 0L) {
+                        val probe = evaluateJs(webView, PROBE_HOSTER_BUTTON_JS)
+                        if (probe == "TURNSTILE_OPEN") {
+                            loggedModal = true
+                            log("[$hostName] Modal Turnstile detectado; aguardando liberação do download...")
+                        } else if (probe == "TURNSTILE_ERR") {
+                            val diag = evaluateJs(webView, INSPECT_MOCHA_DOM_JS)
+                            log("[$hostName] Erro no Turnstile: $diag")
+                            break
+                        }
+                    }
                 }
+                if (capturedDeferred.isCompleted) capturedDeferred.await() else null
             }
 
-            val finalPkg = capturedPkgUrl
-            if (finalPkg != null && recordedSteps.isNotEmpty()) {
-                val pkgHost = WebActionRecorder.extractHost(finalPkg).orEmpty()
-                val lastIdx = recordedSteps.lastIndex
-                val last = recordedSteps[lastIdx]
-                if (pkgHost.isNotBlank() && last.expectedNextHost.isBlank()) {
-                    recordedSteps[lastIdx] = last.copy(expectedNextHost = pkgHost)
-                }
+            if (firstCapture == null) {
+                val diag = evaluateJs(webView, INSPECT_MOCHA_DOM_JS)
+                log("Falha em $hostName: Tempo esgotado aguardando .pkg. Diag=$diag")
+                return@withContext null
             }
 
-            HosterCaptureResult(
-                pkgUrl = finalPkg,
-                fileName = capturedFileName,
-                steps = recordedSteps.toList(),
-                visitedHosts = visited.toList(),
-                error = if (finalPkg == null) "Tempo esgotado aguardando .pkg após 3 cliques." else null
+            runCatching { CookieManager.getInstance().flush() }
+            val resolvedUrl = resolveDirectRedirectUrl(firstCapture.first, currentPageUrl)
+            val guessed = URLUtil.guessFileName(resolvedUrl, firstCapture.second, null).trim()
+            val finalName = guessed.takeIf { it.isNotBlank() && it != "download.bin" }
+                ?: Uri.parse(resolvedUrl).lastPathSegment?.substringBefore('?')?.takeIf { it.isNotBlank() }
+                ?: "download.pkg"
+
+            CapturedDownload(
+                directUrl = resolvedUrl,
+                fileName = finalName,
+                hostUsed = hostName
             )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Erro em $hostName: ${e.message ?: "falha no WebView"}")
+            null
         } finally {
             withContext(NonCancellable) {
                 runCatching {
                     webView.stopLoading()
+                    (webView.parent as? FrameLayout)?.removeView(webView)
                     webView.destroy()
                 }
             }
         }
     }
 
-    private suspend fun evalJs(webView: WebView, script: String): String {
-        val d = CompletableDeferred<String>()
+    private suspend fun evaluateJs(webView: WebView, script: String): String {
+        val deferred = CompletableDeferred<String>()
         webView.evaluateJavascript(script) { value ->
-            d.complete(value?.trim('"') ?: "")
+            val unquoted = runCatching {
+                if (value == null || value == "null") "" else JSONObject("{\"v\":$value}").optString("v", "")
+            }.getOrElse { value?.trim('"').orEmpty() }
+            deferred.complete(unquoted)
         }
-        return withTimeoutOrNull(2_500L) { d.await() } ?: "TIMEOUT"
+        return withTimeoutOrNull(3_000L) { deferred.await() }.orEmpty()
     }
 
-    private fun saveResponseCookies(url: String, conn: HttpURLConnection) {
-        for ((key, values) in conn.headerFields) {
-            if (key != null && key.equals("Set-Cookie", ignoreCase = true)) {
-                for (cookie in values) {
-                    if (!cookie.isNullOrBlank()) cookieManager.setCookie(url, cookie)
-                }
-            }
-        }
-        cookieManager.flush()
-    }
+    private fun saveReplayRecipe(originUrl: String, hosterUrl: String, hostName: String): Boolean {
+        val cleanOrigin = originUrl.trim()
+        if (!WebActionRecorder.isSuperPsxOrigin(cleanOrigin)) return false
 
-    private fun looksLikePkgUrl(url: String): Boolean =
-        url.substringBefore("?").endsWith(".pkg", ignoreCase = true)
+        val originHost = WebActionRecorder.extractHost(cleanOrigin).orEmpty()
+        val hosterHost = WebActionRecorder.extractHost(hosterUrl).orEmpty()
+        val hostLower = hostName.lowercase()
 
-    private fun readStreamLimited(stream: java.io.InputStream?, maxBytes: Int): ByteArray {
-        if (stream == null) return ByteArray(0)
-        return stream.use { input ->
-            val buffer = ByteArray(8192)
-            val out = ByteArrayOutputStream()
-            var total = 0
-            while (total < maxBytes) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                val toWrite = minOf(read, maxBytes - total)
-                out.write(buffer, 0, toWrite)
-                total += toWrite
-            }
-            out.toByteArray()
-        }
-    }
+        val steps = listOf(
+            RecordedWebStep(
+                pageUrl = cleanOrigin,
+                selector = "a[href*=\"$hostLower\"]",
+                text = hostName,
+                href = hosterUrl,
+                tag = "a",
+                elementIndex = -1,
+                expectedNextHost = hosterHost
+            ),
+            RecordedWebStep(
+                pageUrl = hosterUrl,
+                selector = "button, a",
+                text = "Download file",
+                href = "",
+                tag = "button",
+                elementIndex = -1,
+                expectedNextHost = ""
+            )
+        )
 
-    companion object {
-        const val DEFAULT_CATEGORY_URL = "https://www.superpsx.com/category/ps4/"
-        private const val PREFS_NAME = "GTSTORE_FORMIGUINHA_CRAWLER"
-        private const val KEY_NEXT_PAGE_URL = "next_page_url"
-        private const val KEY_NEXT_GAME_INDEX = "next_game_index"
-
-        private const val INITIAL_PRE_CLICK_DELAY_MS = 5_000L
-        private const val CONSECUTIVE_CLICK_COUNT = 3
-        private const val CONSECUTIVE_CLICK_INTERVAL_MS = 1_500L
-
-        private val PROBE_HOSTER_BUTTON_JS = """
-            (function() {
-              var directPkg = document.querySelector('a[href*=".pkg"]');
-              if (directPkg && directPkg.href) {
-                if (window.CrawlerBridge) CrawlerBridge.onPkgHrefFound(directPkg.href);
-                return 'PKG_LINK_FOUND';
-              }
-              var all = Array.from(document.querySelectorAll('button, a[href], [role="button"], input[type="button"], input[type="submit"]'));
-              for (var i = 0; i < all.length; i++) {
-                var el = all[i];
-                var r = el.getBoundingClientRect();
-                var st = window.getComputedStyle(el);
-                if (r.width <= 0 || r.height <= 0 || st.display === 'none' || st.visibility === 'hidden' || el.disabled) continue;
-                var txt = (el.innerText || el.textContent || el.value || '').trim().toLowerCase();
-                if (txt.indexOf('download') !== -1 || txt.indexOf('baixar') !== -1) {
-                  return 'READY';
-                }
-              }
-              return 'WAITING';
-            })();
-        """.trimIndent()
-
-        private val CLICK_HOSTER_BUTTON_JS = """
-            (function() {
-              function sel(el) {
-                if (!el || el.nodeType !== 1) return '';
-                if (el.id) return '#' + el.id;
-                var parts = [], cur = el;
-                while (cur && cur.nodeType === 1 && cur.tagName.toLowerCase() !== 'html') {
-                  var part = cur.tagName.toLowerCase();
-                  if (cur.id) { parts.unshift('#' + cur.id); break; }
-                  var p = cur.parentElement;
-                  if (p) {
-                    var same = [];
-                    for (var j = 0; j < p.children.length; j++) {
-                      if (p.children[j].tagName === cur.tagName) same.push(p.children[j]);
-                    }
-                    if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(cur) + 1) + ')';
-                  }
-                  parts.unshift(part);
-                  cur = p;
-                }
-                return parts.join(' > ');
-              }
-              var directPkg = document.querySelector('a[href*=".pkg"]');
-              if (directPkg && directPkg.href) {
-                if (window.CrawlerBridge) CrawlerBridge.onPkgHrefFound(directPkg.href);
-                return 'PKG_LINK_FOUND';
-              }
-              var all = Array.from(document.querySelectorAll('button, a[href], [role="button"], input[type="button"], input[type="submit"]'));
-              for (var i = 0; i < all.length; i++) {
-                var el = all[i];
-                var r = el.getBoundingClientRect();
-                var st = window.getComputedStyle(el);
-                if (r.width <= 0 || r.height <= 0 || st.display === 'none' || st.visibility === 'hidden' || el.disabled) continue;
-                var txt = (el.innerText || el.textContent || el.value || '').trim().toLowerCase();
-                if (txt.indexOf('download') !== -1 || txt.indexOf('baixar') !== -1) {
-                  if (window.CrawlerBridge) {
-                    CrawlerBridge.onStepClicked(JSON.stringify({
-                      pageUrl: location.href || '',
-                      selector: sel(el),
-                      text: (el.innerText || el.textContent || el.value || '').trim().slice(0, 120),
-                      href: el.href || el.getAttribute('href') || '',
-                      tag: (el.tagName || '').toLowerCase(),
-                      elementIndex: i
-                    }));
-                  }
-                  if ((el.getAttribute('target') || '').toLowerCase() === '_blank') {
-                    try { el.removeAttribute('target'); } catch (e) {}
-                  }
-                  el.click();
-                  return 'CLICKED';
-                }
-              }
-              return 'WAITING';
-            })();
-        """.trimIndent()
-
-        private val CHECK_GENERATED_PKG_LINK_JS = """
-            (function() {
-              var links = document.querySelectorAll('a[href*=".pkg"], body > a[href^="http"]');
-              for (var i = 0; i < links.length; i++) {
-                var href = links[i].href || links[i].getAttribute('href') || '';
-                if (/\.pkg(\?|$)/i.test(href) && window.CrawlerBridge) {
-                  CrawlerBridge.onPkgHrefFound(href);
-                  return 'FOUND';
-                }
-              }
-              return 'WAITING';
-            })();
-        """.trimIndent()
+        val mochaRef = extractMochaToken(hosterUrl)
+        val recipe = RecordedActionRecipe(
+            mochaRef = mochaRef.orEmpty(),
+            sourceUrl = cleanOrigin,
+            steps = steps,
+            expectedPkgCount = 1,
+            allowedHosts = listOfNotNull(
+                originHost.takeIf { it.isNotBlank() },
+                hosterHost.takeIf { it.isNotBlank() }
+            )
+        )
+        return WebActionRecorder.saveRecipe(appContext, recipe, mochaRef)
     }
 }
