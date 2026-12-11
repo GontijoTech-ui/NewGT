@@ -22,6 +22,7 @@ import com.gtstore.CatalogManager
 import com.gtstore.RecordedActionRecipe
 import com.gtstore.RecordedWebStep
 import com.gtstore.WebActionRecorder
+import com.gtstore.normalizeInputUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -307,6 +308,7 @@ class FormiguinhaCatalogCrawler(
                     } catch (e) {}
                     return 'CLICK_ERR';
                 }
+
                 const all = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]'))
                     .filter(isVisible);
                 const exactPriority = ['download file', 'start download', 'free download', 'download now', 'download', 'baixar'];
@@ -466,6 +468,7 @@ class FormiguinhaCatalogCrawler(
                     (titleLower === 'not found' || titleLower.includes('404') || titleLower.includes('file not found') || titleLower.includes('page not found') || titleLower.includes('not found - akira') || titleLower.includes('not found | akira'))) {
                     return 'UNAVAILABLE';
                 }
+
                 const box = document.getElementById('download-button');
                 const dl = document.getElementById('download') || document.querySelector('a.download-button');
                 if (box) {
@@ -473,6 +476,7 @@ class FormiguinhaCatalogCrawler(
                 } else if (dl) {
                     try { dl.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
                 }
+
                 if (dl) {
                     const href = (dl.getAttribute('href') || '').trim();
                     const hrefLower = href.toLowerCase();
@@ -484,6 +488,7 @@ class FormiguinhaCatalogCrawler(
                         return 'READY_URL|' + href;
                     }
                 }
+
                 const alertEl = document.getElementById('download-alert');
                 if (alertEl) {
                     const alertTxt = (alertEl.innerText || alertEl.textContent || '').replace(/\s+/g, ' ').trim();
@@ -491,6 +496,7 @@ class FormiguinhaCatalogCrawler(
                         return 'ALERT|' + alertTxt.slice(0, 180);
                     }
                 }
+
                 if (dl) {
                     const dlTxt = (dl.innerText || dl.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
                     const ariaDisabled = (dl.getAttribute('aria-disabled') || '').toLowerCase();
@@ -507,6 +513,7 @@ class FormiguinhaCatalogCrawler(
                         return 'READY_CLICK';
                     }
                 }
+
                 if (document.querySelector('iframe[src*="challenges.cloudflare.com"]') ||
                     lower.includes('tick the box above first')) {
                     return 'NEED_VERIFY';
@@ -580,7 +587,7 @@ class FormiguinhaCatalogCrawler(
         private val INSPECT_AKIRA_DOM_JS = """
             (function() {
                 const txt = ((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').trim();
-                const dl = document.getElementById('download') || document.querySelector('a.download-button');
+                const dl = document.getElementById('download') || document.querySelector('a.download-ready') || document.querySelector('a.download-button');
                 const alertEl = document.getElementById('download-alert');
                 return JSON.stringify({
                     url: location.href,
@@ -642,11 +649,18 @@ class FormiguinhaCatalogCrawler(
 
     suspend fun crawlAll(
         restartFromBeginning: Boolean = false,
-        skipAlreadyCataloged: Boolean = true
+        skipAlreadyCataloged: Boolean = true,
+        customStartUrl: String? = null
     ): FormiguinhaProgress = withContext(Dispatchers.IO) {
         mochaCooldownUntilMs = 0L
         mochaCooldownLoggedActive = false
-        val start = loadCheckpoint(restartFromBeginning)
+        val normalizedCustomUrl = customStartUrl?.trim()?.takeIf { it.isNotBlank() }?.let { normalizeInputUrl(it) }
+        val start = if (!normalizedCustomUrl.isNullOrBlank()) {
+            val customPageNum = Regex("/page/(\\d+)").find(normalizedCustomUrl)?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+            CrawlCheckpoint(normalizedCustomUrl, customPageNum, 0)
+        } else {
+            loadCheckpoint(restartFromBeginning)
+        }
         var currentPageUrl: String? = start.pageUrl
         var pageNumber = start.pageNumber
         var startIndexOnFirstPage = start.postIndex
@@ -657,8 +671,14 @@ class FormiguinhaCatalogCrawler(
         )
         onProgress(progress)
         log(
-            if (restartFromBeginning) "Iniciando varredura Formiguinha do início: $START_CATEGORY_URL"
-            else "Iniciando varredura Formiguinha em: ${start.pageUrl} (pág=$pageNumber, índice=$startIndexOnFirstPage)"
+            when {
+                !normalizedCustomUrl.isNullOrBlank() ->
+                    "Iniciando varredura Formiguinha pela URL manual: $normalizedCustomUrl (pág=$pageNumber)"
+                restartFromBeginning ->
+                    "Iniciando varredura Formiguinha do início: $START_CATEGORY_URL"
+                else ->
+                    "Iniciando varredura Formiguinha em: ${start.pageUrl} (pág=$pageNumber, índice=$startIndexOnFirstPage)"
+            }
         )
 
         val visitedPages = HashSet<String>()
@@ -684,6 +704,30 @@ class FormiguinhaCatalogCrawler(
 
             val (posts, nextPageUrl) = parseCategoryPage(pageHtml, pageUrl)
             if (posts.isEmpty()) {
+                if (!normalizedCustomUrl.isNullOrBlank() && pagesGuard == 1) {
+                    val directDoc = Jsoup.parse(pageHtml, pageUrl)
+                    val looksLikeDirectPost = extractDownloadPageUrl(pageHtml, pageUrl) != null ||
+                        directDoc.select(".spsx-ver, .spsx-file").isNotEmpty()
+                    if (looksLikeDirectPost) {
+                        val directTitle = directDoc.selectFirst("h1.entry-title, h1")?.text()?.trim().orEmpty()
+                            .ifBlank { directDoc.title().trim() }
+                            .ifBlank { pageUrl }
+                        log("URL manual reconhecida como página direta de jogo/links: $directTitle")
+                        progress = progress.copy(
+                            currentPageUrl = pageUrl,
+                            pageNumber = 1,
+                            postIndexOnPage = 1,
+                            totalPostsOnPage = 1,
+                            currentGameTitle = directTitle,
+                            currentStageLabel = "Abrindo post..."
+                        )
+                        onProgress(progress)
+                        progress = processGamePost(CategoryPost(title = directTitle, postUrl = pageUrl), skipAlreadyCataloged, progress)
+                        progress = progress.copy(processedGames = progress.processedGames + 1)
+                        onProgress(progress)
+                        break
+                    }
+                }
                 log("Nenhum jogo encontrado na página $pageUrl. Fim da listagem.")
                 break
             }
@@ -706,8 +750,8 @@ class FormiguinhaCatalogCrawler(
                     currentStageLabel = "Abrindo post..."
                 )
                 onProgress(progress)
-
                 log("---- [${idx + 1}/${posts.size}] ${post.title} ----")
+
                 progress = processGamePost(post, skipAlreadyCataloged, progress)
                 progress = progress.copy(processedGames = progress.processedGames + 1)
                 onProgress(progress)
@@ -764,6 +808,7 @@ class FormiguinhaCatalogCrawler(
         }
 
         log("Versão selecionada (única): ${selectedVersion.title} | Origem: $downloadPageUrl")
+
         val orderedFiles = selectedVersion.files
             .filter { it.hasSupportedHoster() }
             .sortedWith(compareBy<DownloadFileEntry> { it.kind.priority }.thenBy { it.name.lowercase() })
@@ -780,8 +825,10 @@ class FormiguinhaCatalogCrawler(
 
         val kindCounts = orderedFiles.groupingBy { it.kind }.eachCount()
         var baseFailed = false
+
         for (file in orderedFiles) {
             currentCoroutineContext().ensureActive()
+
             if (file.kind != FileKind.GAME && baseFailed) {
                 log("Base falhou nesta versão; pulando ${file.kind.label} (${file.name}).")
                 progress = progress.copy(skippedItems = progress.skippedItems + 1)
@@ -807,8 +854,8 @@ class FormiguinhaCatalogCrawler(
             } else {
                 null
             }
-
             var mochaHitRateLimitInFolder = false
+
             if (mochaPrecheck is MochaPrecheck.Folder) {
                 log(
                     "[Mocha] Pasta detectada: '${mochaPrecheck.folderName}' " +
@@ -884,6 +931,7 @@ class FormiguinhaCatalogCrawler(
                             false
                         }
                     }
+
                     mochaHitRateLimitInFolder = checkMochaCooldownRemainingMinutes() > 0L
                     if (!mochaHitRateLimitInFolder || folderCapturedAny || file.akiraUrl.isNullOrBlank()) {
                         if (file.kind == FileKind.GAME && !folderCapturedAny) {
@@ -909,6 +957,7 @@ class FormiguinhaCatalogCrawler(
 
             for (hoster in file.preferredHosters()) {
                 currentCoroutineContext().ensureActive()
+
                 if (hoster.hostName == "Mocha") {
                     val cooldownMin = checkMochaCooldownRemainingMinutes()
                     if (cooldownMin > 0L || mochaHitRateLimitInFolder) {
@@ -917,6 +966,7 @@ class FormiguinhaCatalogCrawler(
                         mochaSkippedByCooldown = true
                         continue
                     }
+
                     if (mochaPrecheck != null) {
                         when (mochaPrecheck) {
                             is MochaPrecheck.Unavailable -> {
@@ -989,13 +1039,11 @@ class FormiguinhaCatalogCrawler(
                             } else {
                                 akiraPrecheck.pkgEntries
                             }
-
                             handledViaAkiraFolder = true
                             if (pendingEntries.isEmpty()) {
                                 log("Todos os PKGs da pasta Akirabox '${akiraPrecheck.folderName}' já estão catalogados.")
                                 break
                             }
-
                             var akiraFolderCapturedAny = false
                             for ((entryIdx, entry) in pendingEntries.withIndex()) {
                                 currentCoroutineContext().ensureActive()
@@ -1141,6 +1189,7 @@ class FormiguinhaCatalogCrawler(
             }
             onProgress(progress)
         }
+
         return progress
     }
 
@@ -1199,8 +1248,8 @@ class FormiguinhaCatalogCrawler(
                         el.text().trim().equals("Download", ignoreCase = true) &&
                         href != postUrl)
             }?.second
-
         if (!dllLink.isNullOrBlank()) return dllLink
+
         if (doc.select(".spsx-ver, .spsx-file").isNotEmpty()) return postUrl
         return null
     }
@@ -1242,7 +1291,6 @@ class FormiguinhaCatalogCrawler(
 
             var mochaUrl: String? = null
             var akiraUrl: String? = null
-
             val hostAnchors = row.select(".spsx-file-hosts a[href], a[href]")
             for (a in hostAnchors) {
                 val href = a.absUrl("href").trim().ifBlank { a.attr("href").trim() }
@@ -1409,7 +1457,6 @@ class FormiguinhaCatalogCrawler(
         val cleanOrigin = originUrl.trim().trimEnd('/')
         val expectedFile = entry.fileName.trim()
         val expectedRef = if (mochaToken.isNotBlank()) "${mochaToken}#${expectedFile}" else ""
-
         val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
         val hasRecipe = recipes.any { r ->
             val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
@@ -1478,7 +1525,6 @@ class FormiguinhaCatalogCrawler(
             if (status.equals("failed", ignoreCase = true)) {
                 return@withContext MochaPrecheck.Unavailable("status=failed")
             }
-
             val originalName = shareJson.optString("originalName", "").trim()
             val isPkg = originalName.isBlank() || !hasNonPkgExtension(originalName)
             MochaPrecheck.SingleFile(
@@ -1820,7 +1866,6 @@ class FormiguinhaCatalogCrawler(
             )
             webView.layout(0, 0, viewWidth, viewHeight)
         }
-
         webView.isVerticalScrollBarEnabled = true
         webView.isHorizontalScrollBarEnabled = false
         webView.isFocusable = false
@@ -1859,6 +1904,7 @@ class FormiguinhaCatalogCrawler(
         val outcomeDeferred = CompletableDeferred<WebViewOutcome>()
         val pageLoading = AtomicBoolean(true)
         val hasOriginHopped = AtomicBoolean(false)
+
         val originHost = runCatching { Uri.parse(originUrl).host?.lowercase() }.getOrNull().orEmpty()
         val targetHost = runCatching { Uri.parse(hostUrl).host?.lowercase() }.getOrNull().orEmpty()
         val normalizedOrigin = originUrl.trim().trimEnd('/')
@@ -1875,7 +1921,6 @@ class FormiguinhaCatalogCrawler(
                 !clean.startsWith("https://", ignoreCase = true)
             ) return
             if (clean.contains("probe=1", ignoreCase = true)) return
-
             if (isNonPkgDownload(clean, contentDisposition)) {
                 val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
                 outcomeDeferred.complete(WebViewOutcome.NonPkg(hint))
@@ -2010,7 +2055,6 @@ class FormiguinhaCatalogCrawler(
                         )
                         return
                     }
-
                     pageLoading.set(false)
                     if (safeUrl.isNotBlank() &&
                         !looksLikePkgUrl(safeUrl) &&
@@ -2197,8 +2241,8 @@ class FormiguinhaCatalogCrawler(
         val x = parts[0].trim().toFloatOrNull() ?: return
         val y = parts[1].trim().toFloatOrNull() ?: return
         if (x <= 0f || y <= 0f) return
-        val w = webView.width.takeIf { it > 0 }?.toFloat() ?: 1080f
-        val h = webView.height.takeIf { it > 0 }?.toFloat() ?: 1920f
+        val w = webView.width.takeIf { it >= 100 }?.toFloat() ?: 1080f
+        val h = webView.height.takeIf { it >= 100 }?.toFloat() ?: 1920f
         val clampedX = x.coerceIn(4f, w - 4f)
         val clampedY = y.coerceIn(4f, h - 4f)
         val downTime = SystemClock.uptimeMillis()
@@ -2220,6 +2264,7 @@ class FormiguinhaCatalogCrawler(
         val outcomeDeferred = CompletableDeferred<WebViewOutcome>()
         val pageLoading = AtomicBoolean(true)
         val hasOriginHopped = AtomicBoolean(false)
+
         val originHost = runCatching { Uri.parse(originUrl).host?.lowercase() }.getOrNull().orEmpty()
         val targetHost = runCatching { Uri.parse(akiraUrl).host?.lowercase() }.getOrNull().orEmpty()
         val normalizedOrigin = originUrl.trim().trimEnd('/')
@@ -2237,7 +2282,6 @@ class FormiguinhaCatalogCrawler(
             ) return
             if (clean.contains("probe=1", ignoreCase = true)) return
             if (clean.contains("hyperdownloadmanager.com", ignoreCase = true)) return
-
             if (isNonPkgDownload(clean, contentDisposition)) {
                 val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
                 outcomeDeferred.complete(WebViewOutcome.NonPkg(hint))
@@ -2374,7 +2418,6 @@ class FormiguinhaCatalogCrawler(
                         )
                         return
                     }
-
                     pageLoading.set(false)
                     if (safeUrl.isNotBlank() &&
                         !looksLikePkgUrl(safeUrl) &&
@@ -2557,6 +2600,7 @@ class FormiguinhaCatalogCrawler(
         var activeDeferred: CompletableDeferred<WebViewOutcome>? = null
         val pageLoading = AtomicBoolean(true)
         val hasOriginHopped = AtomicBoolean(false)
+
         val originHost = runCatching { Uri.parse(originUrl).host?.lowercase() }.getOrNull().orEmpty()
         val targetHost = runCatching { Uri.parse(mochaUrl).host?.lowercase() }.getOrNull().orEmpty()
         val normalizedOrigin = originUrl.trim().trimEnd('/')
@@ -2850,8 +2894,8 @@ class FormiguinhaCatalogCrawler(
                     }
                     if (entryDeferred.isCompleted) entryDeferred.await() else null
                 }
-                activeDeferred = null
 
+                activeDeferred = null
                 when (outcome) {
                     is WebViewOutcome.Captured -> {
                         runCatching { CookieManager.getInstance().flush() }
