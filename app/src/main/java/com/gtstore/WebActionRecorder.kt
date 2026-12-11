@@ -125,7 +125,7 @@ object WebActionRecorder {
         val logMsg = "[WebActionRecorder] AVISO: Receita NÃO salva — a origem '$displayOrigin' não deriva de $REQUIRED_ORIGIN_DOMAIN."
         AppLogger.log(logMsg)
         runCatching {
-            LocalAIEngine.writeLogToDownloads(context.applicationContext, "[GTSTORE AI] $logMsg")
+            AppLogger.writeLogToDownloads(context.applicationContext, "[GTSTORE AI] $logMsg")
         }
 
         val toastText = "Receita não salva: a origem precisa derivar de $REQUIRED_ORIGIN_DOMAIN."
@@ -238,36 +238,44 @@ object WebActionRecorder {
         return loadAllInternal(context).values.sortedBy { it.updatedAt }
     }
 
-    /**
-     * Gera um guia semântico curto a partir da última receita gravada (sem expor [ref] fixos
-     * nem URLs de outro jogo) para orientar o agente a adaptar o fluxo à página atual.
-     */
-    fun buildAdaptiveModelHint(context: Context, maxSteps: Int = 6): String {
-        val seed = getAllRecipes(context).lastOrNull()
-        if (seed == null || seed.steps.isEmpty()) {
-            return """
-                Receita modelo de referência (adapte à página atual, não invente [ref]):
-                1) open na URL de superpsx.com -> read
-                2) navegar/buscar até a página do jogo alvo -> read
-                3) localizar a seção da etapa (Base PKG / Update / DLC) e clicar no link do host (mocha.my / akirabox.com) -> read
-                4) ao confirmar o destino final após os cliques, chamar save_recipe com a URL do jogo em superpsx.com -> finish
-            """.trimIndent()
+    @Synchronized
+    fun exportRecipesJson(context: Context): JSONArray {
+        val array = JSONArray()
+        getAllRecipes(context).forEach { recipe ->
+            array.put(recipe.toJson())
         }
+        return array
+    }
 
-        val stepsSummary = seed.steps.take(maxSteps).mapIndexed { index, step ->
-            val fromHost = extractHost(step.pageUrl)?.removePrefix("www.") ?: "página"
-            val label = step.text.replace(Regex("\\s+"), " ").trim().take(40).ifBlank { step.tag.ifBlank { "elemento" } }
-            val nextHost = step.expectedNextHost.ifBlank { extractHost(step.href).orEmpty() }
-                .removePrefix("www.")
-            val dest = if (nextHost.isNotBlank()) " -> destino $nextHost" else ""
-            "${index + 1}) em $fromHost: clicar em \"$label\"$dest"
-        }.joinToString("\n")
-
-        return buildString {
-            append("Receita modelo gravada anteriormente (use APENAS como referência de estratégia; os textos, links e [ref] da página atual são diferentes — adapte sozinho e NUNCA reutilize URLs antigas):\n")
-            append(stepsSummary).append("\n")
-            append("Após seguir até o host final pelos cliques reais, chame save_recipe com a URL do jogo atual em superpsx.com e depois finish.")
+    @Synchronized
+    fun importRecipesFromBackup(context: Context, rawValue: Any?): Int {
+        val restored = LinkedHashMap<String, RecordedActionRecipe>()
+        when (rawValue) {
+            is JSONArray -> {
+                for (i in 0 until rawValue.length()) {
+                    val obj = rawValue.optJSONObject(i) ?: continue
+                    val recipe = RecordedActionRecipe.fromJson(obj)
+                    if (recipe.sourceUrl.isNotBlank() && recipe.steps.isNotEmpty()) {
+                        restored[recipe.id] = recipe
+                    }
+                }
+            }
+            is JSONObject -> {
+                val keys = rawValue.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val obj = rawValue.optJSONObject(k) ?: continue
+                    val recipe = RecordedActionRecipe.fromJson(obj, fallbackId = k)
+                    if (recipe.sourceUrl.isNotBlank() && recipe.steps.isNotEmpty()) {
+                        restored[recipe.id] = recipe
+                    }
+                }
+            }
+            else -> return 0
         }
+        persistAllInternal(context, restored)
+        AppLogger.log("[WebActionRecorder] ${restored.size} receita(s) restaurada(s) do backup.")
+        return restored.size
     }
 
     @Synchronized

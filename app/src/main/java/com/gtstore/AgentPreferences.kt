@@ -9,7 +9,6 @@ object AgentPreferences {
     private const val KEY_SOURCE_URL = "source_url"
     private const val KEY_LAST_RUN = "last_run_at"
     private const val KEY_LAST_SUMMARY = "last_run_summary"
-    private const val KEY_USE_LOCAL_AI = "use_local_ai"
 
     fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, false)
     fun setEnabled(context: Context, enabled: Boolean) {
@@ -19,11 +18,6 @@ object AgentPreferences {
     fun sourceUrl(context: Context): String = prefs(context).getString(KEY_SOURCE_URL, "") ?: ""
     fun setSourceUrl(context: Context, url: String) {
         prefs(context).edit().putString(KEY_SOURCE_URL, url).apply()
-    }
-
-    fun isLocalAiEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_USE_LOCAL_AI, true)
-    fun setLocalAiEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_USE_LOCAL_AI, enabled).apply()
     }
 
     fun saveRun(context: Context, summary: String) {

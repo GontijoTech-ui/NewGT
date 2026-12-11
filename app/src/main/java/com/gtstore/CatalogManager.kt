@@ -266,11 +266,14 @@ class CatalogManager(
             val settingsPrefs = context.getSharedPreferences("GTSTORE_SETTINGS", Context.MODE_PRIVATE)
             val domainExceptions = settingsPrefs.getString("domain_exceptions", "") ?: ""
 
+            val recipesJson = WebActionRecorder.exportRecipesJson(context)
+
             val backupObject = JSONObject().apply {
                 put("version", 1)
                 put("next_index", nextIdx)
                 put("items", JSONArray(rawItems))
                 put("domain_exceptions", domainExceptions)
+                put("web_action_recipes", recipesJson)
             }
 
             val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "logs")
@@ -279,8 +282,8 @@ class CatalogManager(
             val backupFile = File(dir, "gtstore_catalog_backup.json")
             backupFile.writeText(backupObject.toString(2))
 
-            AppLogger.log("[CatalogManager] Backup exportado para: ${backupFile.absolutePath}")
-            "Backup salvo em: Download/logs/gtstore_catalog_backup.json"
+            AppLogger.log("[CatalogManager] Backup exportado para: ${backupFile.absolutePath} (${recipesJson.length()} receitas)")
+            "Backup salvo em: Download/logs/gtstore_catalog_backup.json (${recipesJson.length()} receitas)"
         } catch (e: Exception) {
             val fallbackDir = File(context.getExternalFilesDir(null), "logs")
             val fallbackFile = File(fallbackDir, "gtstore_catalog_backup.json")
@@ -321,6 +324,11 @@ class CatalogManager(
                     val settingsPrefs = context.getSharedPreferences("GTSTORE_SETTINGS", Context.MODE_PRIVATE)
                     settingsPrefs.edit().putString("domain_exceptions", domainExceptions).apply()
                     AppLogger.log("[CatalogManager] Exceções de domínio restauradas com sucesso.")
+                }
+
+                // RESTAURAR RECEITAS CAPTURADAS PELO FORMIGUINHA
+                if (backupObject.has("web_action_recipes")) {
+                    WebActionRecorder.importRecipesFromBackup(context, backupObject.opt("web_action_recipes"))
                 }
             } else if (content.startsWith("[")) {
                 itemsArray = JSONArray(content)
@@ -364,11 +372,14 @@ class CatalogManager(
             val settingsPrefs = context.getSharedPreferences("GTSTORE_SETTINGS", Context.MODE_PRIVATE)
             val domainExceptions = settingsPrefs.getString("domain_exceptions", "") ?: ""
 
+            val recipesJson = WebActionRecorder.exportRecipesJson(context)
+
             val backupObject = JSONObject().apply {
                 put("version", 1)
                 put("next_index", nextIdx)
                 put("items", JSONArray(rawItems))
                 put("domain_exceptions", domainExceptions)
+                put("web_action_recipes", recipesJson)
             }
 
             val iconsDir = File(context.filesDir, ICON_DIR)
@@ -394,8 +405,8 @@ class CatalogManager(
                 }
             }
 
-            AppLogger.log("[CatalogManager] Backup ZIP criado em: ${zipFile.absolutePath} com ${iconFiles.size} capas.")
-            "Backup ZIP salvo em: Download/logs/gtstore_complete_backup.zip (${iconFiles.size} ícones)"
+            AppLogger.log("[CatalogManager] Backup ZIP criado em: ${zipFile.absolutePath} com ${iconFiles.size} capas e ${recipesJson.length()} receitas.")
+            "Backup ZIP salvo em: Download/logs/gtstore_complete_backup.zip (${iconFiles.size} ícones, ${recipesJson.length()} receitas)"
         } catch (e: Exception) {
             AppLogger.log("[CatalogManager] Erro ao exportar ZIP: ${e.message}")
             "Erro ao exportar ZIP: ${e.message}"
@@ -464,6 +475,13 @@ class CatalogManager(
                 AppLogger.log("[CatalogManager] Exceções de domínio restauradas do ZIP com sucesso.")
             }
 
+            // RESTAURAR RECEITAS CAPTURADAS PELO FORMIGUINHA DO ZIP
+            val recipesRestored = if (backupObject.has("web_action_recipes")) {
+                WebActionRecorder.importRecipesFromBackup(context, backupObject.opt("web_action_recipes"))
+            } else {
+                WebActionRecorder.getAllRecipes(context).size
+            }
+
             prefs.edit()
                 .putString(KEY_ITEMS, itemsArray.toString())
                 .putInt(KEY_NEXT_INDEX, nextIdx)
@@ -472,8 +490,8 @@ class CatalogManager(
             memoryCache = null
             getAll()
 
-            AppLogger.log("[CatalogManager] ZIP Restaurado: ${itemsArray.length()} itens e $totalIconsRestored capas.")
-            "Sucesso! ${itemsArray.length()} jogos, $totalIconsRestored capas e configurações restaurados."
+            AppLogger.log("[CatalogManager] ZIP Restaurado: ${itemsArray.length()} itens, $totalIconsRestored capas e $recipesRestored receitas.")
+            "Sucesso! ${itemsArray.length()} jogos, $totalIconsRestored capas, $recipesRestored receitas e configurações restaurados."
         } catch (e: Exception) {
             AppLogger.log("[CatalogManager] Erro ao importar ZIP: ${e.message}")
             "Erro ao restaurar ZIP: ${e.message}"

@@ -99,7 +99,6 @@ object AgentScheduler {
     }
 
     fun disable(context: Context) {
-        runCatching { LocalAIEngine.cancelGeneration() }
         WorkManager.getInstance(context).apply {
             cancelUniqueWork(UNIQUE_WORK_NAME)
             cancelUniqueWork(NEXT_WORK_NAME)

@@ -314,7 +314,7 @@ class CatalogLinkAuditWorker(
         val catalogManager = CatalogManager(applicationContext)
         val globalAllowedDomains = loadAllowedDomains(applicationContext)
 
-        LocalAIEngine.writeLogToDownloads(
+        AppLogger.writeLogToDownloads(
             applicationContext,
             "[GTSTORE AI] Iniciando revalidação de todas as receitas catalogadas..."
         )
@@ -348,7 +348,7 @@ class CatalogLinkAuditWorker(
                 if (processedIndices.contains(index)) continue
 
                 if (isStopped || !AgentPreferences.isEnabled(applicationContext)) {
-                    LocalAIEngine.writeLogToDownloads(
+                    AppLogger.writeLogToDownloads(
                         applicationContext,
                         "[GTSTORE AI] Worker interrompido; tentando novamente."
                     )
@@ -392,7 +392,7 @@ class CatalogLinkAuditWorker(
                     val precheck = checkMochaShare(directHosterUrl)
                     if (precheck is MochaAuditCheck.Unavailable) {
                         checked += groupItems.size
-                        LocalAIEngine.writeLogToDownloads(
+                        AppLogger.writeLogToDownloads(
                             applicationContext,
                             "[GTSTORE AI] Pasta Mocha indisponível (${precheck.reason}): $originUrl"
                         )
@@ -432,12 +432,12 @@ class CatalogLinkAuditWorker(
                                 catalogManager.registerOrUpdateCaptured(originUrl, cap.directUrl, cap.fileName)
                             }.getOrNull()
                             if (opResult?.success == true) updated++
-                            LocalAIEngine.writeLogToDownloads(
+                            AppLogger.writeLogToDownloads(
                                 applicationContext,
                                 "[GTSTORE AI] Pasta [${r.mochaRef}] -> ${if (opResult?.success == true) "ATUALIZADO" else "FALHA"}: ${cap.directUrl}"
                             )
                         } else {
-                            LocalAIEngine.writeLogToDownloads(
+                            AppLogger.writeLogToDownloads(
                                 applicationContext,
                                 "[GTSTORE AI] Nenhum link PKG capturado na receita [${r.mochaRef}] ($originUrl)"
                             )
@@ -481,7 +481,7 @@ class CatalogLinkAuditWorker(
                     }
                     when (mochaCheck) {
                         is MochaAuditCheck.Unavailable -> {
-                            LocalAIEngine.writeLogToDownloads(
+                            AppLogger.writeLogToDownloads(
                                 applicationContext,
                                 "[GTSTORE AI] Mocha indisponível (${mochaCheck.reason}) para [$refLabel] ($originUrl)"
                             )
@@ -489,7 +489,7 @@ class CatalogLinkAuditWorker(
                         }
                         is MochaAuditCheck.SingleFile -> {
                             if (!mochaCheck.isPkg) {
-                                LocalAIEngine.writeLogToDownloads(
+                                AppLogger.writeLogToDownloads(
                                     applicationContext,
                                     "[GTSTORE AI] Ignorado não-PKG (${mochaCheck.fileName}) para [$refLabel]"
                                 )
@@ -527,7 +527,7 @@ class CatalogLinkAuditWorker(
                             globalAllowedDomains = globalAllowedDomains
                         )
                     }.getOrElse { err ->
-                        LocalAIEngine.writeLogToDownloads(
+                        AppLogger.writeLogToDownloads(
                             applicationContext,
                             "[GTSTORE AI] Erro no WebView na receita [$refLabel] ($originUrl): ${err.message}"
                         )
@@ -542,13 +542,13 @@ class CatalogLinkAuditWorker(
                             catalogManager.registerOrUpdateCaptured(originUrl, cap.directUrl, cap.fileName)
                         }.getOrNull()
                         if (opResult?.success == true) updated++
-                        LocalAIEngine.writeLogToDownloads(
+                        AppLogger.writeLogToDownloads(
                             applicationContext,
                             "[GTSTORE AI] Receita [$refLabel] ($originUrl) -> ${if (opResult?.success == true) "ATUALIZADO" else "FALHA"}: ${cap.directUrl}"
                         )
                     }
                 } else {
-                    LocalAIEngine.writeLogToDownloads(
+                    AppLogger.writeLogToDownloads(
                         applicationContext,
                         "[GTSTORE AI] Nenhum link PKG capturado na receita [$refLabel] ($originUrl)"
                     )
@@ -572,7 +572,7 @@ class CatalogLinkAuditWorker(
 
             val summary = "Receitas: $checked | links capturados: $capturedCount | atualizados: $updated"
             AgentPreferences.saveRun(applicationContext, summary)
-            LocalAIEngine.writeLogToDownloads(applicationContext, "[GTSTORE AI] $summary")
+            AppLogger.writeLogToDownloads(applicationContext, "[GTSTORE AI] $summary")
 
             updateProgressNotification(
                 title = "GTSTORE Atualização de Links · Concluído",
@@ -587,7 +587,7 @@ class CatalogLinkAuditWorker(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            LocalAIEngine.writeLogToDownloads(
+            AppLogger.writeLogToDownloads(
                 applicationContext,
                 "[GTSTORE AI] Falha na varredura via WebView: ${e.message}"
             )
@@ -605,7 +605,7 @@ class CatalogLinkAuditWorker(
             if (shouldReschedule) {
                 withContext(NonCancellable) {
                     AgentScheduler.scheduleNextScan(applicationContext, source)
-                    LocalAIEngine.writeLogToDownloads(
+                    AppLogger.writeLogToDownloads(
                         applicationContext,
                         "[GTSTORE AI] Ciclo concluído. Próxima verificação agendada em 10h."
                     )

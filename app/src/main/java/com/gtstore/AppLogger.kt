@@ -1,6 +1,11 @@
 package com.gtstore
 
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Log
 import java.io.File
 import java.io.FileWriter
@@ -12,6 +17,7 @@ object AppLogger {
 
     private const val TAG = "GTStoreLog"
     private const val FILE_NAME = "gtstore_debug.log"
+    private const val DOWNLOADS_LOG_FILE_NAME = "gtstore_llama_log.txt"
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
     private var logFile: File? = null
 
@@ -52,6 +58,68 @@ object AppLogger {
                 }
             }
         } catch (_: Exception) {
+        }
+    }
+
+    fun writeLogToDownloads(context: Context, message: String) {
+        writeLinesToDownloads(context, listOf(message))
+    }
+
+    private fun writeLinesToDownloads(context: Context, messages: List<String>) {
+        if (messages.isEmpty()) return
+        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(Date())
+        val sb = StringBuilder(messages.size * 96)
+        for (msg in messages) {
+            log(msg)
+            sb.append('[').append(timestamp).append("] ").append(msg).append('\n')
+        }
+        val payload = sb.toString().toByteArray(Charsets.UTF_8)
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = context.contentResolver
+                val projection = arrayOf(MediaStore.Downloads._ID)
+                val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ?"
+                val selectionArgs = arrayOf(DOWNLOADS_LOG_FILE_NAME)
+
+                val existingUri = resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    projection,
+                    selection,
+                    selectionArgs,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID))
+                        ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
+                    } else {
+                        null
+                    }
+                }
+
+                val targetUri = existingUri ?: run {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, DOWNLOADS_LOG_FILE_NAME)
+                        put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    }
+                    resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                }
+
+                if (targetUri != null) {
+                    resolver.openOutputStream(targetUri, "wa")?.use { out ->
+                        out.write(payload)
+                    }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!downloadsDir.exists()) downloadsDir.mkdirs()
+                val outFile = File(downloadsDir, DOWNLOADS_LOG_FILE_NAME)
+                outFile.appendBytes(payload)
+            }
+        } catch (_: Exception) {
+            // Evita falhar a operação principal caso não consiga gravar em Downloads
         }
     }
 
