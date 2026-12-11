@@ -137,6 +137,9 @@ fun PkgLinkCaptureScreen(
     var currentPageUrl by remember { mutableStateOf(sourceUrl) }
     var returnPageUrl by remember { mutableStateOf("") }
     var originPageUrl by remember { mutableStateOf("") }
+    var lastSuperPsxUrl by remember {
+        mutableStateOf(if (WebActionRecorder.isSuperPsxOrigin(sourceUrl)) sourceUrl else "")
+    }
     var status by remember { mutableStateOf("Aguardando download do PKG...") }
     var captured by remember { mutableStateOf(false) }
     var processing by remember { mutableStateOf(false) }
@@ -233,8 +236,9 @@ fun PkgLinkCaptureScreen(
         if (recordedSteps.isEmpty()) return
 
         // Filtra cliques que aconteceram a partir da página de origem (Site A) em diante
-        val originIndex = recordedSteps.indexOfLast {
-            it.pageUrl.trim().removeSuffix("/") == finalSourceUrl.trim().removeSuffix("/")
+        val normalizedTarget = finalSourceUrl.substringBefore("#").trim().removeSuffix("/")
+        val originIndex = recordedSteps.indexOfFirst {
+            it.pageUrl.substringBefore("#").trim().removeSuffix("/") == normalizedTarget
         }
         val effectiveSteps = if (originIndex >= 0) {
             recordedSteps.subList(originIndex, recordedSteps.size).toList()
@@ -296,9 +300,23 @@ fun PkgLinkCaptureScreen(
         val guessedFileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
         val finalFileName = guessedFileName.trim().ifBlank { "download.pkg" }
 
-        val finalSourceUrl = originPageUrl.trim().ifBlank {
-            currentPageUrl.trim().ifBlank { sourceUrl }
-        }
+        val recordedSuperPsxUrl = recordedSteps
+            .lastOrNull { WebActionRecorder.isSuperPsxOrigin(it.pageUrl) }
+            ?.pageUrl
+            ?.substringBefore("#")
+            ?.trim()
+            .orEmpty()
+        val trackedSuperPsxUrl = lastSuperPsxUrl
+            .substringBefore("#")
+            .trim()
+            .takeIf { WebActionRecorder.isSuperPsxOrigin(it) }
+            .orEmpty()
+
+        val finalSourceUrl = originPageUrl.trim()
+            .ifBlank { recordedSuperPsxUrl }
+            .ifBlank { trackedSuperPsxUrl }
+            .ifBlank { currentPageUrl.trim() }
+            .ifBlank { sourceUrl }
 
         persistRecordedStepsForCurrentSession(finalSourceUrl)
 
@@ -395,6 +413,9 @@ fun PkgLinkCaptureScreen(
                                         val last = recordedSteps.lastOrNull()
                                         if (last == null || last.selector != step.selector || last.pageUrl != step.pageUrl || last.text != step.text) {
                                             recordedSteps.add(step)
+                                            if (WebActionRecorder.isSuperPsxOrigin(step.pageUrl)) {
+                                                lastSuperPsxUrl = step.pageUrl
+                                            }
                                             AppLogger.log(
                                                 "[WebActionRecorder] Passo #${recordedSteps.size} gravado em ${step.pageUrl}: tag=${step.tag} text='${step.text}' sel='${step.selector}'"
                                             )
@@ -490,6 +511,9 @@ fun PkgLinkCaptureScreen(
                             val isPkg = url.substringBefore("?").endsWith(".pkg", ignoreCase = true)
                             if (!isPkg && isDomainPermitted(url)) {
                                 currentPageUrl = url
+                                if (WebActionRecorder.isSuperPsxOrigin(url)) {
+                                    lastSuperPsxUrl = url
+                                }
                                 WebActionRecorder.extractHost(url)?.let { h ->
                                     if (!visitedHosts.contains(h)) visitedHosts.add(h)
                                 }
