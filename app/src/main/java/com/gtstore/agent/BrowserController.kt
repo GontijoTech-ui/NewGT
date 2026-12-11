@@ -24,8 +24,7 @@ import java.net.URI
 /**
  * Controla o WebView do agente com as mesmas regras web do PkgLinkCaptureScreen:
  * mesmo User-Agent, cookies de terceiros, permissões de CDN/anti-bot, captura de .pkg
- * e gravação consistente de RecordedWebStep / RecordedActionRecipe (inclusive quando
- * o clique dispara navegação imediata).
+ * e gravação consistente de RecordedWebStep / RecordedActionRecipe.
  */
 class BrowserController(
     private val appContext: Context,
@@ -37,16 +36,16 @@ class BrowserController(
     private var webView: WebView? = null
     private var nextId = 1
     @Volatile private var pending: Pending? = null
-    @Volatile private var pendingActionStep: JSONObject? = null
     @Volatile private var pendingNavStarted = false
+    @Volatile private var pendingActionStep: JSONObject? = null
     @Volatile private var openMode = false
     @Volatile private var lastBlocked: String? = null
     @Volatile private var lastCapturedPkgUrl: String? = null
+    @Volatile private var lastSuperpsxSourceCandidate: String? = null
     @Volatile var savedRecipesInRun: Int = 0
         private set
     @Volatile var lastSavedSourceUrl: String? = null
         private set
-    @Volatile private var lastSuperpsxSourceCandidate: String? = null
     private var pinnedSite: String? = null
     private var actions = 0
     private var last: PageSnapshot? = null
@@ -114,7 +113,6 @@ class BrowserController(
                 val isNotIntermediate = !url.contains("filekeeper.net", ignoreCase = true)
                 val isPkg = url.substringBefore("?").endsWith(".pkg", ignoreCase = true)
                 if (isNotIntermediate && !isPkg && !allowNavigation(url)) {
-                    pendingNavStarted = false
                     view.stopLoading()
                     val fallback = last?.url.orEmpty()
                     if (fallback.isNotBlank() && view.url != fallback) {
@@ -122,9 +120,9 @@ class BrowserController(
                     }
                     return
                 }
-                if (!isPkg) {
+                val p = pending
+                if (p != null && p.expectsNav && !isPkg) {
                     pendingNavStarted = true
-                    updateSuperpsxSourceCandidate(url)
                 }
             }
 
@@ -132,23 +130,23 @@ class BrowserController(
                 if (!url.isNullOrBlank()) {
                     val isPkg = url.substringBefore("?").endsWith(".pkg", ignoreCase = true)
                     if (!isPkg && allowNavigation(url)) {
-                        updateSuperpsxSourceCandidate(url)
                         WebActionRecorder.extractHost(url)?.let { h ->
                             if (!visitedHosts.contains(h)) visitedHosts.add(h)
                         }
+                        updateSuperpsxCandidate(url)
                     }
                 }
                 view.evaluateJavascript(
                     "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
                     null
                 )
-                val p = pending ?: run {
-                    pendingNavStarted = false
-                    return
-                }
+                val p = pending ?: return
                 if (p.expectsNav) {
                     pendingNavStarted = false
-                    val cmd = JSONObject().put("op", "read").put("expectsNav", false)
+                    val cmd = JSONObject()
+                        .put("op", "read")
+                        .put("expectsNav", false)
+                        .put("fromNavFinish", true)
                     runScript("window.__pp(${p.id}, $cmd);")
                 }
             }
@@ -158,8 +156,8 @@ class BrowserController(
     fun detach() {
         pending?.result?.cancel()
         pending = null
-        pendingActionStep = null
         pendingNavStarted = false
+        pendingActionStep = null
         webView = null
     }
 
@@ -174,6 +172,10 @@ class BrowserController(
             val o = try { JSONObject(json) } catch (_: Exception) { return }
             val p = pending ?: return
             if (o.optInt("id", -1) == p.id) {
+                val fromNav = o.optBoolean("fromNavFinish", false)
+                if (pendingNavStarted && p.expectsNav && !fromNav) {
+                    return
+                }
                 pending = null
                 pendingNavStarted = false
                 p.result.complete(o)
@@ -183,6 +185,16 @@ class BrowserController(
 
     private fun runScript(call: String) {
         webView?.evaluateJavascript(BrowserScript.SOURCE + "\n" + call + "\ntrue;", null)
+    }
+
+    private fun updateSuperpsxCandidate(url: String) {
+        val host = WebActionRecorder.extractHost(url)?.lowercase().orEmpty()
+        if (host.contains("superpsx.com") &&
+            !url.contains("/category/", ignoreCase = true) &&
+            !url.contains("?s=", ignoreCase = true)
+        ) {
+            lastSuperpsxSourceCandidate = url
+        }
     }
 
     private fun isCommonCdnOrAntiBot(host: String): Boolean {
@@ -195,19 +207,6 @@ class BrowserController(
             h.contains("cloudflare") ||
             h.contains("challenges.cloudflare") ||
             h.contains("hcaptcha")
-    }
-
-    private fun updateSuperpsxSourceCandidate(urlString: String) {
-        val trimmed = urlString.trim()
-        if (trimmed.isBlank()) return
-        val host = WebActionRecorder.extractHost(trimmed)?.lowercase() ?: return
-        if (!host.endsWith("superpsx.com")) return
-        val path = runCatching { URI(trimmed).path.orEmpty().lowercase() }.getOrDefault("")
-        val query = runCatching { URI(trimmed).query.orEmpty() }.getOrDefault("")
-        if (path.startsWith("/category/") || query.contains("s=")) return
-        if (path.isNotBlank() && path != "/") {
-            lastSuperpsxSourceCandidate = trimmed
-        }
     }
 
     private fun trackHostAndNextHost(urlString: String) {
@@ -234,7 +233,10 @@ class BrowserController(
         val p = pending
         if (p != null && p.expectsNav) {
             pendingNavStarted = false
-            val cmd = JSONObject().put("op", "read").put("expectsNav", false)
+            val cmd = JSONObject()
+                .put("op", "read")
+                .put("expectsNav", false)
+                .put("fromNavFinish", true)
             webView?.post { runScript("window.__pp(${p.id}, $cmd);") }
         }
     }
@@ -261,13 +263,13 @@ class BrowserController(
 
     override fun resetRun() {
         actions = 0
+        pendingNavStarted = false
         lastBlocked = null
         lastCapturedPkgUrl = null
-        pendingActionStep = null
-        pendingNavStarted = false
+        lastSuperpsxSourceCandidate = null
         savedRecipesInRun = 0
         lastSavedSourceUrl = null
-        lastSuperpsxSourceCandidate = null
+        pendingActionStep = null
         pinnedSite = null
         recordedSteps.clear()
         visitedHosts.clear()
@@ -308,9 +310,7 @@ class BrowserController(
     }
 
     private fun saveRecipe(action: AgentAction.SaveRecipe): BrowserResult {
-        val origin = action.sourceUrl.trim()
-            .ifBlank { lastSuperpsxSourceCandidate.orEmpty() }
-            .ifBlank { last?.url.orEmpty() }
+        val origin = action.sourceUrl.trim().ifBlank { lastSuperpsxSourceCandidate ?: last?.url.orEmpty() }
         if (origin.isBlank()) {
             return BrowserResult.Error("Nenhuma URL de origem informada para salvar a receita.")
         }
@@ -338,10 +338,9 @@ class BrowserController(
         return if (saved) {
             savedRecipesInRun++
             lastSavedSourceUrl = origin
-            updateSuperpsxSourceCandidate(origin)
             val currentUrl = last?.url ?: origin
             val currentText = last?.format() ?: "URL: $origin"
-            BrowserResult.Page(currentText, currentUrl, "Receita salva com sucesso para origem: $origin")
+            BrowserResult.Page(currentText, currentUrl, "Receita salva com sucesso para origem: $origin", last?.scrollY ?: 0)
         } else {
             BrowserResult.Error("Receita não salva: verifique se a origem \"$origin\" deriva de superpsx.com.")
         }
@@ -349,13 +348,20 @@ class BrowserController(
 
     private fun page(s: PageSnapshot): BrowserResult {
         last = s
-        updateSuperpsxSourceCandidate(s.url)
-        val pkgNote = lastCapturedPkgUrl?.let { "PKG final detectado: $it." }
+        updateSuperpsxCandidate(s.url)
+        val pkgNote = lastCapturedPkgUrl?.let { pkgUrl ->
+            val src = lastSuperpsxSourceCandidate
+            if (!src.isNullOrBlank()) {
+                "PKG final detectado: $pkgUrl. Chame save_recipe com source_url=\"$src\"."
+            } else {
+                "PKG final detectado: $pkgUrl. Chame save_recipe com a URL do jogo em superpsx.com."
+            }
+        }
         val blockNote = lastBlocked?.let {
             "Navegação bloqueada para \"$it\" (fora do site atual/autorizado)."
         }
         val notice = listOfNotNull(pkgNote, blockNote).joinToString(" ").ifBlank { null }
-        return BrowserResult.Page(s.format(), s.url, notice)
+        return BrowserResult.Page(s.format(), s.url, notice, s.scrollY)
     }
 
     private suspend fun open(raw: String): BrowserResult {
@@ -387,15 +393,23 @@ class BrowserController(
         return page(await(p, BrowserPolicy.LOAD_TIMEOUT_MS))
     }
 
+    private fun missingRefMessage(ref: Int): String {
+        val valid = last?.elements
+            ?.take(12)
+            ?.joinToString(", ") { "[${it.ref}] ${it.label.take(24)}" }
+            ?.ifBlank { "(nenhum)" }
+            ?: "(nenhum)"
+        return "Elemento [$ref] não existe. Disponíveis agora: $valid. Escolha um desses [ref], use scroll/open ou chame finish."
+    }
+
     private suspend fun click(a: AgentAction.Click): BrowserResult {
         val el = last?.elements?.firstOrNull { it.ref == a.ref }
-            ?: return BrowserResult.Error("Elemento [${a.ref}] não existe. Use read para ver a lista atual.")
+            ?: return BrowserResult.Error(missingRefMessage(a.ref))
         if (BrowserPolicy.isRiskyElement(el)) {
             val ok = askUser("O agente quer clicar em \"${el.label}\" em ${last?.url}. Permitir?", "Permitir")
             if (!ok) return BrowserResult.Error("O usuário negou esta ação. Não tente de novo; pergunte o que ele prefere.")
         }
         pendingActionStep = null
-        pendingNavStarted = false
         val cmd = JSONObject().put("op", "click").put("ref", a.ref).put("expectsNav", true)
         val snap = callPage(cmd, expectsNav = true)
         recordStepIfPresent(snap, el.href)
@@ -405,7 +419,7 @@ class BrowserController(
     private suspend fun type(a: AgentAction.Type): BrowserResult {
         val snap = last
         val el = snap?.elements?.firstOrNull { it.ref == a.ref }
-            ?: return BrowserResult.Error("Elemento [${a.ref}] não existe. Use read para ver a lista atual.")
+            ?: return BrowserResult.Error(missingRefMessage(a.ref))
 
         if (el.sensitive) {
             val ok = askUser("Preencha o campo \"${el.label}\" no painel e toque em Continuar.", "Continuar")
@@ -413,14 +427,13 @@ class BrowserController(
             lastBlocked = null
             val fresh = callPage(JSONObject().put("op", "read").put("expectsNav", false), false)
             last = fresh
-            return BrowserResult.Page(fresh.format(), fresh.url, "O usuário preencheu o campo sensível. Continue.")
+            return BrowserResult.Page(fresh.format(), fresh.url, "O usuário preencheu o campo sensível. Continue.", fresh.scrollY)
         }
         if (a.submit && snap != null && BrowserPolicy.pageHasSensitiveFields(snap)) {
             val ok = askUser("O agente quer enviar o formulário em ${snap.url}. Permitir?", "Permitir")
             if (!ok) return BrowserResult.Error("O usuário negou esta ação. Não tente de novo; pergunte o que ele prefere.")
         }
         pendingActionStep = null
-        pendingNavStarted = false
         val cmd = JSONObject()
             .put("op", "type")
             .put("ref", a.ref)
@@ -463,6 +476,7 @@ class BrowserController(
     }
 
     private fun newPending(expectsNav: Boolean): Pending {
+        pendingNavStarted = false
         val p = Pending(nextId++, CompletableDeferred(), expectsNav)
         pending = p
         return p
@@ -471,7 +485,8 @@ class BrowserController(
     private suspend fun callPage(cmd: JSONObject, expectsNav: Boolean): PageSnapshot {
         val p = newPending(expectsNav)
         onMain { runScript("window.__pp(${p.id}, $cmd);") }
-        return await(p, BrowserPolicy.STEP_TIMEOUT_MS)
+        val timeout = if (expectsNav) BrowserPolicy.LOAD_TIMEOUT_MS else BrowserPolicy.STEP_TIMEOUT_MS
+        return await(p, timeout)
     }
 
     private suspend fun await(p: Pending, timeoutMs: Long): PageSnapshot {
