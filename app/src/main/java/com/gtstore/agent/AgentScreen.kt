@@ -1,11 +1,15 @@
 package com.gtstore.agent
 
+import android.graphics.Color
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.gtstore.AppLogger
 import com.gtstore.CardBlack
 import com.gtstore.CatalogManager
@@ -51,7 +57,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
-/** Configuração para S25+ (12 GB RAM) com GBNF ativo. */
+/** Configuração para S25+ (12 GB RAM) com GBNF ativo (usado na busca individual com IA). */
 private const val AGENT_CTX = 4096
 private const val AGENT_BATCH = 512
 private const val AGENT_THREADS = 4
@@ -81,8 +87,11 @@ fun AgentScreen(modifier: Modifier = Modifier) {
     var autoChainStages by remember { mutableStateOf(true) }
     var skipAlreadyCataloged by remember { mutableStateOf(true) }
     var running by remember { mutableStateOf(false) }
+    var activeMode by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
     var ask by remember { mutableStateOf<AskState?>(null) }
+    var hiddenWebHost by remember { mutableStateOf<FrameLayout?>(null) }
+    var crawlProgress by remember { mutableStateOf<FormiguinhaCatalogCrawler.FormiguinhaProgress?>(null) }
     val log = remember { mutableStateOf(listOf<String>()) }
     val listState = rememberLazyListState()
 
@@ -93,13 +102,13 @@ fun AgentScreen(modifier: Modifier = Modifier) {
     }
 
     val catalogManager = remember(appContext) { CatalogManager(appContext) }
-    val crawler = remember(appContext, catalogManager) {
-        FormiguinhaCatalogCrawler(appContext, catalogManager)
-    }
-    var hasSavedProgress by remember { mutableStateOf(crawler.getSavedNextPageUrl() != null) }
 
-    val controller = remember(appContext, catalogManager) {
-        HttpAgentBrowser(appContext, catalogManager) { message, positive ->
+    val httpBrowser = remember(appContext, catalogManager) {
+        HttpAgentBrowser(
+            appContext = appContext,
+            catalogManager = catalogManager,
+            hostContainerProvider = { hiddenWebHost }
+        ) { message, positive ->
             val answer = CompletableDeferred<Boolean>()
             ask = AskState(message, positive, answer)
             try {
@@ -108,6 +117,24 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                 ask = null
             }
         }
+    }
+
+    val crawler = remember(appContext, catalogManager) {
+        FormiguinhaCatalogCrawler(
+            appContext = appContext,
+            catalogManager = catalogManager,
+            hostContainerProvider = { hiddenWebHost },
+            onProgress = { p -> crawlProgress = p },
+            onLog = { line -> appendLog(line) }
+        )
+    }
+
+    var hasCheckpoint by remember { mutableStateOf(crawler.hasSavedCheckpoint()) }
+    var checkpointLabel by remember { mutableStateOf(crawler.getSavedCheckpointLabel()) }
+
+    fun refreshCheckpointState() {
+        hasCheckpoint = crawler.hasSavedCheckpoint()
+        checkpointLabel = crawler.getSavedCheckpointLabel()
     }
 
     fun resolveDisplayName(uri: Uri): String {
@@ -144,9 +171,11 @@ fun AgentScreen(modifier: Modifier = Modifier) {
     LaunchedEffect(appContext) {
         runCatching { LocalAIEngine.initializeFromPreferences(appContext) }
             .onFailure { appendLog("Erro ao inicializar preferências do modelo: ${it.message}") }
+        refreshCheckpointState()
     }
 
     LaunchedEffect(running) { view.keepScreenOn = running }
+
     LaunchedEffect(log.value.size) {
         if (log.value.isNotEmpty()) listState.animateScrollToItem(log.value.size - 1)
     }
@@ -155,70 +184,57 @@ fun AgentScreen(modifier: Modifier = Modifier) {
         onDispose {
             job?.cancel()
             runCatching { LocalAIEngine.cancelGeneration() }
-            runCatching { controller.detach() }
         }
     }
 
-    fun startFormiguinhaCatalog(resume: Boolean) {
+    fun startCatalogCrawl(restartFromBeginning: Boolean) {
         if (running) return
+        running = true
+        activeMode = "Varredura PS4 (Formiguinha)"
+        log.value = emptyList()
         job = scope.launch {
-            running = true
-            log.value = emptyList()
             try {
-                crawler.run(
-                    startUrl = FormiguinhaCatalogCrawler.DEFAULT_CATEGORY_URL,
-                    resumeFromSaved = resume,
+                crawler.crawlAll(
+                    restartFromBeginning = restartFromBeginning,
                     skipAlreadyCataloged = skipAlreadyCataloged
-                ) { msg ->
-                    appendLog(msg)
-                }
+                )
             } catch (e: CancellationException) {
                 appendLog("Varredura Formiguinha cancelada pelo usuário.")
                 throw e
             } catch (e: Exception) {
-                appendLog("Erro na varredura Formiguinha: ${e.message ?: "falha desconhecida"}")
+                appendLog("Erro na varredura Formiguinha: ${e.message ?: "falha inesperada"}")
             } finally {
-                hasSavedProgress = crawler.getSavedNextPageUrl() != null
+                refreshCheckpointState()
                 running = false
+                activeMode = ""
                 job = null
             }
         }
     }
 
-    fun startSingleGameAi() {
+    fun startSingleGameWithAi() {
         val task = goal.trim()
         if (task.isEmpty() || running) return
+        running = true
+        activeMode = "Busca com IA: $task"
+        log.value = emptyList()
         job = scope.launch {
-            running = true
-            log.value = emptyList()
             try {
-                Allowlist.seed(task)
-                DEFAULT_AGENT_HOSTS.forEach { host -> Allowlist.allow(host) }
-                appendLog("Allowlist ativa: ${Allowlist.hosts().joinToString(", ")}")
-
-                val st = LocalAIEngine.status.value
-                if (st.nCtx != AGENT_CTX || st.nBatch != AGENT_BATCH || st.nThreads != AGENT_THREADS) {
-                    LocalAIEngine.updateRuntimeConfig(
-                        appContext, nCtx = AGENT_CTX, nThreads = AGENT_THREADS, nBatch = AGENT_BATCH
-                    )
-                }
-
-                appendLog("A carregar o modelo…")
-                if (!LocalAIEngine.ensureModelLoaded(appContext)) {
-                    appendLog("Modelo não carregou: ${LocalAIEngine.status.value.detail}")
+                appendLog("A carregar/validar o modelo GGUF na memória…")
+                val modelReady = LocalAIEngine.ensureModelLoaded(appContext)
+                if (!modelReady) {
+                    appendLog("Modelo não carregado: ${LocalAIEngine.status.value.detail}")
                     return@launch
                 }
 
-                val selectedFormat = chatFormatForModel(LocalAIEngine.status.value.displayName)
-                appendLog("Formato de chat: ${selectedFormat::class.simpleName}")
-
-                var discoveredSourceUrl: String? = runCatching {
-                    catalogManager.getAll().firstOrNull {
-                        it.title.contains(task, ignoreCase = true) && it.sourceUrl.isNotBlank()
-                    }?.sourceUrl
-                }.getOrNull()
+                Allowlist.seed("$task ${DEFAULT_AGENT_HOSTS.joinToString(" ")}")
+                val activeModelName = LocalAIEngine.status.value.displayName
+                val format = chatFormatForModel(activeModelName)
+                val llm = LocalAgentLlm(appContext, maxTokens = AGENT_MAX_TOKENS, temperature = 0.05f)
+                val loop = AgentLoop(llm, httpBrowser, format = format, maxTurns = 16)
 
                 var currentStage: FormiguinhaStage? = FormiguinhaStage.BASE
+                var discoveredSourceUrl: String? = null
                 var completedAnyStage = false
 
                 while (currentStage != null) {
@@ -228,46 +244,23 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                         sourceUrl = discoveredSourceUrl,
                         stage = stage
                     )
-                    val recipeHint = WebActionRecorder.buildAdaptiveModelHint(appContext)
-                    val fullGoal = FormiguinhaPlanner.buildStageGoal(
+                    val recipeHint = runCatching {
+                        WebActionRecorder.buildAdaptiveModelHint(appContext, maxSteps = 6)
+                    }.getOrDefault("")
+                    val stageGoal = FormiguinhaPlanner.buildStageGoal(
                         task = stageTask,
                         catalogManager = catalogManager,
+                        maxCatalogItems = 6,
                         recipeModelHint = recipeHint
                     )
-                    val stageStartUrl = when {
-                        !discoveredSourceUrl.isNullOrBlank() -> discoveredSourceUrl!!
-                        task.startsWith("https://", ignoreCase = true) -> task
-                        else -> FormiguinhaPlanner.buildSearchUrl(task)
-                    }
-
-                    val baseLlm = LocalAgentLlm(
-                        context = appContext,
-                        maxTokens = AGENT_MAX_TOKENS,
-                        temperature = 0.1f
-                    )
-                    val llmBridge = object : AgentLlm {
-                        override suspend fun next(prompt: String): String {
-                            appendLog("A gerar resposta do LLM com GBNF (prompt=${prompt.length} chars, maxTokens=$AGENT_MAX_TOKENS)...")
-                            val response = baseLlm.next(prompt)
-                            appendLog("Resposta LLM recebida (${response.length} chars).")
-                            return response
-                        }
-
-                        override fun stop() {
-                            baseLlm.stop()
-                        }
-                    }
-
-                    val loop = AgentLoop(
-                        llm = llmBridge,
-                        browser = controller,
-                        format = selectedFormat
-                    )
+                    val startUrl = discoveredSourceUrl ?: FormiguinhaPlanner.buildSearchUrl(task)
+                    appendLog("=== Etapa Formiguinha: ${stage.label} ===")
 
                     var stageSucceeded = false
-                    loop.run(fullGoal, startUrl = stageStartUrl)
+                    loop.run(stageGoal, startUrl = startUrl)
                         .catch { e ->
-                            appendLog("Erro na execução: ${e.message ?: "falha desconhecida"}")
+                            if (e is CancellationException) throw e
+                            appendLog("Erro no agente: ${e.message ?: "falha"}")
                         }
                         .collect { event ->
                             when (event) {
@@ -294,12 +287,12 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                             }
                         }
 
-                    if (!controller.lastSavedSourceUrl.isNullOrBlank()) {
-                        discoveredSourceUrl = controller.lastSavedSourceUrl
+                    if (!httpBrowser.lastSavedSourceUrl.isNullOrBlank()) {
+                        discoveredSourceUrl = httpBrowser.lastSavedSourceUrl
                     }
 
                     val baseFound = stage != FormiguinhaStage.BASE ||
-                        controller.savedRecipesInRun > 0 ||
+                        httpBrowser.savedRecipesInRun > 0 ||
                         runCatching {
                             catalogManager.getAll().any {
                                 it.title.contains(task, ignoreCase = true) &&
@@ -324,6 +317,7 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                 appendLog("Erro inesperado: ${e.message ?: "falha ao iniciar agente"}")
             } finally {
                 running = false
+                activeMode = ""
                 job = null
             }
         }
@@ -339,118 +333,40 @@ fun AgentScreen(modifier: Modifier = Modifier) {
         cursorColor = RedAccent
     )
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(PureBlack)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(text = "Agente Web / Catálogo", color = TextWhite)
-        Text(
-            text = "Modelo IA: ${modelStatus.displayName.ifBlank { "Nenhum selecionado" }} " +
-                "(ctx=${modelStatus.nCtx}, threads=${modelStatus.nThreads})",
-            color = TextMuted
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (running) {
-                OutlinedButton(
-                    onClick = {
-                        job?.cancel()
-                        LocalAIEngine.cancelGeneration()
-                        running = false
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Parar", color = TextWhite)
-                }
-            } else {
-                Button(
-                    onClick = { startFormiguinhaCatalog(resume = hasSavedProgress) },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        if (hasSavedProgress) "Continuar Formiguinha" else "Varrer PS4 (Formiguinha)",
-                        color = TextWhite
+    Box(modifier = modifier.fillMaxSize()) {
+        // Container real anexado à janela da Activity (oculto atrás da interface)
+        // para que WebView/Cloudflare Turnstile tenham visibilityState='visible' e 60fps.
+        AndroidView(
+            factory = { ctx ->
+                FrameLayout(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
                     )
+                    setBackgroundColor(Color.BLACK)
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    hiddenWebHost = this
                 }
-                if (hasSavedProgress) {
-                    OutlinedButton(
-                        onClick = { startFormiguinhaCatalog(resume = false) }
-                    ) {
-                        Text("Reiniciar Pág. 1", color = TextWhite)
-                    }
+            },
+            onRelease = { container ->
+                if (hiddenWebHost === container) {
+                    hiddenWebHost = null
                 }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(
-                checked = skipAlreadyCataloged,
-                onCheckedChange = { skipAlreadyCataloged = it },
-                enabled = !running
-            )
-            Text(
-                text = "Pular itens já catalogados / com receita salva",
-                color = TextWhite
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = { pickModelLauncher.launch(arrayOf("*/*")) },
-                enabled = !running,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Selecionar .gguf", color = TextWhite)
-            }
-            Button(
-                onClick = { startSingleGameAi() },
-                enabled = !running && goal.isNotBlank(),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Buscar Jogo (IA)", color = TextWhite)
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(
-                checked = autoChainStages,
-                onCheckedChange = { autoChainStages = it },
-                enabled = !running
-            )
-            Text(
-                text = "Encadear etapas na busca IA (Base / Update / DLC)",
-                color = TextWhite
-            )
-        }
-
-        OutlinedTextField(
-            value = goal,
-            onValueChange = { goal = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            enabled = !running,
-            colors = textFieldColors,
-            label = { Text("Buscar jogo específico (opcional, usa IA)") },
-            placeholder = { Text("Ex.: God of War Ragnarök", color = TextMuted) }
+                container.removeAllViews()
+            },
+            modifier = Modifier.fillMaxSize()
         )
 
-        val currentAsk = ask
-        if (currentAsk != null) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(PureBlack)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(text = "Formiguinha & Agente HTTP", color = TextWhite, fontSize = 18.sp)
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = CardBlack)
@@ -459,28 +375,175 @@ fun AgentScreen(modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(text = currentAsk.message, color = TextWhite)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { currentAsk.answer.complete(true) }) {
-                            Text(currentAsk.positiveLabel.ifBlank { "Confirmar" }, color = TextWhite)
-                        }
-                        OutlinedButton(onClick = { currentAsk.answer.complete(false) }) {
-                            Text("Cancelar", color = TextWhite)
+                    Text(
+                        text = "Varredura Autônoma PS4 (sem LLM · HTTP + WebView oculto)",
+                        color = TextWhite,
+                        fontSize = 14.sp
+                    )
+                    val p = crawlProgress
+                    if (p != null) {
+                        Text(
+                            text = "Pág. ${p.pageNumber} | Jogo ${p.postIndexOnPage}/${p.totalPostsOnPage}: ${p.currentGameTitle.ifBlank { "-" }}\n" +
+                                "Etapa: ${p.currentStageLabel.ifBlank { "-" }} | PKGs=${p.capturedPkgs} | Pulados=${p.skippedItems} | Falhas=${p.failedItems}",
+                            color = TextMuted,
+                            fontSize = 12.sp
+                        )
+                    } else if (hasCheckpoint) {
+                        Text(
+                            text = "Ponto salvo para retomar: $checkpointLabel",
+                            color = TextMuted,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = skipAlreadyCataloged,
+                            onCheckedChange = { skipAlreadyCataloged = it },
+                            enabled = !running
+                        )
+                        Text(
+                            text = "Pular itens já catalogados com receita salva",
+                            color = TextWhite,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (running) {
+                            OutlinedButton(
+                                onClick = {
+                                    job?.cancel()
+                                    LocalAIEngine.cancelGeneration()
+                                    running = false
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Parar (${activeMode.ifBlank { "em execução" }})", color = TextWhite, fontSize = 12.sp)
+                            }
+                        } else {
+                            Button(
+                                onClick = { startCatalogCrawl(restartFromBeginning = false) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (hasCheckpoint) "Continuar Formiguinha" else "Varrer PS4 (Formiguinha)",
+                                    color = TextWhite,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            if (hasCheckpoint) {
+                                OutlinedButton(
+                                    onClick = { startCatalogCrawl(restartFromBeginning = true) },
+                                    modifier = Modifier.weight(0.75f)
+                                ) {
+                                    Text("Reiniciar Pág. 1", color = TextWhite, fontSize = 12.sp)
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
 
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items(log.value) { line ->
-                Text(text = line, color = TextWhite)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = CardBlack)
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Busca Individual com IA · Modelo: ${modelStatus.displayName.ifBlank { "Nenhum selecionado" }}",
+                        color = TextMuted,
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = goal,
+                        onValueChange = { goal = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        enabled = !running,
+                        colors = textFieldColors,
+                        label = { Text("Jogo específico (opcional)") },
+                        placeholder = { Text("Ex.: God of War Ragnarök", color = TextMuted) }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = autoChainStages,
+                            onCheckedChange = { autoChainStages = it },
+                            enabled = !running
+                        )
+                        Text(
+                            text = "Encadear Base / Update / DLC automaticamente",
+                            color = TextWhite,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { pickModelLauncher.launch(arrayOf("*/*")) },
+                            enabled = !running,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Selecionar .gguf", color = TextWhite, fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick = { startSingleGameWithAi() },
+                            enabled = !running && goal.isNotBlank(),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Buscar Jogo (IA)", color = TextWhite, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            val currentAsk = ask
+            if (currentAsk != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = CardBlack)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(text = currentAsk.message, color = TextWhite)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { currentAsk.answer.complete(true) }) {
+                                Text(currentAsk.positiveLabel.ifBlank { "Confirmar" }, color = TextWhite)
+                            }
+                            OutlinedButton(onClick = { currentAsk.answer.complete(false) }) {
+                                Text("Cancelar", color = TextWhite)
+                            }
+                        }
+                    }
+                }
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(log.value) { line ->
+                    Text(text = line, color = TextWhite, fontSize = 12.sp)
+                }
             }
         }
     }
