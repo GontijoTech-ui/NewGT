@@ -3,9 +3,13 @@ package com.gtstore.agent
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Message
+import android.view.View
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -98,11 +102,9 @@ class HttpAgentBrowser(
     private val recordedSteps = mutableListOf<RecordedWebStep>()
     private val visitedHosts = mutableListOf<String>()
 
-    // Estado modo HTTP
     private var currentHttp: HttpPageState? = null
     private val httpHistory = mutableListOf<String>()
 
-    // Estado modo WebView pontual (só hosters JS / Cloudflare)
     private var tempWebView: WebView? = null
     private var nextId = 1
     @Volatile private var pending: Pending? = null
@@ -168,10 +170,6 @@ class HttpAgentBrowser(
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Navegação principal (HTTP + Jsoup primeiro; WebView só em JS hoster / anti-bot)
-    // -------------------------------------------------------------------------
-
     private suspend fun open(rawUrl: String): BrowserResult {
         val u = BrowserPolicy.parseHttpsUrl(rawUrl)
             ?: return BrowserResult.Error("Só são aceitas URLs https públicas (sem usuário/senha, sem rede local).")
@@ -235,7 +233,6 @@ class HttpAgentBrowser(
                 onMain { wv.goBack() }
                 return pageFromWebSnap(awaitPending(p, BrowserPolicy.LOAD_TIMEOUT_MS))
             }
-            // Sai do hoster temporário de volta para a última página HTTP
             destroyTempWebView()
             val prevHttp = currentHttp
             if (prevHttp != null) return pageFromHttpState(prevHttp)
@@ -250,7 +247,6 @@ class HttpAgentBrowser(
     }
 
     private suspend fun click(a: AgentAction.Click): BrowserResult {
-        // Se estiver no WebView pontual (hoster), delega ao DOM
         if (tempWebView != null) {
             val el = lastWebSnap?.elements?.firstOrNull { it.ref == a.ref }
                 ?: return BrowserResult.Error(missingWebRefMessage(a.ref))
@@ -259,10 +255,19 @@ class HttpAgentBrowser(
                 if (!ok) return BrowserResult.Error("O usuário negou esta ação. Não tente de novo; pergunte o que ele prefere.")
             }
             pendingActionStep = null
-            val cmd = JSONObject().put("op", "click").put("ref", a.ref).put("expectsNav", true)
-            val snap = callWebViewPage(cmd, expectsNav = true)
-            recordWebStepIfPresent(snap, el.href)
-            return pageFromWebSnap(snap)
+            val isJsHosterBtn = isJsHosterHost(runCatching { URI(lastWebSnap?.url.orEmpty()).host.orEmpty() }.getOrDefault("")) &&
+                (el.tag == "button" || el.label.contains("download", ignoreCase = true))
+            var snap: PageSnapshot? = null
+            val totalTries = if (isJsHosterBtn) 3 else 1
+            for (tryIdx in 1..totalTries) {
+                if (lastCapturedPkgUrl != null) break
+                val cmd = JSONObject().put("op", "click").put("ref", a.ref).put("expectsNav", true)
+                snap = callWebViewPage(cmd, expectsNav = true)
+                recordWebStepIfPresent(snap, el.href)
+                if (lastCapturedPkgUrl != null || !isJsHosterBtn) break
+                if (tryIdx < totalTries) delay(1_500L)
+            }
+            return pageFromWebSnap(snap!!)
         }
 
         val state = currentHttp ?: return BrowserResult.Error("Nenhuma página aberta.")
@@ -295,7 +300,6 @@ class HttpAgentBrowser(
             return BrowserResult.Error("Navegação bloqueada para \"${targetUri.host}\" (fora da allowlist).")
         }
 
-        // Registra o passo no formato compatível com WebActionRecorder / CatalogLinkAuditWorker
         val prevHost = WebActionRecorder.extractHost(state.url)
         val nextHost = WebActionRecorder.extractHost(targetHref)
         val expectedNext = if (prevHost != null && nextHost != null && prevHost != nextHost) nextHost else ""
@@ -317,7 +321,6 @@ class HttpAgentBrowser(
             return pageFromHttpState(state)
         }
 
-        // Se o destino for hoster com JS/Turnstile (mocha.my, akirabox, filekeeper), abre WebView oculta com Referer!
         if (isJsHosterHost(targetUri.host)) {
             return openInTempWebView(targetHref, referer = state.url)
         }
@@ -361,10 +364,6 @@ class HttpAgentBrowser(
         val targetUrl = "$actionBase$sep$paramName=$encoded"
         return fetchAndRenderHttp(targetUrl, referer = state.url, pushHistory = true)
     }
-
-    // -------------------------------------------------------------------------
-    // Motor HTTP + Jsoup
-    // -------------------------------------------------------------------------
 
     private suspend fun fetchAndRenderHttp(
         rawUrl: String,
@@ -458,7 +457,6 @@ class HttpAgentBrowser(
                 )
                 val html = bodyBytes.toString(StandardCharsets.UTF_8)
 
-                // Se detectar desafio anti-bot Cloudflare/Turnstile, cai pontualmente para WebView oculta
                 if (isAntiBotChallenge(code, conn, html)) {
                     return@withContext openInTempWebView(currentUrl, currentReferer)
                 }
@@ -528,7 +526,6 @@ class HttpAgentBrowser(
             )
         }
 
-        // 1) Bloco específico da página de download do SuperPSX (/dll-.../)
         val spsxFiles = doc.select(".spsx-file")
         if (spsxFiles.isNotEmpty()) {
             for (fileBox in spsxFiles) {
@@ -550,7 +547,6 @@ class HttpAgentBrowser(
             }
         }
 
-        // 2) Resultados de busca / artigos em WordPress (Soledad / SuperPSX)
         val searchLinks = doc.select(
             "article h2 a[href], article h3 a[href], .entry-title a[href], .penci-grid-item h2 a[href], .penci-wrapper-posts-content article a[href]"
         )
@@ -562,7 +558,6 @@ class HttpAgentBrowser(
             }
         }
 
-        // 3) Conteúdo principal (botões de download no post do jogo, paginação, etc.)
         val mainRoot = doc.selectFirst("#spsx-v1-0, main, #main, .penci-wrapper-posts-content, .entry-content, .post-entry, article")
             ?: doc.body()
         if (mainRoot != null) {
@@ -603,7 +598,6 @@ class HttpAgentBrowser(
             }
         }
 
-        // Monta texto limpo da página para o LLM
         val textDoc = (doc.selectFirst("#spsx-v1-0, main, #main, .penci-wrapper-posts-content, article") ?: doc.body())
             ?.clone()
             ?.apply {
@@ -668,13 +662,13 @@ class HttpAgentBrowser(
         )
     }
 
-    // -------------------------------------------------------------------------
-    // WebView pontual e invisível (apenas para hosters JS como mocha.my / Turnstile)
-    // -------------------------------------------------------------------------
-
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun ensureTempWebView(): WebView = withContext(Dispatchers.Main) {
         tempWebView?.let { return@withContext it }
+
+        val dm = appContext.resources.displayMetrics
+        val viewWidth = dm.widthPixels.coerceAtLeast(1080)
+        val viewHeight = dm.heightPixels.coerceAtLeast(1920)
 
         val wv = WebView(appContext).apply {
             settings.apply {
@@ -693,9 +687,25 @@ class HttpAgentBrowser(
                 setSupportMultipleWindows(false)
                 setGeolocationEnabled(false)
             }
+            measure(
+                View.MeasureSpec.makeMeasureSpec(viewWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(viewHeight, View.MeasureSpec.EXACTLY)
+            )
+            layout(0, 0, viewWidth, viewHeight)
+
             cookieManager.setAcceptCookie(true)
             cookieManager.setAcceptThirdPartyCookies(this, true)
             addJavascriptInterface(Bridge(), "AgentBridge")
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean = false
+            }
 
             setDownloadListener { url, _, contentDisposition, mimeType, _ ->
                 handleCapturedPkgNavigation(url, contentDisposition, mimeType)
@@ -748,6 +758,10 @@ class HttpAgentBrowser(
                         }
                         cookieManager.flush()
                     }
+                    view.evaluateJavascript(
+                        "(function(){try{window.dispatchEvent(new Event('resize'));window.dispatchEvent(new Event('scroll'));}catch(e){}})();",
+                        null
+                    )
                     val p = pending ?: return
                     if (p.expectsNav) {
                         pendingNavStarted = false
@@ -773,14 +787,20 @@ class HttpAgentBrowser(
         }
         var snap = awaitPending(p, BrowserPolicy.LOAD_TIMEOUT_MS)
 
-        // SPAs como mocha.my mostram "Loading..." antes de hidratar o botão "Download file" e o Turnstile
         val targetHost = runCatching { URI(targetUrl).host.orEmpty() }.getOrDefault("")
-        if (isJsHosterHost(targetHost) && snap.elements.isEmpty()) {
-            repeat(8) {
-                if (lastCapturedPkgUrl != null) return@repeat
-                delay(450L)
+        if (isJsHosterHost(targetHost)) {
+            if (snap.elements.isEmpty()) {
+                repeat(8) {
+                    if (lastCapturedPkgUrl != null) return@repeat
+                    delay(450L)
+                    snap = callWebViewPage(JSONObject().put("op", "read").put("expectsNav", false), expectsNav = false)
+                    if (snap.elements.isNotEmpty() || lastCapturedPkgUrl != null) return@repeat
+                }
+            }
+            // Espera 5 segundos para o Turnstile/scripts terminarem antes do agente clicar
+            if (lastCapturedPkgUrl == null) {
+                delay(5_000L)
                 snap = callWebViewPage(JSONObject().put("op", "read").put("expectsNav", false), expectsNav = false)
-                if (snap.elements.isNotEmpty() || lastCapturedPkgUrl != null) return@repeat
             }
         }
 
@@ -903,10 +923,6 @@ class HttpAgentBrowser(
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Receita, Catálogo e utilitários
-    // -------------------------------------------------------------------------
-
     private suspend fun saveRecipe(action: AgentAction.SaveRecipe): BrowserResult {
         val origin = action.sourceUrl.trim().ifBlank {
             lastSuperpsxSourceCandidate ?: currentHttp?.url ?: lastWebSnap?.url.orEmpty()
@@ -960,7 +976,6 @@ class HttpAgentBrowser(
             }
         }
 
-        // Receita salva e catalogada: já podemos liberar a WebView pontual
         destroyTempWebView()
 
         val activeUrl = currentHttp?.url ?: lastWebSnap?.url ?: origin
