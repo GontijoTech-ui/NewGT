@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.flow
 import java.util.UUID
 
 interface AgentLlm {
+    /** Devolve a próxima ação em JSON (já restrita pela gramática). Vazio = falhou/cancelado. */
     suspend fun next(prompt: String): String
     fun stop()
 }
@@ -17,6 +18,7 @@ sealed class BrowserResult {
         val notice: String?,
         val scrollY: Int = 0
     ) : BrowserResult()
+
     data class Error(val message: String) : BrowserResult()
 }
 
@@ -37,6 +39,11 @@ sealed class AgentEvent {
     data class Failed(val message: String) : AgentEvent()
 }
 
+/**
+ * Loop do agente: o modelo escolhe uma ação em JSON, o navegador executa, o resultado volta
+ * como nova mensagem. Só a leitura mais recente da página fica completa no contexto; as
+ * anteriores viram uma linha.
+ */
 class AgentLoop(
     private val llm: AgentLlm,
     private val browser: AgentBrowser,
@@ -149,7 +156,7 @@ class AgentLoop(
                 observation = "Você JÁ está na página $currentPageUrl. Não chame open nela de novo: use click em um [ref] listado, scroll, open com outro termo (?s=...) ou finish."
                 ok = false
             } else if (count >= REPEAT_WARN) {
-                observation = "Você repetiu a mesma ação sem progresso. Tente outro [ref] visível, use open com outra busca (?s=), ou chame finish."
+                observation = "Você repetiu a mesma ação sem progresso. Tente outro [ref] visível, use open com outra busca (?s=) ou chame finish."
                 ok = false
             } else {
                 when (action) {
@@ -196,7 +203,7 @@ class AgentLoop(
                     return@flow
                 }
                 if (noProgressTurns >= 3) {
-                    observation += "\n[ATENÇÃO] Sem progresso há $noProgressTurns turnos. Se o jogo/item não estiver nesta página, chame finish agora."
+                    observation += "\n[ATENÇÃO] Sem progresso há $noProgressTurns turnos. Se o jogo ou item não estiver disponível, chame finish agora."
                 }
             }
 
