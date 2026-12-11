@@ -367,7 +367,6 @@ class CatalogLinkAuditWorker(
                 val directHosterUrl = findDirectHosterUrl(recipe)
                 val folderFileName = extractFolderFileNameFromRef(recipe.mochaRef)
 
-                // Caso especial: lote de arquivos de uma mesma pasta Mocha (mochaRef = TOKEN#arquivo.pkg)
                 if (directHosterUrl != null &&
                     directHosterUrl.contains("mocha", ignoreCase = true) &&
                     !folderFileName.isNullOrBlank()
@@ -488,12 +487,24 @@ class CatalogLinkAuditWorker(
                             )
                             emptyList()
                         }
-                        is MochaAuditCheck.SingleFile if !mochaCheck.isPkg -> {
-                            LocalAIEngine.writeLogToDownloads(
-                                applicationContext,
-                                "[GTSTORE AI] Ignorado não-PKG (${mochaCheck.fileName}) para [$refLabel]"
-                            )
-                            emptyList()
+                        is MochaAuditCheck.SingleFile -> {
+                            if (!mochaCheck.isPkg) {
+                                LocalAIEngine.writeLogToDownloads(
+                                    applicationContext,
+                                    "[GTSTORE AI] Ignorado não-PKG (${mochaCheck.fileName}) para [$refLabel]"
+                                )
+                                emptyList()
+                            } else {
+                                val hit = runCatching {
+                                    replayHosterViaHop(
+                                        context = applicationContext,
+                                        originUrl = originUrl,
+                                        hostUrl = directHosterUrl,
+                                        globalAllowedDomains = globalAllowedDomains
+                                    )
+                                }.getOrNull()
+                                if (hit != null) listOf(hit) else emptyList()
+                            }
                         }
                         else -> {
                             val hit = runCatching {
@@ -641,7 +652,7 @@ class CatalogLinkAuditWorker(
 
     private suspend fun checkMochaShare(mochaUrl: String): MochaAuditCheck? = withContext(Dispatchers.IO) {
         val token = extractMochaToken(mochaUrl) ?: return@withContext null
-        runCatching {
+        try {
             val conn = (URL("https://mocha.my/api/shares/$token").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8_000
                 readTimeout = 8_000
@@ -651,20 +662,20 @@ class CatalogLinkAuditWorker(
             }
             try {
                 val code = conn.responseCode
-                if (code in 400..499) return@runCatching MochaAuditCheck.Unavailable("HTTP $code")
-                if (code !in 200..299) return@runCatching null
+                if (code in 400..499) return@withContext MochaAuditCheck.Unavailable("HTTP $code")
+                if (code !in 200..299) return@withContext null
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val root = JSONObject(body)
                 val share = root.optJSONObject("publicShare") ?: root.optJSONObject("share") ?: root
-                if (share.optBoolean("dmcaLocked", false)) return@runCatching MochaAuditCheck.Unavailable("DMCA")
-                if (share.optBoolean("passwordProtected", false)) return@runCatching MochaAuditCheck.Unavailable("senha")
+                if (share.optBoolean("dmcaLocked", false)) return@withContext MochaAuditCheck.Unavailable("DMCA")
+                if (share.optBoolean("passwordProtected", false)) return@withContext MochaAuditCheck.Unavailable("senha")
                 if (share.has("isActive") && !share.optBoolean("isActive", true)) {
-                    return@runCatching MochaAuditCheck.Unavailable("inativo")
+                    return@withContext MochaAuditCheck.Unavailable("inativo")
                 }
-                if (share.optBoolean("isFolder", false)) return@runCatching MochaAuditCheck.Folder
+                if (share.optBoolean("isFolder", false)) return@withContext MochaAuditCheck.Folder
                 val status = share.optString("status", "")
                 if (status.equals("failed", ignoreCase = true)) {
-                    return@runCatching MochaAuditCheck.Unavailable("status=failed")
+                    return@withContext MochaAuditCheck.Unavailable("status=failed")
                 }
                 val originalName = share.optString("originalName", "").trim()
                 val isPkg = originalName.isBlank() || !hasNonPkgExtension(originalName)
@@ -672,7 +683,9 @@ class CatalogLinkAuditWorker(
             } finally {
                 conn.disconnect()
             }
-        }.getOrNull()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private suspend fun promoteToForegroundSafely() {
