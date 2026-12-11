@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: "17"
           distribution: temurin
@@ -61,25 +61,24 @@ jobs:
             exit "$LICENSE_STATUS"
           fi
 
-      - name: Install Android SDK, NDK and CMake
+      - name: Install Android SDK components
         run: |
           sdkmanager --install \
             "platform-tools" \
             "platforms;android-35" \
-            "build-tools;35.0.0" \
-            "ndk;27.2.12479018" \
-            "cmake;3.22.1"
+            "build-tools;35.0.0"
 
-      - name: Fetch llama.cpp source
+      - name: Prepare debug keystore
         run: |
-          mkdir -p app/src/main/cpp
-
-          if [ ! -f app/src/main/cpp/llama.cpp/CMakeLists.txt ]; then
-            rm -rf app/src/main/cpp/llama.cpp
-            git clone --depth 1 \
-              --branch master \
-              https://github.com/ggml-org/llama.cpp.git \
-              app/src/main/cpp/llama.cpp
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v -keystore debug.keystore \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
 
       - name: Grant execute permission for Gradle
