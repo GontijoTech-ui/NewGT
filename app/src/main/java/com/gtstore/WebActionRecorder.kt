@@ -158,8 +158,8 @@ object WebActionRecorder {
         for (url in candidateUrls) {
             val uri = runCatching { Uri.parse(url) }.getOrNull() ?: continue
             val host = uri.host?.lowercase().orEmpty()
+            val segments = uri.pathSegments.filter { it.isNotBlank() }
             if (host.contains("mocha")) {
-                val segments = uri.pathSegments.filter { it.isNotBlank() }
                 val shareIdx = segments.indexOfFirst { it.equals("share", ignoreCase = true) }
                 if (shareIdx >= 0 && shareIdx + 1 < segments.size) {
                     return segments[shareIdx + 1].trim()
@@ -168,6 +168,16 @@ object WebActionRecorder {
                     return segments.last().trim()
                 }
                 return url
+            }
+            val goMochaIdx = segments.indexOfFirst { it.equals("mocha", ignoreCase = true) }
+            if (goMochaIdx >= 0 && goMochaIdx + 1 < segments.size) {
+                return segments[goMochaIdx + 1].trim()
+            }
+            if (host.contains("akirabox")) {
+                val akiraId = segments.firstOrNull { !it.equals("file", ignoreCase = true) && !it.equals("folder", ignoreCase = true) }
+                if (!akiraId.isNullOrBlank()) {
+                    return "akira:$akiraId"
+                }
             }
         }
 
