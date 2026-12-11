@@ -1,11 +1,5 @@
 package com.gtstore.agent
 
-/**
- * JS injetado no WebView. Ignora o topo/menus/rodapé (header/nav/footer/sidebar),
- * unifica links duplicados do mesmo jogo (capa + título) em um único [ref] com o título
- * visível e prioriza elementos na altura atual do scroll. Mantém 100% das regras de
- * gravação do PkgLinkCaptureScreen via onAction.
- */
 object BrowserScript {
     const val SOURCE = """
 (function () {
@@ -25,7 +19,15 @@ object BrowserScript {
     if (href === '#' || href.indexOf('javascript:') === 0 || href.indexOf('mailto:') === 0) return true;
     return /facebook\.com|twitter\.com|x\.com\/|instagram\.com|youtube\.com|t\.me\/|discord\.gg|whatsapp\.com|#respond|wp-login/i.test(href);
   }
+  function isInsideMainContent(el) {
+    return !!(el.closest && el.closest(
+      'main, article, #main, #spsx-v1-0, .penci-wrapper-posts-content, .penci-archive-content, .post, .hentry'
+    ));
+  }
   function isChrome(el) {
+    if (isInsideMainContent(el)) {
+      return !!(el.closest && el.closest('aside, .sidebar, .share-box, .penci-post-share-box'));
+    }
     return !!(el.closest && el.closest(
       'header, nav, footer, aside, .header, #header, .footer, #footer, ' +
       '.penci-header-wrap, .navigation, #navigation, .top-bar, .topbar, ' +
@@ -37,7 +39,13 @@ object BrowserScript {
     var imgAlt = img ? (img.getAttribute('alt') || img.getAttribute('title') || '') : '';
     var t = el.getAttribute('aria-label') || el.innerText || el.value ||
             el.placeholder || el.title || el.alt || imgAlt || '';
-    return String(t).replace(/\s+/g, ' ').trim().slice(0, 60);
+    var clean = String(t).replace(/\s+/g, ' ').trim();
+    if (!clean && el.tagName === 'A') {
+      var raw = String(el.getAttribute('href') || '').split('?')[0].replace(/\/+$/, '');
+      var seg = raw.split('/').pop() || '';
+      try { clean = decodeURIComponent(seg); } catch (e) { clean = seg; }
+    }
+    return clean.slice(0, 80);
   }
   function escapeCssId(id) {
     if (typeof CSS !== 'undefined' && CSS.escape) {
@@ -94,7 +102,7 @@ object BrowserScript {
            /card|cvv|cvc|senha|password|cpf|token|otp/i.test(id);
   }
   function extractPageText() {
-    var root = document.querySelector('main, article, #spsx-v1-0, .penci-wrapper-posts-content, #main') || document.body;
+    var root = document.querySelector('main, #main, #spsx-v1-0, .penci-wrapper-posts-content, article') || document.body;
     var raw = String((root && root.innerText) ? root.innerText : (document.body ? document.body.innerText : ''))
       .replace(/\n{3,}/g, '\n\n').trim();
     if (raw.length < 80 && document.body) {
@@ -110,18 +118,13 @@ object BrowserScript {
     }
     return raw.slice(0, MAX_TEXT);
   }
-  function normalizeHrefKey(el) {
-    var rawHref = el.tagName === 'A' ? String(el.getAttribute('href') || '').trim() : '';
-    if (!rawHref || rawHref === '#') return '';
-    return rawHref.split('#')[0].replace(/\/+$/, '').toLowerCase();
-  }
   function pushDedup(list, seenHref, el) {
-    var normHref = normalizeHrefKey(el);
-    if (!normHref) {
+    var rawHref = el.tagName === 'A' ? String(el.getAttribute('href') || '').trim() : '';
+    if (!rawHref || rawHref === '#') {
       list.push(el);
       return;
     }
-    var key = 'u_' + normHref;
+    var key = 'u_' + rawHref;
     if (typeof seenHref[key] === 'number') {
       var prevIdx = seenHref[key];
       var prevLabel = labelOf(list[prevIdx]);
@@ -139,8 +142,8 @@ object BrowserScript {
       e.removeAttribute('data-pp');
     });
     var nodes = document.querySelectorAll(SEL);
-    var mainNodes = [], chromeNodes = [];
-    var seenMain = {}, seenChrome = {};
+    var inViewMain = [], aboveMain = [], chromeNodes = [];
+    var seenIn = {}, seenAbove = {}, seenChrome = {};
     var i, el;
     var scrolled = window.scrollY > 60;
     for (i = 0; i < nodes.length; i++) {
@@ -149,29 +152,27 @@ object BrowserScript {
       if (isChrome(el)) {
         pushDedup(chromeNodes, seenChrome, el);
       } else {
-        if (scrolled) {
-          var r = el.getBoundingClientRect();
-          if (r.bottom < -40) continue;
+        if (scrolled && el.getBoundingClientRect().bottom < -40) {
+          pushDedup(aboveMain, seenAbove, el);
+        } else {
+          pushDedup(inViewMain, seenIn, el);
         }
-        pushDedup(mainNodes, seenMain, el);
       }
     }
+    var mainNodes = inViewMain.length > 0 ? inViewMain : aboveMain;
     var ordered = mainNodes.length > 0 ? mainNodes : chromeNodes;
     var out = [], n = 0;
     for (i = 0; i < ordered.length && n < MAX_EL; i++) {
       el = ordered[i];
-      var lbl = labelOf(el);
-      var rawHref = el.tagName === 'A' ? (el.getAttribute('href') || '') : '';
-      var isInputLike = /^(INPUT|SELECT|TEXTAREA|BUTTON)$/i.test(el.tagName);
-      if (!lbl && !rawHref && !isInputLike) { continue; }
       n++;
       el.setAttribute('data-pp', String(n));
+      var rawHref = el.tagName === 'A' ? (el.getAttribute('href') || '') : '';
       out.push({
         ref: n,
         tag: el.tagName.toLowerCase(),
         type: el.type ? String(el.type) : undefined,
-        label: lbl || (rawHref ? rawHref.split('/').filter(Boolean).pop() || 'link' : el.tagName.toLowerCase()),
-        href: rawHref ? rawHref.slice(0, 100) : undefined,
+        label: labelOf(el),
+        href: rawHref ? rawHref.slice(0, 220) : undefined,
         sensitive: sensitive(el),
         disabled: !!el.disabled
       });
@@ -189,7 +190,7 @@ object BrowserScript {
   }
   function byRef(ref) {
     var el = document.querySelector('[data-pp="' + ref + '"]');
-    if (!el) { throw new Error('elemento [' + ref + '] não existe; use read para atualizar a lista'); }
+    if (!el) { throw new Error('elemento [' + ref + '] não existe nesta lista'); }
     return el;
   }
   function setValue(el, text) {
@@ -253,11 +254,12 @@ object BrowserScript {
     function post(p) {
       if (posted) { return; }
       posted = true;
-      AgentBridge.post(JSON.stringify(Object.assign({id: id}, p)));
+      AgentBridge.post(JSON.stringify(Object.assign({id: id, fromNavFinish: !!cmd.fromNavFinish}, p)));
     }
     try {
       var actionInfo = run(cmd);
-      var delay = (cmd.op === 'read') ? 0 : (cmd.expectsNav ? 900 : 450);
+      var isBtn = actionInfo && actionInfo.tag === 'button';
+      var delay = (cmd.op === 'read') ? 0 : (cmd.expectsNav ? (isBtn ? 1600 : 1000) : 450);
       setTimeout(function () {
         try { post({ok: true, data: snapshot(actionInfo)}); } catch (e) { post({ok: false, error: String(e.message || e)}); }
       }, delay);
