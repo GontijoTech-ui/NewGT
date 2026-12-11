@@ -29,9 +29,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,6 +72,7 @@ import com.gtstore.RedAccent
 import com.gtstore.RedLed
 import com.gtstore.TextMuted
 import com.gtstore.TextWhite
+import com.gtstore.gtStoreTextFieldColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -82,11 +88,11 @@ fun AgentScreen(
     val appContext = remember(context) { context.applicationContext }
     val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
-
     val uiState by FormiguinhaRunManager.state.collectAsState()
     val liveLogs by AppLogger.liveLines.collectAsState()
 
     var skipAlreadyCataloged by remember { mutableStateOf(true) }
+    var customStartUrl by remember { mutableStateOf("") }
     var autoUpdateEnabled by remember { mutableStateOf(AgentPreferences.isEnabled(context)) }
     var updateInfo by remember { mutableStateOf(AgentPreferences.lastSummary(context)) }
     var isAuditRunning by remember { mutableStateOf(false) }
@@ -134,7 +140,6 @@ fun AgentScreen(
                 }.getOrNull()
             }
             isAuditRunning = workState == WorkInfo.State.RUNNING
-
             val lastCycleLine = liveLogs
                 .lastOrNull { it.contains("[GTSTORE AI]") || it.contains("[CatalogLinkAuditWorker]") }
                 ?.let { line ->
@@ -143,7 +148,6 @@ fun AgentScreen(
                         else -> line.substringAfter("[CatalogLinkAuditWorker]").trim()
                     }
                 }
-
             updateInfo = when {
                 workState == WorkInfo.State.RUNNING ->
                     lastCycleLine ?: "Executando revalidação de links em tempo real..."
@@ -216,7 +220,6 @@ fun AgentScreen(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
-
                     Text(
                         text = updateInfo,
                         color = if (autoUpdateEnabled) GreenLed else TextMuted,
@@ -224,7 +227,6 @@ fun AgentScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -235,7 +237,6 @@ fun AgentScreen(
                                 ensureNotificationPermission()
                                 val refUrl = AgentPreferences.sourceUrl(context)
                                     .ifBlank { "https://superpsx.com" }
-
                                 try {
                                     AgentScheduler.enable(context, refUrl)
                                     autoUpdateEnabled = true
@@ -315,7 +316,6 @@ fun AgentScreen(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
-
                     Text(
                         text = "Varredura em 2º plano · pastas PKG + bypass RAR/ZIP",
                         color = TextMuted,
@@ -345,6 +345,42 @@ fun AgentScreen(
                             fontSize = 11.sp
                         )
                     }
+
+                    OutlinedTextField(
+                        value = customStartUrl,
+                        onValueChange = { customStartUrl = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("formiguinha_custom_url_input"),
+                        enabled = !uiState.running,
+                        singleLine = true,
+                        colors = gtStoreTextFieldColors(),
+                        label = {
+                            Text(
+                                text = "URL de varredura (opcional)",
+                                fontSize = 12.sp
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                text = "Vazio = padrão (${FormiguinhaCatalogCrawler.START_CATEGORY_URL})",
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        trailingIcon = {
+                            if (customStartUrl.isNotBlank() && !uiState.running) {
+                                IconButton(onClick = { customStartUrl = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Clear,
+                                        contentDescription = "Limpar URL",
+                                        tint = TextMuted
+                                    )
+                                }
+                            }
+                        }
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -391,10 +427,12 @@ fun AgentScreen(
                             Button(
                                 onClick = {
                                     ensureNotificationPermission()
+                                    val manualUrl = customStartUrl.trim().ifBlank { null }
                                     FormiguinhaRunManager.startFormiguinhaCrawl(
                                         context = context,
                                         restartFromBeginning = false,
-                                        skipAlreadyCataloged = skipAlreadyCataloged
+                                        skipAlreadyCataloged = skipAlreadyCataloged,
+                                        customStartUrl = manualUrl
                                     )
                                 },
                                 modifier = Modifier
@@ -405,7 +443,11 @@ fun AgentScreen(
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
-                                    text = if (uiState.hasCheckpoint) "Continuar Formiguinha" else "Varrer PS4 (Formiguinha)",
+                                    text = when {
+                                        customStartUrl.isNotBlank() -> "Iniciar pela URL"
+                                        uiState.hasCheckpoint -> "Continuar Formiguinha"
+                                        else -> "Varrer PS4 (Formiguinha)"
+                                    },
                                     color = TextWhite,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
@@ -418,7 +460,8 @@ fun AgentScreen(
                                         FormiguinhaRunManager.startFormiguinhaCrawl(
                                             context = context,
                                             restartFromBeginning = true,
-                                            skipAlreadyCataloged = skipAlreadyCataloged
+                                            skipAlreadyCataloged = skipAlreadyCataloged,
+                                            customStartUrl = null
                                         )
                                     },
                                     modifier = Modifier
@@ -463,7 +506,6 @@ fun AgentScreen(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
                         )
-
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -486,7 +528,6 @@ fun AgentScreen(
                                     )
                                 }
                             }
-
                             if (liveLogs.isNotEmpty()) {
                                 TextButton(
                                     onClick = { AppLogger.clearLog() },
