@@ -2,6 +2,8 @@ package com.gtstore.agent
 
 import android.graphics.Color
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -81,6 +83,7 @@ fun AgentScreen(modifier: Modifier = Modifier) {
     val appContext = remember(context) { context.applicationContext }
     val scope = rememberCoroutineScope()
     val view = LocalView.current
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val modelStatus by LocalAIEngine.status.collectAsState()
 
     var goal by remember { mutableStateOf("") }
@@ -96,7 +99,9 @@ fun AgentScreen(modifier: Modifier = Modifier) {
     val listState = rememberLazyListState()
 
     fun appendLog(line: String) {
-        log.value = log.value + line
+        mainHandler.post {
+            log.value = log.value + line
+        }
         runCatching { LocalAIEngine.writeLogToDownloads(appContext, "[Agent] $line") }
             .onFailure { runCatching { AppLogger.log("[Agent] $line") } }
     }
@@ -124,7 +129,9 @@ fun AgentScreen(modifier: Modifier = Modifier) {
             appContext = appContext,
             catalogManager = catalogManager,
             hostContainerProvider = { hiddenWebHost },
-            onProgress = { p -> crawlProgress = p },
+            onProgress = { p ->
+                mainHandler.post { crawlProgress = p }
+            },
             onLog = { line -> appendLog(line) }
         )
     }
@@ -334,8 +341,6 @@ fun AgentScreen(modifier: Modifier = Modifier) {
     )
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Container real anexado à janela da Activity (oculto atrás da interface)
-        // para que WebView/Cloudflare Turnstile tenham visibilityState='visible' e 60fps.
         AndroidView(
             factory = { ctx ->
                 FrameLayout(ctx).apply {
