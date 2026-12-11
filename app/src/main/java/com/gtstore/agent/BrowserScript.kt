@@ -1,5 +1,11 @@
 package com.gtstore.agent
 
+/**
+ * JS injetado no WebView. Preserva títulos e paginação dentro de main/article
+ * (evitando que <header class="entry-header"> e <nav class="navigation"> do WordPress
+ * sejam descartados como chrome), unifica links duplicados, preserva links acima se
+ * o viewport tiver poucos itens após rolagem e mantém a gravação via onAction.
+ */
 object BrowserScript {
     const val SOURCE = """
 (function () {
