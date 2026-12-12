@@ -27,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -66,6 +68,10 @@ fun SettingsScreen(
     var restaurandoIcones by remember { mutableStateOf(false) }
     var statusIcones by remember { mutableStateOf("") }
     var statusBackup by remember { mutableStateOf("") }
+    var detalheSyncBackup by remember { mutableStateOf("") }
+    var bytesPreparadosBackup by remember { mutableStateOf(0L) }
+    var totalEstimadoBackup by remember { mutableStateOf(0L) }
+    var sincronizandoFirebase by remember { mutableStateOf(false) }
 
     fun verificarPermissaoArmazenamento(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -245,29 +251,56 @@ fun SettingsScreen(
                                         return@Button
                                     }
                                     executandoBackup = true
+                                    sincronizandoFirebase = false
+                                    bytesPreparadosBackup = 0L
+                                    totalEstimadoBackup = 0L
+                                    detalheSyncBackup = ""
                                     statusBackup = "Restaurando backup..."
                                     scope.launch {
-                                        statusBackup = "Restaurando backup e preparando sincronização..."
-                                        val result = withContext(Dispatchers.IO) {
-                                            val restoreMessage = catalogManager.importCatalogZipBackup()
-                                            if (!restoreMessage.startsWith("Sucesso!")) {
-                                                return@withContext restoreMessage to false
-                                            }
-
-                                            val synced = OrderManager.syncCatalogToFirebase(
-                                                catalogManager.getAll(),
-                                                catalogManager
-                                            )
-                                            restoreMessage to synced
+                                        val restoreMessage = withContext(Dispatchers.IO) {
+                                            catalogManager.importCatalogZipBackup()
                                         }
 
+                                        if (!restoreMessage.startsWith("Sucesso!")) {
+                                            executandoBackup = false
+                                            statusBackup = "✕ $restoreMessage"
+                                            Toast.makeText(context, statusBackup, Toast.LENGTH_LONG).show()
+                                            return@launch
+                                        }
+
+                                        // Exibe a confirmação local antes de iniciar qualquer operação na nuvem.
+                                        statusBackup = "✓ Backup restaurado com sucesso. $restoreMessage"
+                                        delay(900)
+
+                                        sincronizandoFirebase = true
+                                        detalheSyncBackup = "Preparando catálogo para sincronização..."
+                                        val synced = withContext(Dispatchers.IO) {
+                                            OrderManager.syncCatalogToFirebase(
+                                                catalogManager.getAll(),
+                                                catalogManager
+                                            ) { fase, preparados, total ->
+                                                scope.launch {
+                                                    bytesPreparadosBackup = preparados
+                                                    totalEstimadoBackup = total
+                                                    detalheSyncBackup = when (fase) {
+                                                        "PREPARANDO" -> "Preparando dados: ${formatBytes(preparados)} organizados..."
+                                                        "ENVIANDO" -> "Enviando pacote único ao Firebase. Tamanho estimado: ${formatBytes(total)}. Aguardando confirmação..."
+                                                        "CONCLUIDO" -> "Firebase confirmou o recebimento de ${formatBytes(total)}."
+                                                        else -> fase
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        sincronizandoFirebase = false
                                         executandoBackup = false
-                                        statusBackup = if (result.second) {
-                                            "✓ " + result.first + " Sincronização confirmada pelo Firebase."
-                                        } else if (result.first.startsWith("Sucesso!")) {
-                                            "⚠ " + result.first + " Restauração local concluída, mas o Firebase não confirmou a sincronização. Tente novamente."
+                                        statusBackup = if (synced) {
+                                            "✓ Restauração concluída e sincronização confirmada pelo Firebase."
                                         } else {
-                                            "✕ " + result.first
+                                            "⚠ Restauração local concluída, mas o Firebase não confirmou a sincronização. Tente novamente."
+                                        }
+                                        if (!synced) {
+                                            detalheSyncBackup = "O envio não foi confirmado. Os dados locais restaurados foram mantidos."
                                         }
                                         Toast.makeText(context, statusBackup, Toast.LENGTH_LONG).show()
                                     }
@@ -295,6 +328,28 @@ fun SettingsScreen(
                                 },
                                 fontSize = 12.sp
                             )
+                        }
+
+                        if (detalheSyncBackup.isNotBlank()) {
+                            if (sincronizandoFirebase) {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = Color(0xFF64B5F6),
+                                    trackColor = BorderDark
+                                )
+                            }
+                            Text(
+                                text = detalheSyncBackup,
+                                color = if (sincronizandoFirebase) Color(0xFF64B5F6) else TextMuted,
+                                fontSize = 11.sp
+                            )
+                            if (totalEstimadoBackup > 0L) {
+                                Text(
+                                    text = "Dados preparados: ${formatBytes(bytesPreparadosBackup)} / ${formatBytes(totalEstimadoBackup)}",
+                                    color = TextMuted,
+                                    fontSize = 11.sp
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(4.dp))
@@ -438,4 +493,14 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format(java.util.Locale.getDefault(), "%.1f KB", kb)
+    val mb = kb / 1024.0
+    if (mb < 1024.0) return String.format(java.util.Locale.getDefault(), "%.2f MB", mb)
+    return String.format(java.util.Locale.getDefault(), "%.2f GB", mb / 1024.0)
 }
