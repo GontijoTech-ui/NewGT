@@ -38,6 +38,7 @@ import org.jsoup.Jsoup
 import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.Normalizer
 import java.util.concurrent.atomic.AtomicBoolean
 
 class FormiguinhaCatalogCrawler(
@@ -82,9 +83,10 @@ class FormiguinhaCatalogCrawler(
     }
 
     private enum class RegionRank(val weight: Int) {
-        USA(0),
-        EUR(1),
-        OTHER(2)
+        PT_BR(0),
+        USA(1),
+        EUR(2),
+        OTHER(3)
     }
 
     private data class CategoryPost(
@@ -933,9 +935,24 @@ class FormiguinhaCatalogCrawler(
 
         log("Versão selecionada (única): ${selectedVersion.title} | Origem: $downloadPageUrl")
 
-        val orderedFiles = selectedVersion.files
-            .filter { it.hasSupportedHoster() }
-            .sortedWith(compareBy<DownloadFileEntry> { it.kind.priority }.thenBy { it.name.lowercase() })
+        val supportedFiles = selectedVersion.files.filter { it.hasSupportedHoster() }
+        val (skippedByLang, allowedFiles) = supportedFiles.partition {
+            it.kind != FileKind.GAME && shouldSkipExtraByLanguage(it.name, it.note)
+        }
+        if (skippedByLang.isNotEmpty()) {
+            log(
+                "Ignorados por filtro de idioma/região (preferência PT-BR/PT/EN-US): " +
+                    skippedByLang.joinToString(", ") { it.name }
+            )
+            progress = progress.copy(skippedItems = progress.skippedItems + skippedByLang.size)
+            onProgress(progress)
+        }
+
+        val orderedFiles = allowedFiles.sortedWith(
+            compareBy<DownloadFileEntry> { it.kind.priority }
+                .thenBy { extraLanguagePreferenceWeight(it.name, it.note) }
+                .thenBy { it.name.lowercase() }
+        )
 
         if (orderedFiles.isEmpty()) {
             log("Nenhum arquivo elegível com Filekeeper/Akirabox/VikingFile/Mocha na versão ${selectedVersion.title}. Pulando.")
@@ -977,6 +994,7 @@ class FormiguinhaCatalogCrawler(
             var captured: CapturedDownload? = null
             var capturedHosterUrl: String? = null
             var skippedNonPkgAllHosters = false
+            var skippedLanguageAllHosters = false
             var mochaSkippedByCooldown = false
             var handledViaFolder = false
 
@@ -995,6 +1013,11 @@ class FormiguinhaCatalogCrawler(
                                 skippedNonPkgAllHosters = true
                                 continue
                             }
+                            if (file.kind != FileKind.GAME && shouldSkipExtraByLanguage(fkCheck.fileName, "")) {
+                                log("[Filekeeper] Ignorado por filtro de idioma/região: '${fkCheck.fileName}'.")
+                                skippedLanguageAllHosters = true
+                                continue
+                            }
                         }
                         is FilekeeperResolver.PrecheckResult.Folder -> {
                             log(
@@ -1007,9 +1030,20 @@ class FormiguinhaCatalogCrawler(
                                 onProgress(progress)
                             }
 
-                            val sortedPkgs = fkCheck.pkgEntries.sortedWith(
+                            val (fkLangSkipped, fkAllowedPkgs) = fkCheck.pkgEntries.partition {
+                                shouldSkipFolderExtraByLanguage(file.kind, it.fileName)
+                            }
+                            if (fkLangSkipped.isNotEmpty()) {
+                                log("[Filekeeper-Pasta] ${fkLangSkipped.size} PKG(s) ignorado(s) por filtro de idioma/região.")
+                                progress = progress.copy(skippedItems = progress.skippedItems + fkLangSkipped.size)
+                                onProgress(progress)
+                            }
+
+                            val sortedPkgs = fkAllowedPkgs.sortedWith(
                                 compareBy<FilekeeperResolver.FolderFileEntry> {
                                     classifyFileKind(it.fileName, "").priority
+                                }.thenBy {
+                                    extraLanguagePreferenceWeight(it.fileName, "")
                                 }.thenBy { it.fileName.lowercase() }
                             )
                             val pendingEntries = if (skipAlreadyCataloged) {
@@ -1027,6 +1061,10 @@ class FormiguinhaCatalogCrawler(
                             }
 
                             if (sortedPkgs.isEmpty()) {
+                                if (fkLangSkipped.isNotEmpty()) {
+                                    handledViaFolder = true
+                                    break
+                                }
                                 log("[Filekeeper] Pasta '${fkCheck.folderTitle}' não possui nenhum .pkg. Ignorando.")
                                 continue
                             }
@@ -1146,8 +1184,27 @@ class FormiguinhaCatalogCrawler(
 
                         if (mochaPrecheck.pkgEntries.isNotEmpty()) {
                             val mochaToken = extractMochaToken(hoster.url).orEmpty()
+                            val (mochaLangSkipped, mochaAllowedEntries) = mochaPrecheck.pkgEntries.partition {
+                                shouldSkipFolderExtraByLanguage(file.kind, it.fileName)
+                            }
+                            if (mochaLangSkipped.isNotEmpty()) {
+                                log("[Mocha-Pasta] ${mochaLangSkipped.size} PKG(s) ignorado(s) por filtro de idioma/região.")
+                                progress = progress.copy(skippedItems = progress.skippedItems + mochaLangSkipped.size)
+                                onProgress(progress)
+                            }
+                            if (mochaAllowedEntries.isEmpty()) {
+                                handledViaFolder = true
+                                break
+                            }
+                            val sortedMochaEntries = mochaAllowedEntries.sortedWith(
+                                compareBy<MochaFolderEntry> {
+                                    classifyFileKind(it.fileName, "").priority
+                                }.thenBy {
+                                    extraLanguagePreferenceWeight(it.fileName, "")
+                                }.thenBy { it.fileName.lowercase() }
+                            )
                             val pendingEntries = if (skipAlreadyCataloged) {
-                                mochaPrecheck.pkgEntries.filter { entry ->
+                                sortedMochaEntries.filter { entry ->
                                     val already = isFolderEntryAlreadyCataloged(post.title, downloadPageUrl, mochaToken, entry)
                                     if (already) {
                                         log("Já catalogado na pasta: ${entry.fileName}. Pulando.")
@@ -1157,7 +1214,7 @@ class FormiguinhaCatalogCrawler(
                                     !already
                                 }
                             } else {
-                                mochaPrecheck.pkgEntries
+                                sortedMochaEntries
                             }
 
                             handledViaFolder = true
@@ -1171,7 +1228,7 @@ class FormiguinhaCatalogCrawler(
                                 mochaUrl = hoster.url,
                                 originUrl = downloadPageUrl,
                                 file = file,
-                                allPkgEntries = mochaPrecheck.pkgEntries,
+                                allPkgEntries = sortedMochaEntries,
                                 pendingEntries = pendingEntries,
                                 initialProgress = progress
                             ) { entry, folderCaptured ->
@@ -1230,6 +1287,11 @@ class FormiguinhaCatalogCrawler(
                                     skippedNonPkgAllHosters = true
                                     continue
                                 }
+                                if (file.kind != FileKind.GAME && shouldSkipExtraByLanguage(mochaPrecheck.fileName, "")) {
+                                    log("[Mocha] Ignorado por filtro de idioma/região: '${mochaPrecheck.fileName}'.")
+                                    skippedLanguageAllHosters = true
+                                    continue
+                                }
                             }
                             is MochaPrecheck.Folder -> Unit
                         }
@@ -1277,8 +1339,27 @@ class FormiguinhaCatalogCrawler(
                                 progress = progress.copy(skippedItems = progress.skippedItems + akiraPrecheck.skippedNonPkgCount)
                                 onProgress(progress)
                             }
+                            val (akiraLangSkipped, akiraAllowedEntries) = akiraPrecheck.pkgEntries.partition {
+                                shouldSkipFolderExtraByLanguage(file.kind, it.fileName)
+                            }
+                            if (akiraLangSkipped.isNotEmpty()) {
+                                log("[Akirabox-Pasta] ${akiraLangSkipped.size} PKG(s) ignorado(s) por filtro de idioma/região.")
+                                progress = progress.copy(skippedItems = progress.skippedItems + akiraLangSkipped.size)
+                                onProgress(progress)
+                            }
+                            if (akiraAllowedEntries.isEmpty()) {
+                                handledViaFolder = true
+                                break
+                            }
+                            val sortedAkiraEntries = akiraAllowedEntries.sortedWith(
+                                compareBy<AkiraFolderEntry> {
+                                    classifyFileKind(it.fileName, "").priority
+                                }.thenBy {
+                                    extraLanguagePreferenceWeight(it.fileName, "")
+                                }.thenBy { it.fileName.lowercase() }
+                            )
                             val pendingEntries = if (skipAlreadyCataloged) {
-                                akiraPrecheck.pkgEntries.filter { entry ->
+                                sortedAkiraEntries.filter { entry ->
                                     val already = isAkiraFolderEntryAlreadyCataloged(post.title, downloadPageUrl, entry)
                                     if (already) {
                                         log("[Akirabox-Pasta] Já catalogado: ${entry.fileName}. Pulando.")
@@ -1288,7 +1369,7 @@ class FormiguinhaCatalogCrawler(
                                     !already
                                 }
                             } else {
-                                akiraPrecheck.pkgEntries
+                                sortedAkiraEntries
                             }
 
                             handledViaFolder = true
@@ -1397,6 +1478,11 @@ class FormiguinhaCatalogCrawler(
                                 skippedNonPkgAllHosters = true
                                 continue
                             }
+                            if (file.kind != FileKind.GAME && shouldSkipExtraByLanguage(vkPrecheck.fileName, "")) {
+                                log("[VikingFile] Ignorado por filtro de idioma/região: '${vkPrecheck.fileName}'.")
+                                skippedLanguageAllHosters = true
+                                continue
+                            }
                             precheckName = vkPrecheck.fileName.takeIf { it.isNotBlank() }
                         }
                         null -> Unit
@@ -1428,6 +1514,10 @@ class FormiguinhaCatalogCrawler(
 
             if (captured == null) {
                 when {
+                    skippedLanguageAllHosters -> {
+                        log("[${file.kind.label}] ${file.name} ignorado (idioma/região fora da preferência PT-BR/PT/EN-US).")
+                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                    }
                     skippedNonPkgAllHosters -> {
                         log("[${file.kind.label}] ${file.name} ignorado (arquivo não-PKG, ex.: .rar/.zip).")
                         progress = progress.copy(skippedItems = progress.skippedItems + 1)
@@ -1638,15 +1728,23 @@ class FormiguinhaCatalogCrawler(
     }
 
     private fun classifyRegion(versionTitle: String): RegionRank {
-        val upper = versionTitle.uppercase()
+        val upper = normalizeTextForLanguage(versionTitle).uppercase()
         return when {
-            Regex("\\bUSA\\b|\\bUS\\b|\\bNTSC-U\\b").containsMatchIn(upper) -> RegionRank.USA
-            Regex("\\bEUR\\b|\\bEU\\b|\\bPAL\\b").containsMatchIn(upper) -> RegionRank.EUR
+            Regex("\\b(BRAZIL|BRAZILIAN|BRASIL|BRASILEIR[AO]|PORTUGUESE|PORTUGUES|PT-?BR|PT_?BR|PTBR)\\b").containsMatchIn(upper) ->
+                RegionRank.PT_BR
+            Regex("\\b(USA|US|NTSC-U|ENGLISH|INGLES)\\b").containsMatchIn(upper) ->
+                RegionRank.USA
+            Regex("\\b(EUR|EU|PAL)\\b").containsMatchIn(upper) ->
+                RegionRank.EUR
             else -> RegionRank.OTHER
         }
     }
 
     private fun classifyFileKind(name: String, note: String): FileKind {
+        val lowerName = name.trim().lowercase()
+        if (lowerName == "game" || Regex("^game\\s+v?\\d").containsMatchIn(lowerName)) {
+            return FileKind.GAME
+        }
         val combined = "$name $note".lowercase()
         return when {
             combined.contains("dlc") ||
@@ -1661,6 +1759,68 @@ class FormiguinhaCatalogCrawler(
                 combined.contains("backport") -> FileKind.UPDATE
             else -> FileKind.GAME
         }
+    }
+
+    private fun normalizeTextForLanguage(raw: String): String {
+        val nfd = Normalizer.normalize(raw, Normalizer.Form.NFD)
+        return Regex("\\p{InCombiningDiacriticalMarks}+").replace(nfd, "")
+    }
+
+    /**
+     * Peso de preferência para Updates, Patches e DLCs com indicação de idioma/região:
+     * 0 = Brasil / Português / PT-BR
+     * 1 = Inglês / US / USA
+     * 2 = Neutro / Multi / Sem especificação de idioma
+     * 3 = Outro idioma/região (ex.: Spanish, French, Chinese, Japanese, Kurdish, etc.) -> ignorar
+     */
+    private fun extraLanguagePreferenceWeight(name: String, note: String = ""): Int {
+        val rawNoAccents = normalizeTextForLanguage("$name $note")
+        val lower = rawNoAccents.lowercase()
+
+        val isPtBr = Regex(
+            "\\b(brazil|brazilian|brasil|brasileir[ao]|portuguese|portugues|pt-?br|pt_?br|ptbr|pt-?pt|pt_?pt|ptpt|dublado|legendado)\\b"
+        ).containsMatchIn(lower) ||
+            Regex("[\\[(]\\s*(pt|br)\\s*[\\])]").containsMatchIn(lower) ||
+            Regex("\\b(pt|br)\\s+(patch|pack|lang|language|sub|subs|dub|audio|text|traducao)\\b").containsMatchIn(lower)
+        if (isPtBr) return 0
+
+        val hasDisallowedForeign = Regex(
+            "\\b(spanish|espanol|castellano|castilian|latam|french|francais|german|deutsch|italian|italiano|" +
+                "chinese|mandarin|cantonese|taiwanese|taiwan|japanese|nihongo|korean|hangul|arabic|arabe|" +
+                "russian|russo|kurdish|curdo|turkish|turco|polish|polones|ukrainian|ucraniano|" +
+                "dutch|holandes|nederlands|swedish|norwegian|finnish|danish|czech|hungarian|greek|" +
+                "hebrew|hindi|thai|vietnamese|indonesian|malay|romanian|bulgarian|persian|farsi|catalan|kurd)\\b"
+        ).containsMatchIn(lower) ||
+            Regex("\\b(jp|jpn|cn|chn|tw|twn|kr|kor|ru|rus|ar|ara|es|esp|fr|fre|fra|de|ger|deu|it|ita|pl|pol|tr|tur|nl|nld|latam)\\s+(patch|pack|lang|language|sub|subs|dub|audio|text|traducao)\\b")
+                .containsMatchIn(lower)
+
+        // Ignora "EngDub" / "EngSub" ao validar o idioma principal (ex.: "-EngDub-Chinese-" é patch chinês, não inglês)
+        val strippedForPrimaryEn = lower.replace(Regex("\\b(eng[-_\\s]?dub|eng[-_\\s]?sub)\\b"), " ")
+        val isPrimaryEnUs = Regex(
+            "\\b(english|ingles|ntsc-?u|usa|en-?us|en_?us|enus)\\b"
+        ).containsMatchIn(strippedForPrimaryEn) ||
+            Regex("[\\[(]\\s*(us|usa|en|eng)\\s*[\\])]").containsMatchIn(strippedForPrimaryEn) ||
+            Regex("\\b(us|eng|en)\\s+(patch|pack|lang|language|sub|subs|dub|audio|text|ver|version|dlc)\\b")
+                .containsMatchIn(strippedForPrimaryEn) ||
+            Regex("\\bUS\\b").containsMatchIn(rawNoAccents)
+
+        if (isPrimaryEnUs) return 1
+        if (hasDisallowedForeign) return 3
+        if (Regex("\\b(eng|engdub|engsub)\\b").containsMatchIn(lower)) return 1
+        return 2
+    }
+
+    private fun shouldSkipExtraByLanguage(name: String, note: String = ""): Boolean {
+        return extraLanguagePreferenceWeight(name, note) >= 3
+    }
+
+    private fun shouldSkipFolderExtraByLanguage(parentKind: FileKind, fileName: String): Boolean {
+        if (fileName.isBlank()) return false
+        val entryKind = classifyFileKind(fileName, "")
+        val isExtra = parentKind != FileKind.GAME ||
+            entryKind != FileKind.GAME ||
+            Regex("[-_.\\s]engdub[-_.\\s]", RegexOption.IGNORE_CASE).containsMatchIn(fileName)
+        return isExtra && shouldSkipExtraByLanguage(fileName, "")
     }
 
     private fun checkMochaCooldownRemainingMinutes(): Long {
