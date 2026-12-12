@@ -107,10 +107,12 @@ object OrderManager {
      */
     fun syncCatalogToFirebase(
         items: List<CatalogItem>,
-        catalogManager: CatalogManager
+        catalogManager: CatalogManager,
+        onProgress: (fase: String, bytesPreparados: Long, totalEstimado: Long) -> Unit = { _, _, _ -> }
     ): Boolean {
         return try {
             val catalogMap = HashMap<String, Any>()
+            var bytesPreparados = 0L
 
             items.forEach { item ->
                 val key = item.catalogIndex.toString()
@@ -146,7 +148,7 @@ object OrderManager {
                     "0".repeat(64)
                 }
 
-                catalogMap[key] = mapOf(
+                val itemPayload = mapOf(
                     "catalogIndex" to item.catalogIndex,
                     "id" to item.catalogIndex,
                     "index" to item.indexString,
@@ -164,10 +166,20 @@ object OrderManager {
                     "iconUrl" to iconBase64,
                     "price" to 10.0
                 )
+                catalogMap[key] = itemPayload
+                bytesPreparados += org.json.JSONObject(itemPayload).toString()
+                    .toByteArray(Charsets.UTF_8).size.toLong()
+                onProgress("PREPARANDO", bytesPreparados, 0L)
             }
 
-            // Aguarda o Firebase confirmar a gravação antes de informar sucesso à interface.
+            // Estimativa do tamanho serializado do conteúdo; o SDK não expõe bytes transmitidos.
+            val totalEstimado = org.json.JSONObject(catalogMap).toString()
+                .toByteArray(Charsets.UTF_8).size.toLong()
+            onProgress("ENVIANDO", totalEstimado, totalEstimado)
+
+            // Uma única gravação preserva a substituição integral do nó /packages.
             Tasks.await(database.getReference("packages").setValue(catalogMap))
+            onProgress("CONCLUIDO", totalEstimado, totalEstimado)
             Log.i(TAG, "Catálogo sincronizado e confirmado no Firebase (${items.size} itens).")
             true
         } catch (e: Exception) {
