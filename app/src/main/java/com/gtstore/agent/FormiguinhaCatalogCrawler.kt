@@ -65,8 +65,17 @@ class FormiguinhaCatalogCrawler(
         val processedGames: Int = 0,
         val capturedPkgs: Int = 0,
         val skippedItems: Int = 0,
-        val failedItems: Int = 0
+        val failedItems: Int = 0,
+        val inevitableFailures: Int = 0,
+        val temporaryBlockFailures: Int = 0,
+        val realFailures: Int = 0
     )
+
+    private enum class FailureCategory(val logTag: String, val priority: Int) {
+        INEVITABLE("FALHA-INEVITÁVEL", 0),
+        TEMPORARY_BLOCK("BLOQUEIO-TEMP", 1),
+        REAL("FALHA-REAL", 2)
+    }
 
     private enum class FileKind(val label: String, val priority: Int) {
         GAME("GAME BASE", 0),
@@ -190,7 +199,11 @@ class FormiguinhaCatalogCrawler(
         data class Success(val download: CapturedDownload) : SingleCaptureAttempt()
         data class NonPkgSkipped(val name: String) : SingleCaptureAttempt()
         data class RateLimited(val reason: String) : SingleCaptureAttempt()
-        object Failed : SingleCaptureAttempt()
+        data class Failed(
+            val category: FailureCategory = FailureCategory.REAL,
+            val reasonCode: String = "ERRO_CAPTURA",
+            val detail: String = ""
+        ) : SingleCaptureAttempt()
     }
 
     private data class CrawlCheckpoint(
@@ -787,20 +800,14 @@ class FormiguinhaCatalogCrawler(
         if (!normalizedCustomUrl.isNullOrBlank() && FilekeeperResolver.isFilekeeperUrl(normalizedCustomUrl)) {
             log("URL manual reconhecida como fonte Filekeeper direta: $normalizedCustomUrl")
             progress = processDirectFilekeeperUrl(normalizedCustomUrl, skipAlreadyCataloged, progress)
-            log(
-                "Varredura finalizada | Jogos processados=${progress.processedGames} | " +
-                    "PKGs capturados=${progress.capturedPkgs} | Pulados=${progress.skippedItems} | Falhas=${progress.failedItems}"
-            )
+            logSummary(progress)
             return@withContext progress
         }
 
         if (!normalizedCustomUrl.isNullOrBlank() && VikingFileResolver.isVikingUrl(normalizedCustomUrl)) {
             log("URL manual reconhecida como fonte VikingFile direta: $normalizedCustomUrl")
             progress = processDirectVikingUrl(normalizedCustomUrl, skipAlreadyCataloged, progress)
-            log(
-                "Varredura finalizada | Jogos processados=${progress.processedGames} | " +
-                    "PKGs capturados=${progress.capturedPkgs} | Pulados=${progress.skippedItems} | Falhas=${progress.failedItems}"
-            )
+            logSummary(progress)
             return@withContext progress
         }
 
@@ -830,7 +837,8 @@ class FormiguinhaCatalogCrawler(
                 if (!normalizedCustomUrl.isNullOrBlank() && pagesGuard == 1) {
                     val directDoc = Jsoup.parse(pageHtml, pageUrl)
                     val looksLikeDirectPost = extractDownloadPageUrl(pageHtml, pageUrl) != null ||
-                        directDoc.select(".spsx-ver, .spsx-file").isNotEmpty()
+                        directDoc.select(".spsx-ver, .spsx-file").isNotEmpty() ||
+                        extractDirectPostHostEntries(pageHtml, pageUrl).isNotEmpty()
                     if (looksLikeDirectPost) {
                         val directTitle = directDoc.selectFirst("h1.entry-title, h1")?.text()?.trim().orEmpty()
                             .ifBlank { directDoc.title().trim() }
@@ -894,11 +902,126 @@ class FormiguinhaCatalogCrawler(
             saveCheckpoint(nextPageUrl, pageNumber, 0)
         }
 
+        logSummary(progress)
+        progress
+    }
+
+    private fun logSummary(progress: FormiguinhaProgress) {
         log(
             "Varredura finalizada | Jogos processados=${progress.processedGames} | " +
-                "PKGs capturados=${progress.capturedPkgs} | Pulados=${progress.skippedItems} | Falhas=${progress.failedItems}"
+                "PKGs capturados=${progress.capturedPkgs} | Pulados=${progress.skippedItems} | " +
+                "Falhas=${progress.failedItems} (Reais=${progress.realFailures}, " +
+                "Inevitáveis=${progress.inevitableFailures}, Bloqueios=${progress.temporaryBlockFailures})"
         )
-        progress
+    }
+
+    private fun recordFailure(
+        progress: FormiguinhaProgress,
+        category: FailureCategory,
+        reasonCode: String,
+        detail: String
+    ): FormiguinhaProgress {
+        log("[${category.logTag} | $reasonCode] $detail")
+        return when (category) {
+            FailureCategory.INEVITABLE -> progress.copy(
+                failedItems = progress.failedItems + 1,
+                inevitableFailures = progress.inevitableFailures + 1
+            )
+            FailureCategory.TEMPORARY_BLOCK -> progress.copy(
+                failedItems = progress.failedItems + 1,
+                temporaryBlockFailures = progress.temporaryBlockFailures + 1
+            )
+            FailureCategory.REAL -> progress.copy(
+                failedItems = progress.failedItems + 1,
+                realFailures = progress.realFailures + 1
+            )
+        }
+    }
+
+    private fun pickMoreActionableFailure(
+        current: SingleCaptureAttempt.Failed?,
+        candidate: SingleCaptureAttempt.Failed
+    ): SingleCaptureAttempt.Failed {
+        if (current == null) return candidate
+        return if (candidate.category.priority >= current.category.priority) candidate else current
+    }
+
+    private fun classifyUnavailableFailure(hostName: String, reason: String): SingleCaptureAttempt.Failed {
+        val lower = reason.lowercase()
+        return when {
+            lower.contains("referer") -> SingleCaptureAttempt.Failed(
+                FailureCategory.REAL,
+                "REFERER_BLOQUEADO",
+                "[$hostName] $reason"
+            )
+            lower.contains("captcha") ||
+                lower.contains("turnstile") ||
+                lower.contains("verify") ||
+                lower.contains("tick the box") -> SingleCaptureAttempt.Failed(
+                FailureCategory.TEMPORARY_BLOCK,
+                "CAPTCHA_EXIGIDO",
+                "[$hostName] $reason"
+            )
+            else -> SingleCaptureAttempt.Failed(
+                FailureCategory.INEVITABLE,
+                "LINK_MORTO",
+                "[$hostName] $reason"
+            )
+        }
+    }
+
+    private fun classifyTimeoutFailureFromDiag(
+        hostName: String,
+        diagJson: String,
+        turnstileOpened: Boolean = false
+    ): SingleCaptureAttempt.Failed {
+        val obj = runCatching { JSONObject(diagJson) }.getOrNull()
+        val snippet = obj?.optString("snippet", "").orEmpty()
+        val alertText = obj?.optString("alertText", "").orEmpty()
+        val hasTurnstile = obj?.optBoolean("hasTurnstile", false) == true
+        val combined = "$snippet $alertText $diagJson".lowercase()
+
+        return when {
+            combined.contains("slow down a little") ||
+                combined.contains("too many download links") -> SingleCaptureAttempt.Failed(
+                FailureCategory.TEMPORARY_BLOCK,
+                "RATE_LIMIT",
+                "[$hostName] Limite de requisições atingido."
+            )
+            combined.contains("isn’t available") ||
+                combined.contains("isn't available") ||
+                combined.contains("file not found") ||
+                combined.contains("was deleted") ||
+                combined.contains("has been deleted") ||
+                combined.contains("has been removed") ||
+                combined.contains("share not found") ||
+                combined.contains("no files") ||
+                combined.contains("404") ||
+                combined.contains("410") -> SingleCaptureAttempt.Failed(
+                FailureCategory.INEVITABLE,
+                "LINK_MORTO",
+                "[$hostName] Arquivo indisponível ou removido."
+            )
+            hostName.equals("Akirabox", ignoreCase = true) &&
+                snippet.lowercase().contains("loading page") -> SingleCaptureAttempt.Failed(
+                FailureCategory.REAL,
+                "SPA_TRAVADO",
+                "[$hostName] Página travada em 'Loading page…'."
+            )
+            hasTurnstile ||
+                turnstileOpened ||
+                combined.contains("tick the box above first") ||
+                combined.contains("protected by cloudflare turnstile") -> SingleCaptureAttempt.Failed(
+                FailureCategory.TEMPORARY_BLOCK,
+                "CAPTCHA_EXIGIDO",
+                "[$hostName] Verificação humana/Turnstile não liberada a tempo."
+            )
+            else -> SingleCaptureAttempt.Failed(
+                FailureCategory.REAL,
+                "INTERACAO_BOTAO",
+                "[$hostName] Timeout aguardando disparo do .pkg após carregamento."
+            )
+        }
     }
 
     private suspend fun processGamePost(
@@ -910,30 +1033,48 @@ class FormiguinhaCatalogCrawler(
         log("Abrindo post: ${post.postUrl}")
         val postHtml = fetchHtmlWithRetry(post.postUrl)
         if (postHtml.isNullOrBlank()) {
-            log("Falha ao abrir post ${post.postUrl}. Pulando jogo.")
-            return progress.copy(failedItems = progress.failedItems + 1)
+            return recordFailure(
+                progress,
+                FailureCategory.REAL,
+                "REDE_POST",
+                "Falha ao abrir post ${post.postUrl}. Pulando jogo."
+            )
         }
 
-        val downloadPageUrl = extractDownloadPageUrl(postHtml, post.postUrl)
-        if (downloadPageUrl.isNullOrBlank()) {
-            log("Post sem link /dll- ou página de download (${post.title}). Pulando.")
-            return progress
-        }
+        val extractedDownloadPageUrl = extractDownloadPageUrl(postHtml, post.postUrl)
+        val downloadPageUrl: String
+        val selectedVersion: VersionBlock
 
-        log("Inspecionando página de links: $downloadPageUrl")
-        val dllHtml = fetchHtmlWithRetry(downloadPageUrl, referer = post.postUrl)
-        if (dllHtml.isNullOrBlank()) {
-            log("Falha ao carregar página de links $downloadPageUrl. Pulando.")
-            return progress.copy(failedItems = progress.failedItems + 1)
-        }
+        if (!extractedDownloadPageUrl.isNullOrBlank()) {
+            downloadPageUrl = extractedDownloadPageUrl
+            log("Inspecionando página de links: $downloadPageUrl")
+            val dllHtml = fetchHtmlWithRetry(downloadPageUrl, referer = post.postUrl)
+            if (dllHtml.isNullOrBlank()) {
+                return recordFailure(
+                    progress,
+                    FailureCategory.REAL,
+                    "REDE_PAGINA_LINKS",
+                    "Falha ao carregar página de links $downloadPageUrl. Pulando."
+                )
+            }
 
-        val selectedVersion = pickSingleVersionWithMochaOrAkira(dllHtml)
-        if (selectedVersion == null) {
-            log("Nenhuma versão com Filekeeper, Akirabox, VikingFile ou Mocha em ${post.title}. Desistindo e indo para o próximo jogo.")
-            return progress.copy(skippedItems = progress.skippedItems + 1)
+            val picked = pickSingleVersionWithMochaOrAkira(dllHtml)
+            if (picked == null) {
+                log("[FALHA-INEVITÁVEL | SEM_FONTE_SUPORTADA] Nenhuma versão com Filekeeper, Akirabox, VikingFile ou Mocha em ${post.title}. Pulando.")
+                return progress.copy(skippedItems = progress.skippedItems + 1)
+            }
+            selectedVersion = picked
+            log("Versão selecionada (única): ${selectedVersion.title} | Origem: $downloadPageUrl")
+        } else {
+            val directEntries = extractDirectPostHostEntries(postHtml, post.postUrl)
+            if (directEntries.isEmpty()) {
+                log("[INFO | SEM_FONTE_SUPORTADA] Post sem link /dll- ou servidor suportado (${post.title}). Pulando.")
+                return progress.copy(skippedItems = progress.skippedItems + 1)
+            }
+            downloadPageUrl = post.postUrl
+            selectedVersion = VersionBlock("Post Direto", RegionRank.OTHER, directEntries)
+            log("Links diretos detectados no corpo do post (sem /dll-): ${post.title} | Origem: $downloadPageUrl")
         }
-
-        log("Versão selecionada (única): ${selectedVersion.title} | Origem: $downloadPageUrl")
 
         val supportedFiles = selectedVersion.files.filter { it.hasSupportedHoster() }
         val (skippedByLang, allowedFiles) = supportedFiles.partition {
@@ -997,6 +1138,7 @@ class FormiguinhaCatalogCrawler(
             var skippedLanguageAllHosters = false
             var mochaSkippedByCooldown = false
             var handledViaFolder = false
+            var bestFailure: SingleCaptureAttempt.Failed? = null
 
             for (hoster in file.preferredHosters()) {
                 currentCoroutineContext().ensureActive()
@@ -1005,6 +1147,10 @@ class FormiguinhaCatalogCrawler(
                     when (val fkCheck = FilekeeperResolver.inspectShare(hoster.url, downloadPageUrl)) {
                         is FilekeeperResolver.PrecheckResult.Unavailable -> {
                             log("[Filekeeper] Indisponível (${fkCheck.reason}) para ${file.name}. Pulando Filekeeper.")
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                classifyUnavailableFailure("Filekeeper", fkCheck.reason)
+                            )
                             continue
                         }
                         is FilekeeperResolver.PrecheckResult.SingleFile -> {
@@ -1066,6 +1212,14 @@ class FormiguinhaCatalogCrawler(
                                     break
                                 }
                                 log("[Filekeeper] Pasta '${fkCheck.folderTitle}' não possui nenhum .pkg. Ignorando.")
+                                bestFailure = pickMoreActionableFailure(
+                                    bestFailure,
+                                    SingleCaptureAttempt.Failed(
+                                        FailureCategory.INEVITABLE,
+                                        "NAO_PKG",
+                                        "[Filekeeper] Pasta '${fkCheck.folderTitle}' sem arquivos .pkg."
+                                    )
+                                )
                                 continue
                             }
 
@@ -1114,8 +1268,10 @@ class FormiguinhaCatalogCrawler(
                                                     "(receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}"
                                             )
                                         } else {
-                                            progress = progress.copy(failedItems = progress.failedItems + 1)
-                                            log(
+                                            progress = recordFailure(
+                                                progress,
+                                                FailureCategory.REAL,
+                                                "PKG_REDE_OU_SFO",
                                                 "Falha ao registrar [${file.kind.label}] ${entryDl.fileName}: " +
                                                     (reg?.message ?: "erro desconhecido")
                                             )
@@ -1126,11 +1282,20 @@ class FormiguinhaCatalogCrawler(
                                         progress = progress.copy(skippedItems = progress.skippedItems + 1)
                                     }
                                     is SingleCaptureAttempt.RateLimited -> {
-                                        log("[Filekeeper-Pasta] Limite de taxa em ${entry.fileName}.")
-                                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                                        progress = recordFailure(
+                                            progress,
+                                            FailureCategory.TEMPORARY_BLOCK,
+                                            "RATE_LIMIT",
+                                            "[Filekeeper-Pasta] Limite de taxa em ${entry.fileName}: ${attempt.reason}"
+                                        )
                                     }
-                                    SingleCaptureAttempt.Failed -> {
-                                        progress = progress.copy(failedItems = progress.failedItems + 1)
+                                    is SingleCaptureAttempt.Failed -> {
+                                        progress = recordFailure(
+                                            progress,
+                                            attempt.category,
+                                            attempt.reasonCode,
+                                            attempt.detail.ifBlank { "[Filekeeper-Pasta] Falha ao capturar ${entry.fileName}" }
+                                        )
                                     }
                                 }
                                 onProgress(progress)
@@ -1158,8 +1323,18 @@ class FormiguinhaCatalogCrawler(
                         }
                         is SingleCaptureAttempt.RateLimited -> {
                             log("[Filekeeper] Limite de taxa detectado (${attempt.reason}).")
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                SingleCaptureAttempt.Failed(
+                                    FailureCategory.TEMPORARY_BLOCK,
+                                    "RATE_LIMIT",
+                                    "[Filekeeper] ${attempt.reason}"
+                                )
+                            )
                         }
-                        SingleCaptureAttempt.Failed -> Unit
+                        is SingleCaptureAttempt.Failed -> {
+                            bestFailure = pickMoreActionableFailure(bestFailure, attempt)
+                        }
                     }
                 } else if (hoster.hostName == "Mocha") {
                     val cooldownMin = checkMochaCooldownRemainingMinutes()
@@ -1273,12 +1448,24 @@ class FormiguinhaCatalogCrawler(
                             break
                         } else {
                             log("[Mocha] Pasta '${mochaPrecheck.folderName}' não possui nenhum .pkg. Ignorando.")
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                SingleCaptureAttempt.Failed(
+                                    FailureCategory.INEVITABLE,
+                                    "NAO_PKG",
+                                    "[Mocha] Pasta '${mochaPrecheck.folderName}' sem arquivos .pkg."
+                                )
+                            )
                             continue
                         }
                     } else if (mochaPrecheck != null) {
                         when (mochaPrecheck) {
                             is MochaPrecheck.Unavailable -> {
                                 log("[Mocha] Indisponível (${mochaPrecheck.reason}) para ${file.name}. Pulando Mocha.")
+                                bestFailure = pickMoreActionableFailure(
+                                    bestFailure,
+                                    classifyUnavailableFailure("Mocha", mochaPrecheck.reason)
+                                )
                                 continue
                             }
                             is MochaPrecheck.SingleFile -> {
@@ -1312,14 +1499,28 @@ class FormiguinhaCatalogCrawler(
                         is SingleCaptureAttempt.RateLimited -> {
                             activateMochaCooldown(attempt.reason)
                             mochaSkippedByCooldown = true
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                SingleCaptureAttempt.Failed(
+                                    FailureCategory.TEMPORARY_BLOCK,
+                                    "RATE_LIMIT",
+                                    "[Mocha] ${attempt.reason}"
+                                )
+                            )
                         }
-                        SingleCaptureAttempt.Failed -> Unit
+                        is SingleCaptureAttempt.Failed -> {
+                            bestFailure = pickMoreActionableFailure(bestFailure, attempt)
+                        }
                     }
                 } else if (hoster.hostName == "Akirabox") {
                     val akiraPrecheck = inspectAkiraShare(hoster.url)
                     when (akiraPrecheck) {
                         is AkiraPrecheck.Unavailable -> {
                             log("[Akirabox] Indisponível (${akiraPrecheck.reason}) para ${file.name}. Pulando Akirabox.")
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                classifyUnavailableFailure("Akirabox", akiraPrecheck.reason)
+                            )
                             continue
                         }
                         is AkiraPrecheck.SingleFile -> {
@@ -1417,8 +1618,10 @@ class FormiguinhaCatalogCrawler(
                                                     "(receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}"
                                             )
                                         } else {
-                                            progress = progress.copy(failedItems = progress.failedItems + 1)
-                                            log(
+                                            progress = recordFailure(
+                                                progress,
+                                                FailureCategory.REAL,
+                                                "PKG_REDE_OU_SFO",
                                                 "Falha ao registrar [${file.kind.label}] ${entryDl.fileName}: " +
                                                     (reg?.message ?: "erro desconhecido")
                                             )
@@ -1429,11 +1632,20 @@ class FormiguinhaCatalogCrawler(
                                         progress = progress.copy(skippedItems = progress.skippedItems + 1)
                                     }
                                     is SingleCaptureAttempt.RateLimited -> {
-                                        log("[Akirabox-Pasta] Limite de taxa em ${entry.fileName}.")
-                                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                                        progress = recordFailure(
+                                            progress,
+                                            FailureCategory.TEMPORARY_BLOCK,
+                                            "RATE_LIMIT",
+                                            "[Akirabox-Pasta] Limite de taxa em ${entry.fileName}: ${attempt.reason}"
+                                        )
                                     }
-                                    SingleCaptureAttempt.Failed -> {
-                                        progress = progress.copy(failedItems = progress.failedItems + 1)
+                                    is SingleCaptureAttempt.Failed -> {
+                                        progress = recordFailure(
+                                            progress,
+                                            attempt.category,
+                                            attempt.reasonCode,
+                                            attempt.detail.ifBlank { "[Akirabox-Pasta] Falha ao capturar ${entry.fileName}" }
+                                        )
                                     }
                                 }
                                 onProgress(progress)
@@ -1461,8 +1673,18 @@ class FormiguinhaCatalogCrawler(
                         }
                         is SingleCaptureAttempt.RateLimited -> {
                             log("[Akirabox] Limite de taxa detectado (${attempt.reason}).")
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                SingleCaptureAttempt.Failed(
+                                    FailureCategory.TEMPORARY_BLOCK,
+                                    "RATE_LIMIT",
+                                    "[Akirabox] ${attempt.reason}"
+                                )
+                            )
                         }
-                        SingleCaptureAttempt.Failed -> Unit
+                        is SingleCaptureAttempt.Failed -> {
+                            bestFailure = pickMoreActionableFailure(bestFailure, attempt)
+                        }
                     }
                 } else if (hoster.hostName == "VikingFile") {
                     val vkPrecheck = VikingFileResolver.inspectFile(hoster.url)
@@ -1470,6 +1692,10 @@ class FormiguinhaCatalogCrawler(
                     when (vkPrecheck) {
                         is VikingFileResolver.PrecheckResult.Unavailable -> {
                             log("[VikingFile] Indisponível (${vkPrecheck.reason}) para ${file.name}. Pulando VikingFile.")
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                classifyUnavailableFailure("VikingFile", vkPrecheck.reason)
+                            )
                             continue
                         }
                         is VikingFileResolver.PrecheckResult.SingleFile -> {
@@ -1502,8 +1728,18 @@ class FormiguinhaCatalogCrawler(
                         }
                         is SingleCaptureAttempt.RateLimited -> {
                             log("[VikingFile] Limite de taxa detectado (${attempt.reason}).")
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                SingleCaptureAttempt.Failed(
+                                    FailureCategory.TEMPORARY_BLOCK,
+                                    "RATE_LIMIT",
+                                    "[VikingFile] ${attempt.reason}"
+                                )
+                            )
                         }
-                        SingleCaptureAttempt.Failed -> Unit
+                        is SingleCaptureAttempt.Failed -> {
+                            bestFailure = pickMoreActionableFailure(bestFailure, attempt)
+                        }
                     }
                 }
             }
@@ -1519,16 +1755,26 @@ class FormiguinhaCatalogCrawler(
                         progress = progress.copy(skippedItems = progress.skippedItems + 1)
                     }
                     skippedNonPkgAllHosters -> {
-                        log("[${file.kind.label}] ${file.name} ignorado (arquivo não-PKG, ex.: .rar/.zip).")
+                        log("[FALHA-INEVITÁVEL | NAO_PKG] [${file.kind.label}] ${file.name} ignorado (arquivo não-PKG, ex.: .rar/.zip).")
                         progress = progress.copy(skippedItems = progress.skippedItems + 1)
                     }
-                    mochaSkippedByCooldown -> {
-                        log("[${file.kind.label}] ${file.name} pulado (Mocha em pausa de 60min e sem outra fonte disponível).")
+                    mochaSkippedByCooldown && (bestFailure == null || bestFailure.category == FailureCategory.TEMPORARY_BLOCK) -> {
+                        log("[BLOQUEIO-TEMP | MOCHA_COOLDOWN] [${file.kind.label}] ${file.name} pulado (Mocha em pausa de 60min e sem outra fonte disponível).")
                         progress = progress.copy(skippedItems = progress.skippedItems + 1)
                     }
                     else -> {
-                        log("Não foi possível capturar .pkg para [${file.kind.label}] ${file.name}.")
-                        progress = progress.copy(failedItems = progress.failedItems + 1)
+                        val finalFail = bestFailure ?: SingleCaptureAttempt.Failed(
+                            FailureCategory.REAL,
+                            "ERRO_CAPTURA",
+                            "Nenhuma fonte retornou .pkg"
+                        )
+                        val detailSuffix = finalFail.detail.takeIf { it.isNotBlank() }?.let { " -> $it" }.orEmpty()
+                        progress = recordFailure(
+                            progress,
+                            finalFail.category,
+                            finalFail.reasonCode,
+                            "Não foi possível capturar .pkg para [${file.kind.label}] ${file.name}$detailSuffix."
+                        )
                     }
                 }
                 onProgress(progress)
@@ -1562,11 +1808,13 @@ class FormiguinhaCatalogCrawler(
                 if (file.kind == FileKind.GAME) baseSucceeded = true
                 progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
             } else {
-                log(
+                progress = recordFailure(
+                    progress,
+                    FailureCategory.REAL,
+                    "PKG_REDE_OU_SFO",
                     "Falha ao registrar [${file.kind.label}] ${captured.fileName}: " +
                         (regResult?.message ?: "erro desconhecido")
                 )
-                progress = progress.copy(failedItems = progress.failedItems + 1)
                 if (file.kind == FileKind.GAME && !baseSucceeded) baseFailed = true
             }
             onProgress(progress)
@@ -1636,19 +1884,84 @@ class FormiguinhaCatalogCrawler(
         return preservePageQuery(headNext, currentPageUrl)
     }
 
+    private fun isHosterRedirectOrShareUrl(url: String): Boolean {
+        val lower = url.trim().lowercase()
+        return lower.contains("/go/mocha") ||
+            lower.contains("/go/akira") ||
+            lower.contains("/go/filek") ||
+            lower.contains("/go/viki") ||
+            lower.contains("mocha.my") ||
+            lower.contains("akirabox.") ||
+            lower.contains("filekeeper.net") ||
+            lower.contains("vikingfile.") ||
+            lower.contains("vik1ngf1le.")
+    }
+
     private fun extractDownloadPageUrl(postHtml: String, postUrl: String): String? {
         val doc = Jsoup.parse(postHtml, postUrl)
         val dllLink = doc.select("a[href]")
             .map { it to it.absUrl("href").trim() }
             .firstOrNull { (el, href) ->
+                if (href.isBlank() || href == postUrl || isHosterRedirectOrShareUrl(href)) return@firstOrNull false
+                if (href.contains("/category/", ignoreCase = true) || href.contains("/tag/", ignoreCase = true)) {
+                    return@firstOrNull false
+                }
                 href.contains("superpsx.com/dll-", ignoreCase = true) ||
                     (href.contains("superpsx.com/", ignoreCase = true) &&
-                        el.text().trim().equals("Download", ignoreCase = true) &&
-                        href != postUrl)
+                        el.text().trim().equals("Download", ignoreCase = true))
             }?.second
         if (!dllLink.isNullOrBlank()) return dllLink
         if (doc.select(".spsx-ver, .spsx-file").isNotEmpty()) return postUrl
         return null
+    }
+
+    private fun extractDirectPostHostEntries(postHtml: String, postUrl: String): List<DownloadFileEntry> {
+        val doc = Jsoup.parse(postHtml, postUrl)
+        val candidateAnchors = doc.select(
+            "a.spsx-cta[href], a.spsx-btn[href], a.spsx-host[href], " +
+                ".spsx-ph-act a[href], .entry-content a[href], article a[href]"
+        )
+        var mochaUrl: String? = null
+        var akiraUrl: String? = null
+        var filekeeperUrl: String? = null
+        var vikingUrl: String? = null
+
+        for (a in candidateAnchors) {
+            if (a.closest("header, nav, footer, aside, #sidebar, .penci-sidebar-content, .penci-related-posts, .post-share-box, .spsx-hdr") != null) {
+                continue
+            }
+            val href = a.absUrl("href").trim().ifBlank { a.attr("href").trim() }
+            if (!href.startsWith("http", ignoreCase = true)) continue
+            val lowerHref = href.lowercase()
+            if (lowerHref.contains("keeplinks.") || lowerHref.contains("filecrypt.")) continue
+
+            when {
+                filekeeperUrl == null && (lowerHref.contains("filekeeper.net") || lowerHref.contains("/go/filek")) ->
+                    filekeeperUrl = href
+                vikingUrl == null && (lowerHref.contains("vikingfile.") || lowerHref.contains("vik1ngf1le.") || lowerHref.contains("/go/viki")) ->
+                    vikingUrl = href
+                mochaUrl == null && (lowerHref.contains("mocha.my") || lowerHref.contains("/go/mocha")) ->
+                    mochaUrl = href
+                akiraUrl == null && (lowerHref.contains("akirabox.") || lowerHref.contains("/go/akira")) ->
+                    akiraUrl = href
+            }
+        }
+
+        if (filekeeperUrl == null && akiraUrl == null && vikingUrl == null && mochaUrl == null) {
+            return emptyList()
+        }
+
+        return listOf(
+            DownloadFileEntry(
+                name = "Game",
+                note = "Post Direto",
+                kind = FileKind.GAME,
+                mochaUrl = mochaUrl,
+                akiraUrl = akiraUrl,
+                filekeeperUrl = filekeeperUrl,
+                vikingUrl = vikingUrl
+            )
+        )
     }
 
     private fun pickSingleVersionWithMochaOrAkira(dllHtml: String): VersionBlock? {
@@ -2704,7 +3017,7 @@ class FormiguinhaCatalogCrawler(
                 null -> {
                     val diag = evaluateJs(webView, INSPECT_MOCHA_DOM_JS)
                     log("Falha em $hostName: Tempo esgotado aguardando .pkg. Diag=$diag")
-                    SingleCaptureAttempt.Failed
+                    classifyTimeoutFailureFromDiag(hostName, diag, turnstileOpened = turnstileAlreadyOpen)
                 }
                 is WebViewOutcome.RateLimited -> {
                     log("[$hostName] Limite de taxa detectado na página: ${outcome.reason}")
@@ -2712,7 +3025,7 @@ class FormiguinhaCatalogCrawler(
                 }
                 is WebViewOutcome.Unavailable -> {
                     log("[$hostName] Página retornou: ${outcome.reason}")
-                    SingleCaptureAttempt.Failed
+                    classifyUnavailableFailure(hostName, outcome.reason)
                 }
                 is WebViewOutcome.NonPkg -> {
                     SingleCaptureAttempt.NonPkgSkipped(outcome.fileNameOrUrl)
@@ -2743,8 +3056,9 @@ class FormiguinhaCatalogCrawler(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log("Erro em $hostName: ${e.message ?: "falha no WebView"}")
-            SingleCaptureAttempt.Failed
+            val msg = e.message ?: "falha no WebView"
+            log("Erro em $hostName: $msg")
+            SingleCaptureAttempt.Failed(FailureCategory.REAL, "EXCECAO_WEBVIEW", "[$hostName] $msg")
         } finally {
             withContext(NonCancellable) {
                 runCatching {
@@ -3056,7 +3370,7 @@ class FormiguinhaCatalogCrawler(
                 null -> {
                     val diag = evaluateJs(webView, INSPECT_AKIRA_DOM_JS)
                     log("Falha em Akirabox: Tempo esgotado aguardando a#download.download-ready. Diag=$diag")
-                    SingleCaptureAttempt.Failed
+                    classifyTimeoutFailureFromDiag("Akirabox", diag, turnstileOpened = loggedVerify)
                 }
                 is WebViewOutcome.RateLimited -> {
                     log("[Akirabox] Limite de taxa detectado: ${outcome.reason}")
@@ -3064,7 +3378,7 @@ class FormiguinhaCatalogCrawler(
                 }
                 is WebViewOutcome.Unavailable -> {
                     log("[Akirabox] Página retornou: ${outcome.reason}")
-                    SingleCaptureAttempt.Failed
+                    classifyUnavailableFailure("Akirabox", outcome.reason)
                 }
                 is WebViewOutcome.NonPkg -> {
                     SingleCaptureAttempt.NonPkgSkipped(outcome.fileNameOrUrl)
@@ -3095,8 +3409,9 @@ class FormiguinhaCatalogCrawler(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log("Erro em Akirabox: ${e.message ?: "falha no WebView"}")
-            SingleCaptureAttempt.Failed
+            val msg = e.message ?: "falha no WebView"
+            log("Erro em Akirabox: $msg")
+            SingleCaptureAttempt.Failed(FailureCategory.REAL, "EXCECAO_WEBVIEW", "[Akirabox] $msg")
         } finally {
             withContext(NonCancellable) {
                 runCatching {
@@ -3317,8 +3632,12 @@ class FormiguinhaCatalogCrawler(
                     return@withContext progress.copy(skippedItems = progress.skippedItems + pendingEntries.size)
                 }
                 if (probe == "UNAVAILABLE") {
-                    log("[Mocha-Pasta] Pasta indisponível ou vazia.")
-                    return@withContext progress.copy(failedItems = progress.failedItems + 1)
+                    return@withContext recordFailure(
+                        progress,
+                        FailureCategory.INEVITABLE,
+                        "LINK_MORTO",
+                        "[Mocha-Pasta] Pasta indisponível ou vazia."
+                    )
                 }
                 delay(400L)
                 readyWaitMs += 400L
@@ -3327,7 +3646,13 @@ class FormiguinhaCatalogCrawler(
             if (!folderAvailable) {
                 val diag = evaluateJs(webView, INSPECT_MOCHA_DOM_JS)
                 log("[Mocha-Pasta] Conteúdo da pasta não carregou a tempo. Diag=$diag")
-                return@withContext progress.copy(failedItems = progress.failedItems + 1)
+                val folderFail = classifyTimeoutFailureFromDiag("Mocha-Pasta", diag)
+                return@withContext recordFailure(
+                    progress,
+                    folderFail.category,
+                    folderFail.reasonCode,
+                    folderFail.detail.ifBlank { "[Mocha-Pasta] Conteúdo da pasta não carregou a tempo." }
+                )
             }
 
             repeat(4) {
@@ -3442,7 +3767,12 @@ class FormiguinhaCatalogCrawler(
                             progress = if (ok) {
                                 progress.copy(capturedPkgs = progress.capturedPkgs + 1)
                             } else {
-                                progress.copy(failedItems = progress.failedItems + 1)
+                                recordFailure(
+                                    progress,
+                                    FailureCategory.REAL,
+                                    "PKG_REDE_OU_SFO",
+                                    "[Mocha-Pasta] Falha ao registrar ${finalName}."
+                                )
                             }
                         }
                     }
@@ -3453,13 +3783,18 @@ class FormiguinhaCatalogCrawler(
                     is WebViewOutcome.RateLimited -> {
                         activateMochaCooldown(outcome.reason)
                         val remainingInFolder = pendingEntries.size - idx
+                        log("[BLOQUEIO-TEMP | RATE_LIMIT] [Mocha-Pasta] ${outcome.reason} (${remainingInFolder} restante(s) pulado(s)).")
                         progress = progress.copy(skippedItems = progress.skippedItems + remainingInFolder)
                         onProgress(progress)
                         break
                     }
                     else -> {
-                        log("[Mocha-Pasta] Timeout/falha em ${entry.fileName}; seguindo para o próximo.")
-                        progress = progress.copy(failedItems = progress.failedItems + 1)
+                        progress = recordFailure(
+                            progress,
+                            FailureCategory.REAL,
+                            "PASTA_TRAVADA",
+                            "[Mocha-Pasta] Timeout/falha em ${entry.fileName}; seguindo para o próximo."
+                        )
                     }
                 }
                 onProgress(progress)
@@ -3501,12 +3836,21 @@ class FormiguinhaCatalogCrawler(
 
         when (val precheck = FilekeeperResolver.inspectShare(filekeeperUrl, filekeeperUrl)) {
             null -> {
-                log("[Filekeeper-Direto] Falha ao acessar $filekeeperUrl.")
-                return progress.copy(processedGames = 1, failedItems = progress.failedItems + 1)
+                return recordFailure(
+                    progress,
+                    FailureCategory.REAL,
+                    "REDE_HOST",
+                    "[Filekeeper-Direto] Falha ao acessar $filekeeperUrl."
+                ).copy(processedGames = 1)
             }
             is FilekeeperResolver.PrecheckResult.Unavailable -> {
-                log("[Filekeeper-Direto] Link indisponível (${precheck.reason}): $filekeeperUrl")
-                return progress.copy(processedGames = 1, failedItems = progress.failedItems + 1)
+                val f = classifyUnavailableFailure("Filekeeper-Direto", precheck.reason)
+                return recordFailure(
+                    progress,
+                    f.category,
+                    f.reasonCode,
+                    "[Filekeeper-Direto] Link indisponível (${precheck.reason}): $filekeeperUrl"
+                ).copy(processedGames = 1)
             }
             is FilekeeperResolver.PrecheckResult.SingleFile -> {
                 if (!precheck.isPkg) {
@@ -3557,8 +3901,12 @@ class FormiguinhaCatalogCrawler(
                             log("SUCESSO [Filekeeper-Direto] ${dl.fileName} (receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}")
                             progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
                         } else {
-                            log("Falha ao registrar [Filekeeper-Direto] ${dl.fileName}: ${reg?.message ?: "erro desconhecido"}")
-                            progress = progress.copy(failedItems = progress.failedItems + 1)
+                            progress = recordFailure(
+                                progress,
+                                FailureCategory.REAL,
+                                "PKG_REDE_OU_SFO",
+                                "Falha ao registrar [Filekeeper-Direto] ${dl.fileName}: ${reg?.message ?: "erro desconhecido"}"
+                            )
                         }
                     }
                     is SingleCaptureAttempt.NonPkgSkipped -> {
@@ -3566,11 +3914,20 @@ class FormiguinhaCatalogCrawler(
                         progress = progress.copy(skippedItems = progress.skippedItems + 1)
                     }
                     is SingleCaptureAttempt.RateLimited -> {
-                        log("[Filekeeper-Direto] Limite de taxa: ${attempt.reason}")
-                        progress = progress.copy(failedItems = progress.failedItems + 1)
+                        progress = recordFailure(
+                            progress,
+                            FailureCategory.TEMPORARY_BLOCK,
+                            "RATE_LIMIT",
+                            "[Filekeeper-Direto] Limite de taxa: ${attempt.reason}"
+                        )
                     }
-                    SingleCaptureAttempt.Failed -> {
-                        progress = progress.copy(failedItems = progress.failedItems + 1)
+                    is SingleCaptureAttempt.Failed -> {
+                        progress = recordFailure(
+                            progress,
+                            attempt.category,
+                            attempt.reasonCode,
+                            attempt.detail.ifBlank { "[Filekeeper-Direto] Falha na captura." }
+                        )
                     }
                 }
                 progress = progress.copy(processedGames = 1)
@@ -3648,8 +4005,12 @@ class FormiguinhaCatalogCrawler(
                                 log("SUCESSO [${kind.label}] ${dl.fileName} (receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}")
                                 progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
                             } else {
-                                log("Falha ao registrar [${kind.label}] ${dl.fileName}: ${reg?.message ?: "erro desconhecido"}")
-                                progress = progress.copy(failedItems = progress.failedItems + 1)
+                                progress = recordFailure(
+                                    progress,
+                                    FailureCategory.REAL,
+                                    "PKG_REDE_OU_SFO",
+                                    "Falha ao registrar [${kind.label}] ${dl.fileName}: ${reg?.message ?: "erro desconhecido"}"
+                                )
                             }
                         }
                         is SingleCaptureAttempt.NonPkgSkipped -> {
@@ -3657,11 +4018,20 @@ class FormiguinhaCatalogCrawler(
                             progress = progress.copy(skippedItems = progress.skippedItems + 1)
                         }
                         is SingleCaptureAttempt.RateLimited -> {
-                            log("[Filekeeper-Direto] Limite de taxa em ${entry.fileName}.")
-                            progress = progress.copy(failedItems = progress.failedItems + 1)
+                            progress = recordFailure(
+                                progress,
+                                FailureCategory.TEMPORARY_BLOCK,
+                                "RATE_LIMIT",
+                                "[Filekeeper-Direto] Limite de taxa em ${entry.fileName}: ${attempt.reason}"
+                            )
                         }
-                        SingleCaptureAttempt.Failed -> {
-                            progress = progress.copy(failedItems = progress.failedItems + 1)
+                        is SingleCaptureAttempt.Failed -> {
+                            progress = recordFailure(
+                                progress,
+                                attempt.category,
+                                attempt.reasonCode,
+                                attempt.detail.ifBlank { "[Filekeeper-Direto] Falha ao capturar ${entry.fileName}" }
+                            )
                         }
                     }
                     onProgress(progress)
@@ -3694,7 +4064,7 @@ class FormiguinhaCatalogCrawler(
             }
             is FilekeeperResolver.DirectResolveResult.Unavailable -> {
                 log("[Filekeeper] Indisponível: ${direct.reason}")
-                return SingleCaptureAttempt.Failed
+                return classifyUnavailableFailure("Filekeeper", direct.reason)
             }
             is FilekeeperResolver.DirectResolveResult.NeedsWebView -> {
                 log("[Filekeeper] Usando fallback WebView (${direct.reason})...")
@@ -3943,19 +4313,20 @@ class FormiguinhaCatalogCrawler(
                 is WebViewOutcome.NonPkg -> SingleCaptureAttempt.NonPkgSkipped(outcome.fileNameOrUrl)
                 is WebViewOutcome.Unavailable -> {
                     log("[Filekeeper] WebView retornou: ${outcome.reason}")
-                    SingleCaptureAttempt.Failed
+                    classifyUnavailableFailure("Filekeeper", outcome.reason)
                 }
                 is WebViewOutcome.RateLimited -> SingleCaptureAttempt.RateLimited(outcome.reason)
                 null -> {
                     log("[Filekeeper] Timeout aguardando download no WebView.")
-                    SingleCaptureAttempt.Failed
+                    SingleCaptureAttempt.Failed(FailureCategory.REAL, "INTERACAO_BOTAO", "[Filekeeper] Timeout aguardando download.")
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log("Erro em Filekeeper: ${e.message ?: "falha no WebView"}")
-            SingleCaptureAttempt.Failed
+            val msg = e.message ?: "falha no WebView"
+            log("Erro em Filekeeper: $msg")
+            SingleCaptureAttempt.Failed(FailureCategory.REAL, "EXCECAO_WEBVIEW", "[Filekeeper] $msg")
         } finally {
             withContext(NonCancellable) {
                 runCatching {
@@ -4004,8 +4375,13 @@ class FormiguinhaCatalogCrawler(
         var precheckName: String? = null
         when (val precheck = VikingFileResolver.inspectFile(vikingUrl)) {
             is VikingFileResolver.PrecheckResult.Unavailable -> {
-                log("[VikingFile-Direto] Link indisponível (${precheck.reason}): $vikingUrl")
-                return progress.copy(processedGames = 1, failedItems = progress.failedItems + 1)
+                val f = classifyUnavailableFailure("VikingFile-Direto", precheck.reason)
+                return recordFailure(
+                    progress,
+                    f.category,
+                    f.reasonCode,
+                    "[VikingFile-Direto] Link indisponível (${precheck.reason}): $vikingUrl"
+                ).copy(processedGames = 1)
             }
             is VikingFileResolver.PrecheckResult.SingleFile -> {
                 if (!precheck.isPkg) {
@@ -4054,8 +4430,12 @@ class FormiguinhaCatalogCrawler(
                     log("SUCESSO [VikingFile-Direto] ${dl.fileName} (receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}")
                     progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
                 } else {
-                    log("Falha ao registrar [VikingFile-Direto] ${dl.fileName}: ${reg?.message ?: "erro desconhecido"}")
-                    progress = progress.copy(failedItems = progress.failedItems + 1)
+                    progress = recordFailure(
+                        progress,
+                        FailureCategory.REAL,
+                        "PKG_REDE_OU_SFO",
+                        "Falha ao registrar [VikingFile-Direto] ${dl.fileName}: ${reg?.message ?: "erro desconhecido"}"
+                    )
                 }
             }
             is SingleCaptureAttempt.NonPkgSkipped -> {
@@ -4063,11 +4443,20 @@ class FormiguinhaCatalogCrawler(
                 progress = progress.copy(skippedItems = progress.skippedItems + 1)
             }
             is SingleCaptureAttempt.RateLimited -> {
-                log("[VikingFile-Direto] Limite de taxa: ${attempt.reason}")
-                progress = progress.copy(failedItems = progress.failedItems + 1)
+                progress = recordFailure(
+                    progress,
+                    FailureCategory.TEMPORARY_BLOCK,
+                    "RATE_LIMIT",
+                    "[VikingFile-Direto] Limite de taxa: ${attempt.reason}"
+                )
             }
-            SingleCaptureAttempt.Failed -> {
-                progress = progress.copy(failedItems = progress.failedItems + 1)
+            is SingleCaptureAttempt.Failed -> {
+                progress = recordFailure(
+                    progress,
+                    attempt.category,
+                    attempt.reasonCode,
+                    attempt.detail.ifBlank { "[VikingFile-Direto] Falha na captura." }
+                )
             }
         }
         progress = progress.copy(processedGames = 1)
@@ -4302,19 +4691,32 @@ class FormiguinhaCatalogCrawler(
                     is WebViewOutcome.NonPkg -> SingleCaptureAttempt.NonPkgSkipped(outcome.fileNameOrUrl)
                     is WebViewOutcome.Unavailable -> {
                         log("[VikingFile] Página retornou: ${outcome.reason}")
-                        SingleCaptureAttempt.Failed
+                        classifyUnavailableFailure("VikingFile", outcome.reason)
                     }
                     is WebViewOutcome.RateLimited -> SingleCaptureAttempt.RateLimited(outcome.reason)
                     null -> {
                         log("[VikingFile] Timeout aguardando Turnstile / #download-link.")
-                        SingleCaptureAttempt.Failed
+                        if (loggedVerify && !loggedGenerating) {
+                            SingleCaptureAttempt.Failed(
+                                FailureCategory.TEMPORARY_BLOCK,
+                                "CAPTCHA_EXIGIDO",
+                                "[VikingFile] Turnstile não concluído a tempo."
+                            )
+                        } else {
+                            SingleCaptureAttempt.Failed(
+                                FailureCategory.REAL,
+                                "INTERACAO_BOTAO",
+                                "[VikingFile] Timeout aguardando #download-link."
+                            )
+                        }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log("Erro em VikingFile: ${e.message ?: "falha no WebView"}")
-                SingleCaptureAttempt.Failed
+                val msg = e.message ?: "falha no WebView"
+                log("Erro em VikingFile: $msg")
+                SingleCaptureAttempt.Failed(FailureCategory.REAL, "EXCECAO_WEBVIEW", "[VikingFile] $msg")
             } finally {
                 withContext(NonCancellable) {
                     runCatching {

@@ -326,7 +326,8 @@ fun AgentScreen(
                     if (p != null) {
                         Text(
                             text = "Pág. ${p.pageNumber} | Jogo ${p.postIndexOnPage}/${p.totalPostsOnPage}: ${p.currentGameTitle.ifBlank { "-" }}\n" +
-                                "Etapa: ${p.currentStageLabel.ifBlank { "-" }} | PKGs=${p.capturedPkgs} | Pulados=${p.skippedItems} | Falhas=${p.failedItems}",
+                                "Etapa: ${p.currentStageLabel.ifBlank { "-" }} | PKGs=${p.capturedPkgs} | Pulados=${p.skippedItems} | " +
+                                "Falhas=${p.failedItems} (Reais=${p.realFailures}, Inev=${p.inevitableFailures}, Bloq=${p.temporaryBlockFailures})",
                             color = GreenLed,
                             fontSize = 12.sp
                         )
