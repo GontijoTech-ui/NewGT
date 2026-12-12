@@ -11,6 +11,7 @@ import com.google.firebase.database.ValueEventListener
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.UUID
+import com.google.android.gms.tasks.Tasks
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -101,21 +102,18 @@ object OrderManager {
     }
 
     /**
-     * SOLUÇÃO DEFINITIVA DE SINCRONIZAÇÃO:
-     * Grava como MAPA chaveado pelo catalogIndex (ex: /packages/1, /packages/2),
-     * garantindo integridade de tipos (size: Long) e campos canônicos (url, cusa, digest).
+     * Publica o catálogo atual no Firebase e aguarda a confirmação da gravação.
+     * Deve ser chamado fora da thread principal.
      */
-    fun syncCatalogToFirebase(items: List<CatalogItem>, catalogManager: CatalogManager) {
-        try {
-            val packagesRef = database.getReference("packages")
-
-            // Cria um mapa indexado por ID em vez de uma lista/array
+    fun syncCatalogToFirebase(
+        items: List<CatalogItem>,
+        catalogManager: CatalogManager
+    ): Boolean {
+        return try {
             val catalogMap = HashMap<String, Any>()
 
             items.forEach { item ->
                 val key = item.catalogIndex.toString()
-
-                // Gera thumbnail leve em Base64
                 val iconBytes = catalogManager.getIcon(item)
                 val iconBase64 = if (iconBytes != null && iconBytes.isNotEmpty()) {
                     try {
@@ -130,58 +128,51 @@ object OrderManager {
                         } else {
                             "data:image/png;base64," + Base64.encodeToString(iconBytes, Base64.NO_WRAP)
                         }
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Falha ao preparar ícone do item $key: ${e.message}")
                         "data:image/png;base64," + Base64.encodeToString(iconBytes, Base64.NO_WRAP)
                     }
                 } else {
                     ""
                 }
 
-                // Extrai CUSA de forma consistente
                 val cusaRegex = Regex("CUSA\\d{5}", RegexOption.IGNORE_CASE)
-                val extractedCusa = cusaRegex.find(item.contentId)?.value?.uppercase(Locale.ROOT)
+                val cusa = cusaRegex.find(item.contentId)?.value?.uppercase(Locale.ROOT)
                     ?: cusaRegex.find(item.fileName)?.value?.uppercase(Locale.ROOT)
                     ?: ""
-
-                // Garante que o digest tenha 64 caracteres
-                val validDigest = if (item.digest.isNotBlank() && item.digest.length == 64) {
+                val digest = if (item.digest.length == 64) {
                     item.digest.uppercase(Locale.ROOT)
                 } else {
                     "0".repeat(64)
                 }
 
-                val packageData = mapOf(
+                catalogMap[key] = mapOf(
                     "catalogIndex" to item.catalogIndex,
                     "id" to item.catalogIndex,
                     "index" to item.indexString,
                     "title" to item.title.trim(),
                     "contentId" to item.contentId.trim().uppercase(Locale.ROOT),
-                    "cusa" to extractedCusa,
+                    "cusa" to cusa,
                     "category" to item.category.trim().lowercase(Locale.ROOT),
                     "type" to item.type.trim().uppercase(Locale.ROOT),
                     "version" to item.version.ifBlank { "01.00" },
-                    "size" to item.size, // Mantém Long em bytes
+                    "size" to item.size,
                     "url" to item.url.trim(),
-                    "digest" to validDigest,
+                    "digest" to digest,
                     "fileName" to item.fileName,
                     "sourceUrl" to item.sourceUrl,
                     "iconUrl" to iconBase64,
                     "price" to 10.0
                 )
-
-                catalogMap[key] = packageData
             }
 
-            // Grava o mapa completo: o Firebase cria /packages/1, /packages/2, etc.
-            packagesRef.setValue(catalogMap)
-                .addOnSuccessListener {
-                    Log.i(TAG, "Catálogo sincronizado no Firebase com sucesso (${items.size} itens sob chaves diretas).")
-                }
-                .addOnFailureListener { error ->
-                    Log.e(TAG, "Erro ao enviar catálogo para o Firebase: ${error.message}")
-                }
+            // Aguarda o Firebase confirmar a gravação antes de informar sucesso à interface.
+            Tasks.await(database.getReference("packages").setValue(catalogMap))
+            Log.i(TAG, "Catálogo sincronizado e confirmado no Firebase (${items.size} itens).")
+            true
         } catch (e: Exception) {
-            Log.e(TAG, "Erro na rotina de sincronização do catálogo: ${e.message}")
+            Log.e(TAG, "Falha ao sincronizar catálogo com Firebase: ${e.message}", e)
+            false
         }
     }
 
