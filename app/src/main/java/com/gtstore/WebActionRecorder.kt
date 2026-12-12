@@ -131,19 +131,33 @@ object WebActionRecorder {
         return host == "filekeeper.net" || host.endsWith(".filekeeper.net")
     }
 
+    fun isVikingOrigin(url: String): Boolean {
+        val clean = url.trim()
+        if (!clean.startsWith("http://", ignoreCase = true) &&
+            !clean.startsWith("https://", ignoreCase = true)
+        ) {
+            return false
+        }
+        val host = extractHost(clean)?.removePrefix("www.").orEmpty()
+        return host == "vikingfile.com" ||
+            host.endsWith(".vikingfile.com") ||
+            host == "vik1ngf1le.online" ||
+            host.endsWith(".vik1ngf1le.online")
+    }
+
     fun isSupportedRecipeOrigin(url: String): Boolean {
-        return isSuperPsxOrigin(url) || isFilekeeperOrigin(url)
+        return isSuperPsxOrigin(url) || isFilekeeperOrigin(url) || isVikingOrigin(url)
     }
 
     private fun notifyRecipeNotSaved(context: Context, sourceUrl: String) {
         val displayOrigin = sourceUrl.ifBlank { "(vazia)" }
-        val logMsg = "[WebActionRecorder] AVISO: Receita NÃO salva — a origem '$displayOrigin' não deriva de $REQUIRED_ORIGIN_DOMAIN ou filekeeper.net."
+        val logMsg = "[WebActionRecorder] AVISO: Receita NÃO salva — a origem '$displayOrigin' não deriva de $REQUIRED_ORIGIN_DOMAIN, filekeeper.net ou vikingfile.com."
         AppLogger.log(logMsg)
         runCatching {
             AppLogger.writeLogToDownloads(context.applicationContext, "[GTSTORE AI] $logMsg")
         }
 
-        val toastText = "Receita não salva: a origem precisa derivar de $REQUIRED_ORIGIN_DOMAIN ou filekeeper.net."
+        val toastText = "Receita não salva: a origem precisa derivar de $REQUIRED_ORIGIN_DOMAIN, filekeeper.net ou vikingfile.com."
         val appCtx = context.applicationContext
         if (Looper.myLooper() == Looper.getMainLooper()) {
             runCatching { Toast.makeText(appCtx, toastText, Toast.LENGTH_LONG).show() }
@@ -205,6 +219,21 @@ object WebActionRecorder {
                 }
                 if (!fileId.isNullOrBlank()) {
                     return "filekeeper:$fileId"
+                }
+            }
+            if (host.contains("vikingfile") || host.contains("vik1ngf1le")) {
+                val fIdx = segments.indexOfFirst { it.equals("f", ignoreCase = true) }
+                val vikingId = if (fIdx >= 0 && fIdx + 1 < segments.size) {
+                    segments[fIdx + 1].trim()
+                } else {
+                    segments.firstOrNull {
+                        !it.equals("f", ignoreCase = true) &&
+                            !it.equals("api", ignoreCase = true) &&
+                            !it.equals("fast-download", ignoreCase = true)
+                    }?.trim()
+                }
+                if (!vikingId.isNullOrBlank()) {
+                    return "viking:$vikingId"
                 }
             }
         }

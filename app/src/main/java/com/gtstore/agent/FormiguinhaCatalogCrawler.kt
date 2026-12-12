@@ -103,16 +103,21 @@ class FormiguinhaCatalogCrawler(
         val kind: FileKind,
         val mochaUrl: String?,
         val akiraUrl: String?,
-        val filekeeperUrl: String? = null
+        val filekeeperUrl: String? = null,
+        val vikingUrl: String? = null
     ) {
         fun preferredHosters(): List<HosterLink> = buildList {
             if (!filekeeperUrl.isNullOrBlank()) add(HosterLink("Filekeeper", filekeeperUrl))
             if (!akiraUrl.isNullOrBlank()) add(HosterLink("Akirabox", akiraUrl))
+            if (!vikingUrl.isNullOrBlank()) add(HosterLink("VikingFile", vikingUrl))
             if (!mochaUrl.isNullOrBlank()) add(HosterLink("Mocha", mochaUrl))
         }
 
         fun hasSupportedHoster(): Boolean =
-            !filekeeperUrl.isNullOrBlank() || !akiraUrl.isNullOrBlank() || !mochaUrl.isNullOrBlank()
+            !filekeeperUrl.isNullOrBlank() ||
+                !akiraUrl.isNullOrBlank() ||
+                !vikingUrl.isNullOrBlank() ||
+                !mochaUrl.isNullOrBlank()
     }
 
     private data class VersionBlock(
@@ -677,6 +682,24 @@ class FormiguinhaCatalogCrawler(
                 return 'CLICK_ERR';
             })();
         """.trimIndent()
+
+        private val GET_VIKING_TURNSTILE_TAP_COORDS_JS = """
+            (function() {
+                const dpr = window.devicePixelRatio || 1;
+                const el = document.querySelector('#captcha iframe[src*="challenges.cloudflare.com"]') ||
+                    document.querySelector('iframe[src*="challenges.cloudflare.com"]') ||
+                    document.getElementById('captcha');
+                if (!el) return '';
+                try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                const r = el.getBoundingClientRect();
+                if (r.width > 20 && r.height > 20) {
+                    const x = Math.round((r.left + Math.min(34, r.width * 0.14)) * dpr);
+                    const y = Math.round((r.top + r.height * 0.5) * dpr);
+                    return x + ',' + y;
+                }
+                return '';
+            })();
+        """.trimIndent()
     }
 
     private fun log(msg: String) {
@@ -762,6 +785,16 @@ class FormiguinhaCatalogCrawler(
         if (!normalizedCustomUrl.isNullOrBlank() && FilekeeperResolver.isFilekeeperUrl(normalizedCustomUrl)) {
             log("URL manual reconhecida como fonte Filekeeper direta: $normalizedCustomUrl")
             progress = processDirectFilekeeperUrl(normalizedCustomUrl, skipAlreadyCataloged, progress)
+            log(
+                "Varredura finalizada | Jogos processados=${progress.processedGames} | " +
+                    "PKGs capturados=${progress.capturedPkgs} | Pulados=${progress.skippedItems} | Falhas=${progress.failedItems}"
+            )
+            return@withContext progress
+        }
+
+        if (!normalizedCustomUrl.isNullOrBlank() && VikingFileResolver.isVikingUrl(normalizedCustomUrl)) {
+            log("URL manual reconhecida como fonte VikingFile direta: $normalizedCustomUrl")
+            progress = processDirectVikingUrl(normalizedCustomUrl, skipAlreadyCataloged, progress)
             log(
                 "Varredura finalizada | Jogos processados=${progress.processedGames} | " +
                     "PKGs capturados=${progress.capturedPkgs} | Pulados=${progress.skippedItems} | Falhas=${progress.failedItems}"
@@ -1348,6 +1381,42 @@ class FormiguinhaCatalogCrawler(
                         }
                         SingleCaptureAttempt.Failed -> Unit
                     }
+                } else if (hoster.hostName == "VikingFile") {
+                    val vkPrecheck = VikingFileResolver.inspectFile(hoster.url)
+                    var precheckName: String? = null
+                    when (vkPrecheck) {
+                        is VikingFileResolver.PrecheckResult.Unavailable -> {
+                            log("[VikingFile] Indisponível (${vkPrecheck.reason}) para ${file.name}. Pulando VikingFile.")
+                            continue
+                        }
+                        is VikingFileResolver.PrecheckResult.SingleFile -> {
+                            if (!vkPrecheck.isPkg) {
+                                log("[VikingFile] Bypass rápido: '${vkPrecheck.fileName}' não é .pkg. Ignorando.")
+                                skippedNonPkgAllHosters = true
+                                continue
+                            }
+                            precheckName = vkPrecheck.fileName.takeIf { it.isNotBlank() }
+                        }
+                        null -> Unit
+                    }
+
+                    log("Resolvendo VikingFile (${hoster.url})...")
+                    when (val attempt = resolveVikingInWebView(hoster.url, precheckName)) {
+                        is SingleCaptureAttempt.Success -> {
+                            captured = attempt.download
+                            capturedHosterUrl = hoster.url
+                            skippedNonPkgAllHosters = false
+                            break
+                        }
+                        is SingleCaptureAttempt.NonPkgSkipped -> {
+                            log("[VikingFile] Bypass rápido (não é PKG): ${attempt.name}")
+                            skippedNonPkgAllHosters = true
+                        }
+                        is SingleCaptureAttempt.RateLimited -> {
+                            log("[VikingFile] Limite de taxa detectado (${attempt.reason}).")
+                        }
+                        SingleCaptureAttempt.Failed -> Unit
+                    }
                 }
             }
 
@@ -1378,7 +1447,7 @@ class FormiguinhaCatalogCrawler(
             val savedRecipeOk = withContext(Dispatchers.IO) {
                 saveReplayRecipe(
                     originUrl = downloadPageUrl,
-                    hosterUrl = capturedHosterUrl ?: file.filekeeperUrl ?: file.akiraUrl ?: file.mochaUrl ?: captured.directUrl,
+                    hosterUrl = capturedHosterUrl ?: file.filekeeperUrl ?: file.akiraUrl ?: file.vikingUrl ?: file.mochaUrl ?: captured.directUrl,
                     hostName = captured.hostUsed
                 )
             }
@@ -1527,6 +1596,7 @@ class FormiguinhaCatalogCrawler(
             var mochaUrl: String? = null
             var akiraUrl: String? = null
             var filekeeperUrl: String? = null
+            var vikingUrl: String? = null
             val hostAnchors = row.select(".spsx-file-hosts a[href], a[href]")
             for (a in hostAnchors) {
                 val href = a.absUrl("href").trim().ifBlank { a.attr("href").trim() }
@@ -1536,6 +1606,8 @@ class FormiguinhaCatalogCrawler(
                 when {
                     filekeeperUrl == null && (lowerHref.contains("filekeeper.net") || lowerHref.contains("/go/filek") || label == "filek" || label.contains("filekeeper")) ->
                         filekeeperUrl = href
+                    vikingUrl == null && (lowerHref.contains("vikingfile") || lowerHref.contains("vik1ngf1le") || lowerHref.contains("/go/viki") || label == "viki" || label.contains("viking")) ->
+                        vikingUrl = href
                     mochaUrl == null && (lowerHref.contains("mocha.my") || lowerHref.contains("/go/mocha") || label.contains("mocha")) ->
                         mochaUrl = href
                     akiraUrl == null && (lowerHref.contains("akirabox.") || label.contains("akira")) ->
@@ -1543,7 +1615,7 @@ class FormiguinhaCatalogCrawler(
                 }
             }
 
-            if (filekeeperUrl != null || mochaUrl != null || akiraUrl != null) {
+            if (filekeeperUrl != null || akiraUrl != null || vikingUrl != null || mochaUrl != null) {
                 val kind = classifyFileKind(name, note)
                 files.add(
                     DownloadFileEntry(
@@ -1552,7 +1624,8 @@ class FormiguinhaCatalogCrawler(
                         kind = kind,
                         mochaUrl = mochaUrl,
                         akiraUrl = akiraUrl,
-                        filekeeperUrl = filekeeperUrl
+                        filekeeperUrl = filekeeperUrl,
+                        vikingUrl = vikingUrl
                     )
                 )
             }
@@ -1634,6 +1707,7 @@ class FormiguinhaCatalogCrawler(
         val filekeeperRef = file.filekeeperUrl?.let { FilekeeperResolver.extractFilekeeperId(it) }?.let {
             if (FilekeeperResolver.isFilekeeperFolderUrl(file.filekeeperUrl)) "filekeeper-folder:$it" else "filekeeper:$it"
         }
+        val vikingRef = file.vikingUrl?.let { VikingFileResolver.extractVikingId(it) }?.let { "viking:$it" }
         val hasRecipe = recipes.any { r ->
             val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
             val sameMocha = !mochaRef.isNullOrBlank() &&
@@ -1642,7 +1716,9 @@ class FormiguinhaCatalogCrawler(
                 r.mochaRef.trim().equals(akiraRef, ignoreCase = true)
             val sameFk = !filekeeperRef.isNullOrBlank() &&
                 r.mochaRef.trim().equals(filekeeperRef, ignoreCase = true)
-            sameOrigin || sameMocha || sameAkira || sameFk
+            val sameViking = !vikingRef.isNullOrBlank() &&
+                r.mochaRef.trim().equals(vikingRef, ignoreCase = true)
+            sameOrigin || sameMocha || sameAkira || sameFk || sameViking
         }
         if (!hasRecipe) return false
 
@@ -2035,6 +2111,8 @@ class FormiguinhaCatalogCrawler(
         val isAllowedCdn = host.contains("superpsx") ||
             host.contains("filekeeper") ||
             host.contains("fetchio") ||
+            host.contains("vikingfile") ||
+            host.contains("vik1ngf1le") ||
             host.contains("dlproxy") ||
             host.contains("akirabox") ||
             host.contains("mocha") ||
@@ -2096,7 +2174,7 @@ class FormiguinhaCatalogCrawler(
                         requestMethod = "GET"
                         setRequestProperty("User-Agent", BROWSER_USER_AGENT)
                         setRequestProperty("Range", "bytes=0-0")
-                        setRequestProperty("Referer", referer)
+                        if (referer.isNotBlank()) setRequestProperty("Referer", referer)
                         runCatching { CookieManager.getInstance().getCookie(current) }
                             .getOrNull()?.takeIf { it.isNotBlank() }
                             ?.let { setRequestProperty("Cookie", it) }
@@ -3725,6 +3803,366 @@ class FormiguinhaCatalogCrawler(
         }
     }
 
+    private fun isDirectVikingAlreadyCataloged(vikingUrl: String): Boolean {
+        val cleanOrigin = vikingUrl.trim().trimEnd('/')
+        val vikingId = VikingFileResolver.extractVikingId(vikingUrl)
+        val expectedRef = vikingId?.let { "viking:$it" }.orEmpty()
+        val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
+        val hasRecipe = recipes.any { r ->
+            val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
+            val sameRef = expectedRef.isNotBlank() && r.mochaRef.trim().equals(expectedRef, ignoreCase = true)
+            sameOrigin || sameRef
+        }
+        if (!hasRecipe) return false
+
+        val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
+        return items.any { item ->
+            item.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
+        }
+    }
+
+    private suspend fun processDirectVikingUrl(
+        vikingUrl: String,
+        skipAlreadyCataloged: Boolean,
+        initialProgress: FormiguinhaProgress
+    ): FormiguinhaProgress {
+        var progress = initialProgress
+        progress = progress.copy(
+            currentPageUrl = vikingUrl,
+            pageNumber = 1,
+            postIndexOnPage = 1,
+            totalPostsOnPage = 1,
+            currentGameTitle = "VikingFile",
+            currentStageLabel = "Inspecionando VikingFile..."
+        )
+        onProgress(progress)
+
+        var precheckName: String? = null
+        when (val precheck = VikingFileResolver.inspectFile(vikingUrl)) {
+            is VikingFileResolver.PrecheckResult.Unavailable -> {
+                log("[VikingFile-Direto] Link indisponível (${precheck.reason}): $vikingUrl")
+                return progress.copy(processedGames = 1, failedItems = progress.failedItems + 1)
+            }
+            is VikingFileResolver.PrecheckResult.SingleFile -> {
+                if (!precheck.isPkg) {
+                    log("[VikingFile-Direto] Ignorado (não é PKG): ${precheck.fileName}")
+                    return progress.copy(processedGames = 1, skippedItems = progress.skippedItems + 1)
+                }
+                precheckName = precheck.fileName.takeIf { it.isNotBlank() }
+            }
+            null -> Unit
+        }
+
+        if (skipAlreadyCataloged && isDirectVikingAlreadyCataloged(vikingUrl)) {
+            log("[VikingFile-Direto] Já catalogado com receita salva: ${precheckName ?: vikingUrl}. Pulando.")
+            return progress.copy(processedGames = 1, skippedItems = progress.skippedItems + 1)
+        }
+
+        progress = progress.copy(
+            currentGameTitle = precheckName ?: "VikingFile",
+            currentStageLabel = "Capturando PKG via VikingFile..."
+        )
+        onProgress(progress)
+
+        when (val attempt = resolveVikingInWebView(vikingUrl, precheckName)) {
+            is SingleCaptureAttempt.Success -> {
+                val dl = attempt.download
+                val vkRef = VikingFileResolver.extractVikingId(vikingUrl)?.let { "viking:$it" }
+                val savedOk = withContext(Dispatchers.IO) {
+                    saveReplayRecipe(
+                        originUrl = vikingUrl,
+                        hosterUrl = vikingUrl,
+                        hostName = "VikingFile",
+                        explicitMochaRef = vkRef,
+                        buttonText = "Download"
+                    )
+                }
+                val reg = withContext(Dispatchers.IO) {
+                    runCatching {
+                        catalogManager.registerOrUpdateCaptured(
+                            sourceUrl = vikingUrl,
+                            directUrl = dl.directUrl,
+                            fileName = dl.fileName
+                        )
+                    }.getOrNull()
+                }
+                if (reg?.success == true) {
+                    log("SUCESSO [VikingFile-Direto] ${dl.fileName} (receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}")
+                    progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
+                } else {
+                    log("Falha ao registrar [VikingFile-Direto] ${dl.fileName}: ${reg?.message ?: "erro desconhecido"}")
+                    progress = progress.copy(failedItems = progress.failedItems + 1)
+                }
+            }
+            is SingleCaptureAttempt.NonPkgSkipped -> {
+                log("[VikingFile-Direto] Ignorado (não é PKG): ${attempt.name}")
+                progress = progress.copy(skippedItems = progress.skippedItems + 1)
+            }
+            is SingleCaptureAttempt.RateLimited -> {
+                log("[VikingFile-Direto] Limite de taxa: ${attempt.reason}")
+                progress = progress.copy(failedItems = progress.failedItems + 1)
+            }
+            SingleCaptureAttempt.Failed -> {
+                progress = progress.copy(failedItems = progress.failedItems + 1)
+            }
+        }
+        progress = progress.copy(processedGames = 1)
+        onProgress(progress)
+        return progress
+    }
+
+    private suspend fun resolveVikingInWebView(
+        vikingUrl: String,
+        precheckFileName: String? = null
+    ): SingleCaptureAttempt {
+        val mirror = VikingFileResolver.resolveMirrorNoReferer(vikingUrl)
+        val loadTargetUrl = mirror.resolvedUrl
+        val targetHost = mirror.mirrorHost.ifBlank {
+            runCatching { Uri.parse(loadTargetUrl).host?.lowercase() }.getOrNull().orEmpty()
+        }
+
+        return withContext(Dispatchers.Main) {
+            val outcomeDeferred = CompletableDeferred<WebViewOutcome>()
+            val pageLoading = AtomicBoolean(true)
+            var currentPageUrl = loadTargetUrl
+
+            val hostContainer = hostContainerProvider()
+            val webContext = hostContainer?.context ?: appContext
+            val webView = WebView(webContext)
+
+            fun completeDownload(url: String, contentDisposition: String? = null) {
+                if (outcomeDeferred.isCompleted) return
+                val clean = url.trim()
+                if (!clean.startsWith("http://", ignoreCase = true) &&
+                    !clean.startsWith("https://", ignoreCase = true)
+                ) return
+                if (clean.contains("probe=1", ignoreCase = true) ||
+                    clean.contains("hyperdownloadmanager", ignoreCase = true)
+                ) return
+                if (isNonPkgDownload(clean, contentDisposition)) {
+                    val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
+                    outcomeDeferred.complete(WebViewOutcome.NonPkg(hint))
+                    return
+                }
+                outcomeDeferred.complete(WebViewOutcome.Captured(clean, contentDisposition))
+            }
+
+            try {
+                configureHosterWebView(webView, hostContainer, webContext)
+
+                webView.webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true
+                    override fun onCreateWindow(
+                        view: WebView?,
+                        isDialog: Boolean,
+                        isUserGesture: Boolean,
+                        resultMsg: Message?
+                    ): Boolean = false
+                }
+
+                webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                    if (url.isNullOrBlank()) return@setDownloadListener
+                    log("[VikingFile] DownloadListener disparado: $url")
+                    if (isNonPkgDownload(url, contentDisposition) ||
+                        looksLikePkgUrl(url, contentDisposition) ||
+                        url.contains("/download", ignoreCase = true) ||
+                        mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
+                    ) {
+                        completeDownload(url, contentDisposition)
+                    }
+                }
+
+                webView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        val urlString = request?.url?.toString()?.trim().orEmpty()
+                        if (urlString.isBlank()) return false
+                        if (urlString.contains("hyperdownloadmanager", ignoreCase = true)) {
+                            log("[VikingFile] Anúncio bloqueado: $urlString")
+                            return true
+                        }
+                        if (isNonPkgDownload(urlString)) {
+                            completeDownload(urlString)
+                            return true
+                        }
+                        if (looksLikePkgUrl(urlString)) {
+                            completeDownload(urlString)
+                            return true
+                        }
+                        if (request?.isForMainFrame == false) return false
+                        if (urlString.contains("superpsx", ignoreCase = true)) {
+                            log("[VikingFile] Redirecionamento para origem bloqueado: $urlString")
+                            return true
+                        }
+                        if (!isDomainPermitted(urlString, "", targetHost)) {
+                            log("[VikingFile] Popup/anúncio bloqueado: $urlString")
+                            return true
+                        }
+                        return false
+                    }
+
+                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                        super.onPageStarted(view, url, favicon)
+                        pageLoading.set(true)
+                        val safeUrl = url.orEmpty()
+                        if (safeUrl.contains("hyperdownloadmanager", ignoreCase = true)) {
+                            view?.stopLoading()
+                            return
+                        }
+                        if (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl)) {
+                            completeDownload(safeUrl)
+                            view?.stopLoading()
+                            return
+                        }
+                        if (safeUrl.isNotBlank() &&
+                            (safeUrl.contains("superpsx", ignoreCase = true) ||
+                                !isDomainPermitted(safeUrl, "", targetHost))
+                        ) {
+                            view?.stopLoading()
+                            if (currentPageUrl.isNotBlank() && view?.url != currentPageUrl) {
+                                view?.loadUrl(currentPageUrl)
+                            }
+                        }
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        pageLoading.set(false)
+                        val safeUrl = url.orEmpty()
+                        if (safeUrl.isNotBlank() &&
+                            !looksLikePkgUrl(safeUrl) &&
+                            !safeUrl.contains("superpsx", ignoreCase = true) &&
+                            isDomainPermitted(safeUrl, "", targetHost)
+                        ) {
+                            currentPageUrl = safeUrl
+                        }
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?
+                    ) {
+                        super.onReceivedError(view, request, error)
+                        if (request?.isForMainFrame == true) pageLoading.set(false)
+                    }
+                }
+
+                // Carrega direto sem Referer para evitar o redirect anti-referer para superpsx.com
+                webView.loadUrl(loadTargetUrl)
+
+                var waitLoadMs = 0L
+                while (pageLoading.get() && waitLoadMs < 20_000L && !outcomeDeferred.isCompleted) {
+                    currentCoroutineContext().ensureActive()
+                    delay(300L)
+                    waitLoadMs += 300L
+                }
+
+                var elapsed = 0L
+                var loggedVerify = false
+                var loggedGenerating = false
+                while (elapsed < AKIRA_WAIT_TIMEOUT_MS && !outcomeDeferred.isCompleted) {
+                    currentCoroutineContext().ensureActive()
+                    val probe = evaluateJs(webView, VikingFileResolver.PROBE_VIKING_JS)
+                    when {
+                        probe == "REDIRECTED_ORIGIN" -> {
+                            outcomeDeferred.complete(WebViewOutcome.Unavailable("Redirecionado por Referer para SuperPSX"))
+                            break
+                        }
+                        probe == "UNAVAILABLE" -> {
+                            outcomeDeferred.complete(WebViewOutcome.Unavailable("Arquivo VikingFile indisponível"))
+                            break
+                        }
+                        probe.startsWith("READY_URL|") -> {
+                            val directHref = probe.removePrefix("READY_URL|").trim()
+                            log("[VikingFile] Link final capturado em #download-link.")
+                            completeDownload(directHref)
+                            break
+                        }
+                        probe.startsWith("CAPTCHA_ERROR|") -> {
+                            val errTxt = probe.removePrefix("CAPTCHA_ERROR|").trim()
+                            outcomeDeferred.complete(WebViewOutcome.Unavailable(errTxt))
+                            break
+                        }
+                        probe == "GENERATING" -> {
+                            if (!loggedGenerating) {
+                                loggedGenerating = true
+                                log("[VikingFile] Turnstile validado; aguardando link em #download-link...")
+                            }
+                        }
+                        probe == "NEED_VERIFY" -> {
+                            if (!loggedVerify) {
+                                loggedVerify = true
+                                log("[VikingFile] Aguardando verificação Turnstile...")
+                            }
+                            if (elapsed == 8_000L || elapsed == 20_000L) {
+                                val coords = evaluateJs(webView, GET_VIKING_TURNSTILE_TAP_COORDS_JS)
+                                if (coords.isNotBlank()) {
+                                    log("[VikingFile] Toque auxiliar no widget Turnstile ($coords)...")
+                                    dispatchNativeTapOnWebView(webView, coords)
+                                }
+                            }
+                        }
+                    }
+                    delay(500L)
+                    elapsed += 500L
+                }
+
+                val outcome = if (outcomeDeferred.isCompleted) outcomeDeferred.await() else null
+                when (outcome) {
+                    is WebViewOutcome.Captured -> {
+                        runCatching { CookieManager.getInstance().flush() }
+                        val resolvedUrl = resolveDirectRedirectUrl(outcome.url, "")
+                        val dispName = extractFilenameFromDisposition(outcome.contentDisposition)
+                        val guessed = URLUtil.guessFileName(resolvedUrl, outcome.contentDisposition, null).trim()
+                        val finalName = dispName.takeIf { it.isNotBlank() }
+                            ?: guessed.takeIf { it.isNotBlank() && it != "download.bin" }
+                            ?: Uri.parse(resolvedUrl).lastPathSegment?.substringBefore('?')?.takeIf { it.isNotBlank() && it.contains('.') }
+                            ?: precheckFileName?.takeIf { it.isNotBlank() }
+                            ?: "download.pkg"
+
+                        if (hasNonPkgExtension(finalName) || hasNonPkgExtension(resolvedUrl)) {
+                            SingleCaptureAttempt.NonPkgSkipped(finalName)
+                        } else {
+                            SingleCaptureAttempt.Success(
+                                CapturedDownload(
+                                    directUrl = resolvedUrl,
+                                    fileName = finalName,
+                                    hostUsed = "VikingFile"
+                                )
+                            )
+                        }
+                    }
+                    is WebViewOutcome.NonPkg -> SingleCaptureAttempt.NonPkgSkipped(outcome.fileNameOrUrl)
+                    is WebViewOutcome.Unavailable -> {
+                        log("[VikingFile] Página retornou: ${outcome.reason}")
+                        SingleCaptureAttempt.Failed
+                    }
+                    is WebViewOutcome.RateLimited -> SingleCaptureAttempt.RateLimited(outcome.reason)
+                    null -> {
+                        log("[VikingFile] Timeout aguardando Turnstile / #download-link.")
+                        SingleCaptureAttempt.Failed
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Erro em VikingFile: ${e.message ?: "falha no WebView"}")
+                SingleCaptureAttempt.Failed
+            } finally {
+                withContext(NonCancellable) {
+                    runCatching {
+                        webView.stopLoading()
+                        (webView.parent as? FrameLayout)?.removeView(webView)
+                        webView.destroy()
+                    }
+                }
+            }
+        }
+    }
+
     private suspend fun evaluateJs(webView: WebView, script: String): String {
         val deferred = CompletableDeferred<String>()
         webView.evaluateJavascript(script) { value ->
@@ -3762,16 +4200,18 @@ class FormiguinhaCatalogCrawler(
                 pageUrl = hosterUrl,
                 selector = when {
                     hostLower.contains("filekeeper") -> "#download-button, #download-link"
+                    hostLower.contains("viking") -> "#download-link"
                     hostLower.contains("akira") -> "#download, a.download-ready, a.download-button"
                     else -> "button[title=\"Download\"], button, a"
                 },
                 text = when {
                     hostLower.contains("filekeeper") && buttonText == "Download file" -> "Free download"
+                    hostLower.contains("viking") && buttonText == "Download file" -> "Download"
                     hostLower.contains("akira") && buttonText == "Download file" -> "Download"
                     else -> buttonText
                 },
                 href = "",
-                tag = if (hostLower.contains("akira")) "a" else "button",
+                tag = if (hostLower.contains("akira") || hostLower.contains("viking")) "a" else "button",
                 elementIndex = -1,
                 expectedNextHost = ""
             )
@@ -3781,6 +4221,7 @@ class FormiguinhaCatalogCrawler(
                 hostLower.contains("filekeeper") -> FilekeeperResolver.extractFilekeeperId(hosterUrl)?.let {
                     if (FilekeeperResolver.isFilekeeperFolderUrl(hosterUrl)) "filekeeper-folder:$it" else "filekeeper:$it"
                 }
+                hostLower.contains("viking") -> VikingFileResolver.extractVikingId(hosterUrl)?.let { "viking:$it" }
                 hostLower.contains("akira") -> extractAkiraShareId(hosterUrl)?.let { "akira:$it" }
                 else -> extractMochaToken(hosterUrl)
             }

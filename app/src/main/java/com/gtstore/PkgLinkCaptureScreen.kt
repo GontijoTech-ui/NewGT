@@ -186,6 +186,8 @@ fun PkgLinkCaptureScreen(
 
         val isCommonCdn = host.contains("filekeeper") ||
             host.contains("fetchio") ||
+            host.contains("vikingfile") ||
+            host.contains("vik1ngf1le") ||
             host.contains("dlproxy") ||
             host.contains("akirabox") ||
             host.contains("mocha") ||

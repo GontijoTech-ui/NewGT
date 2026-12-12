@@ -33,6 +33,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.gtstore.agent.FilekeeperResolver
 import com.gtstore.agent.FormiguinhaRunManager
+import com.gtstore.agent.VikingFileResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -428,6 +429,29 @@ class CatalogLinkAuditWorker(
             })();
         """.trimIndent()
 
+        private val GET_VIKING_TURNSTILE_TAP_COORDS_JS = """
+            (function() {
+                const targets = [
+                    document.querySelector('#captcha iframe[src*="challenges.cloudflare.com"]'),
+                    document.querySelector('iframe[src*="challenges.cloudflare.com"]'),
+                    document.getElementById('captcha')
+                ];
+                for (const el of targets) {
+                    if (!el) continue;
+                    try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                    const r = el.getBoundingClientRect();
+                    if (r.width > 20 && r.height > 20) {
+                        const x = r.left + Math.min(34, r.width * 0.14);
+                        const y = r.top + r.height / 2;
+                        const vw = window.innerWidth || document.documentElement.clientWidth || 1080;
+                        const vh = window.innerHeight || document.documentElement.clientHeight || 1920;
+                        return JSON.stringify({ nx: x / vw, ny: y / vh });
+                    }
+                }
+                return '';
+            })();
+        """.trimIndent()
+
         private val EXPAND_ALL_FOLDERS_JS = """
             (function() {
                 let clicked = 0;
@@ -690,6 +714,8 @@ class CatalogLinkAuditWorker(
                     val isFilekeeper = FilekeeperResolver.isFilekeeperUrl(directHosterUrl) ||
                         directHosterUrl.contains("filekeeper.net", ignoreCase = true) ||
                         directHosterUrl.contains("/go/filek", ignoreCase = true)
+                    val isViking = VikingFileResolver.isVikingUrl(directHosterUrl) ||
+                        directHosterUrl.contains("/go/viki", ignoreCase = true)
                     if (isFilekeeper) {
                         val fkCheck = FilekeeperResolver.inspectShare(directHosterUrl, originUrl)
                         when (fkCheck) {
@@ -755,6 +781,47 @@ class CatalogLinkAuditWorker(
                                     context = applicationContext,
                                     originUrl = originUrl,
                                     akiraUrl = directHosterUrl,
+                                    globalAllowedDomains = globalAllowedDomains
+                                )
+                            }.getOrNull()
+                            if (hit != null) listOf(hit) else emptyList()
+                        }
+                    } else if (isViking) {
+                        val vkCheck = VikingFileResolver.inspectFile(directHosterUrl)
+                        var precheckName: String? = null
+                        var unavailableReason: String? = null
+                        var nonPkgName: String? = null
+                        when (vkCheck) {
+                            is VikingFileResolver.PrecheckResult.Unavailable -> {
+                                unavailableReason = vkCheck.reason
+                            }
+                            is VikingFileResolver.PrecheckResult.SingleFile -> {
+                                if (!vkCheck.isPkg) {
+                                    nonPkgName = vkCheck.fileName
+                                } else {
+                                    precheckName = vkCheck.fileName.takeIf { it.isNotBlank() }
+                                }
+                            }
+                            null -> Unit
+                        }
+                        if (unavailableReason != null) {
+                            AppLogger.writeLogToDownloads(
+                                applicationContext,
+                                "[GTSTORE AI] VikingFile indisponível ($unavailableReason) para [$refLabel] ($originUrl)"
+                            )
+                            emptyList()
+                        } else if (nonPkgName != null) {
+                            AppLogger.writeLogToDownloads(
+                                applicationContext,
+                                "[GTSTORE AI] Ignorado não-PKG VikingFile ($nonPkgName) para [$refLabel]"
+                            )
+                            emptyList()
+                        } else {
+                            val hit = runCatching {
+                                replayVikingInWebView(
+                                    context = applicationContext,
+                                    vikingUrl = directHosterUrl,
+                                    precheckFileName = precheckName,
                                     globalAllowedDomains = globalAllowedDomains
                                 )
                             }.getOrNull()
@@ -936,8 +1003,10 @@ class CatalogLinkAuditWorker(
     private fun isSupportedHosterUrl(url: String): Boolean {
         val lower = url.trim().lowercase()
         return FilekeeperResolver.isFilekeeperUrl(url) ||
+            VikingFileResolver.isVikingUrl(url) ||
             lower.contains("filekeeper.net") ||
             lower.contains("/go/filek") ||
+            lower.contains("/go/viki") ||
             lower.contains("mocha.my/share/") ||
             lower.contains("/go/mocha") ||
             lower.contains("akirabox.")
@@ -957,6 +1026,8 @@ class CatalogLinkAuditWorker(
                     "https://filekeeper.net/f/${rawRef.substringAfter(':')}"
                 rawRef.startsWith("filekeeper:") ->
                     "https://filekeeper.net/${rawRef.substringAfter(':')}"
+                rawRef.startsWith("viking:") ->
+                    "https://vikingfile.com/f/${rawRef.substringAfter(':')}"
                 rawRef.startsWith("akira:") ->
                     "https://akirabox.com/downloads/${rawRef.substringAfter(':')}"
                 else -> "https://mocha.my/share/$rawRef"
@@ -1186,6 +1257,8 @@ class CatalogLinkAuditWorker(
 
         val isCommonCdn = host.contains("superpsx") ||
             host.contains("filekeeper") ||
+            host.contains("vikingfile") ||
+            host.contains("vik1ngf1le") ||
             host.contains("fetchio") ||
             host.contains("dlproxy") ||
             host.contains("akirabox") ||
@@ -1252,7 +1325,7 @@ class CatalogLinkAuditWorker(
                         requestMethod = "GET"
                         setRequestProperty("User-Agent", BROWSER_USER_AGENT)
                         setRequestProperty("Range", "bytes=0-0")
-                        setRequestProperty("Referer", referer)
+                        if (referer.isNotBlank()) setRequestProperty("Referer", referer)
                         runCatching { CookieManager.getInstance().getCookie(current) }
                             .getOrNull()?.takeIf { it.isNotBlank() }
                             ?.let { setRequestProperty("Cookie", it) }
@@ -2156,6 +2229,209 @@ class CatalogLinkAuditWorker(
                     webView.stopLoading()
                     (webView.parent as? FrameLayout)?.removeView(webView)
                     webView.destroy()
+                }
+            }
+        }
+    }
+
+    private suspend fun replayVikingInWebView(
+        context: Context,
+        vikingUrl: String,
+        precheckFileName: String? = null,
+        globalAllowedDomains: List<String>
+    ): AuditCapturedPkg? {
+        val mirror = VikingFileResolver.resolveMirrorNoReferer(vikingUrl)
+        val loadTargetUrl = mirror.resolvedUrl
+        val targetHost = mirror.mirrorHost.ifBlank {
+            runCatching { Uri.parse(loadTargetUrl).host?.lowercase() }.getOrNull().orEmpty()
+        }
+
+        return withContext(Dispatchers.Main) {
+            val outcomeDeferred = CompletableDeferred<AuditOutcome>()
+            val pageLoading = AtomicBoolean(true)
+            var currentPageUrl = loadTargetUrl
+            val sessionAllowedHosts = Collections.synchronizedSet(mutableSetOf<String>()).apply {
+                if (targetHost.isNotBlank()) add(targetHost)
+            }
+
+            val (webView, _) = createConfiguredWebView(context)
+
+            fun completeDownload(url: String, contentDisposition: String? = null) {
+                if (outcomeDeferred.isCompleted) return
+                val clean = url.trim()
+                if (!isHttpOrHttps(clean) ||
+                    clean.contains("probe=1", ignoreCase = true) ||
+                    clean.contains("hyperdownloadmanager", ignoreCase = true)
+                ) return
+                if (isNonPkgDownload(clean, contentDisposition)) {
+                    val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
+                    outcomeDeferred.complete(AuditOutcome.NonPkg(hint))
+                    return
+                }
+                outcomeDeferred.complete(AuditOutcome.Captured(clean, contentDisposition))
+            }
+
+            try {
+                webView.webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true
+                    override fun onCreateWindow(
+                        view: WebView?,
+                        isDialog: Boolean,
+                        isUserGesture: Boolean,
+                        resultMsg: Message?
+                    ): Boolean = false
+                }
+
+                webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                    if (url.isNullOrBlank()) return@setDownloadListener
+                    if (isNonPkgDownload(url, contentDisposition) ||
+                        looksLikePkgUrl(url, contentDisposition) ||
+                        url.contains("/download", ignoreCase = true) ||
+                        mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
+                    ) {
+                        completeDownload(url, contentDisposition)
+                    }
+                }
+
+                webView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        val urlString = request?.url?.toString()?.trim().orEmpty()
+                        if (urlString.isBlank()) return false
+                        if (urlString.contains("hyperdownloadmanager", ignoreCase = true)) return true
+                        if (isNonPkgDownload(urlString) || looksLikePkgUrl(urlString)) {
+                            completeDownload(urlString)
+                            return true
+                        }
+                        if (request?.isForMainFrame == false) return false
+                        if (urlString.contains("superpsx", ignoreCase = true)) return true
+                        return !isDomainPermitted(urlString, "", sessionAllowedHosts, globalAllowedDomains)
+                    }
+
+                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                        super.onPageStarted(view, url, favicon)
+                        pageLoading.set(true)
+                        val safeUrl = url.orEmpty()
+                        if (safeUrl.contains("hyperdownloadmanager", ignoreCase = true)) {
+                            view?.stopLoading()
+                            return
+                        }
+                        if (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl)) {
+                            completeDownload(safeUrl)
+                            view?.stopLoading()
+                            return
+                        }
+                        if (safeUrl.isNotBlank() &&
+                            (safeUrl.contains("superpsx", ignoreCase = true) ||
+                                !isDomainPermitted(safeUrl, "", sessionAllowedHosts, globalAllowedDomains))
+                        ) {
+                            view?.stopLoading()
+                            if (currentPageUrl.isNotBlank() && view?.url != currentPageUrl) {
+                                view?.loadUrl(currentPageUrl)
+                            }
+                        }
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        pageLoading.set(false)
+                        val safeUrl = url.orEmpty()
+                        if (safeUrl.isNotBlank() &&
+                            !looksLikePkgUrl(safeUrl) &&
+                            !safeUrl.contains("superpsx", ignoreCase = true) &&
+                            isDomainPermitted(safeUrl, "", sessionAllowedHosts, globalAllowedDomains)
+                        ) {
+                            currentPageUrl = safeUrl
+                        }
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?
+                    ) {
+                        super.onReceivedError(view, request, error)
+                        if (request?.isForMainFrame == true) pageLoading.set(false)
+                    }
+                }
+
+                // Carrega direto sem Referer para evitar o redirect anti-referer para superpsx.com
+                webView.loadUrl(loadTargetUrl)
+
+                var waitLoadMs = 0L
+                while (pageLoading.get() &&
+                    waitLoadMs < 20_000L &&
+                    !outcomeDeferred.isCompleted &&
+                    !isStopped
+                ) {
+                    delay(300L)
+                    waitLoadMs += 300L
+                }
+
+                var elapsed = 0L
+                while (elapsed < 35_000L && !outcomeDeferred.isCompleted && !isStopped) {
+                    val probe = evaluateJsResult(webView, VikingFileResolver.PROBE_VIKING_JS)
+                    when {
+                        probe == "REDIRECTED_ORIGIN" -> {
+                            outcomeDeferred.complete(AuditOutcome.Unavailable("Redirecionado por Referer para SuperPSX"))
+                            break
+                        }
+                        probe == "UNAVAILABLE" -> {
+                            outcomeDeferred.complete(AuditOutcome.Unavailable("VikingFile indisponível"))
+                            break
+                        }
+                        probe.startsWith("READY_URL|") -> {
+                            val directHref = probe.removePrefix("READY_URL|").trim()
+                            completeDownload(directHref)
+                            break
+                        }
+                        probe.startsWith("CAPTCHA_ERROR|") -> {
+                            val errTxt = probe.removePrefix("CAPTCHA_ERROR|").trim()
+                            outcomeDeferred.complete(AuditOutcome.Unavailable(errTxt))
+                            break
+                        }
+                        probe == "NEED_VERIFY" -> {
+                            if (elapsed == 8_000L || elapsed == 20_000L) {
+                                val rawCoords = evaluateJsResult(webView, GET_VIKING_TURNSTILE_TAP_COORDS_JS)
+                                runCatching {
+                                    if (rawCoords.startsWith("{")) {
+                                        val obj = JSONObject(rawCoords)
+                                        val nx = obj.optDouble("nx", 0.5).toFloat()
+                                        val ny = obj.optDouble("ny", 0.5).toFloat()
+                                        dispatchNativeTapOnWebView(webView, nx, ny)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    delay(500L)
+                    elapsed += 500L
+                }
+
+                val outcome = if (outcomeDeferred.isCompleted) outcomeDeferred.await() else null
+                if (outcome !is AuditOutcome.Captured) return@withContext null
+
+                runCatching { CookieManager.getInstance().flush() }
+                val resolvedUrl = resolveDirectRedirectUrl(outcome.url, "")
+                val dispName = extractFilenameFromDisposition(outcome.contentDisposition)
+                val guessed = URLUtil.guessFileName(resolvedUrl, outcome.contentDisposition, null).trim()
+                val fileName = dispName.takeIf { it.isNotBlank() }
+                    ?: guessed.takeIf { it.isNotBlank() && it != "download.bin" }
+                    ?: Uri.parse(resolvedUrl).lastPathSegment?.substringBefore('?')?.takeIf { it.isNotBlank() && it.contains('.') }
+                    ?: precheckFileName?.takeIf { it.isNotBlank() }
+                    ?: "download.pkg"
+
+                if (hasNonPkgExtension(fileName) || hasNonPkgExtension(resolvedUrl)) return@withContext null
+                AuditCapturedPkg(resolvedUrl, fileName)
+            } finally {
+                withContext(NonCancellable) {
+                    runCatching {
+                        webView.stopLoading()
+                        (webView.parent as? FrameLayout)?.removeView(webView)
+                        webView.destroy()
+                    }
                 }
             }
         }
