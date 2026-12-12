@@ -329,7 +329,12 @@ fun CatalogManagerScreen(
                                 text = message,
                                 color = if (saving) {
                                     TextMuted
-                                } else if (message.startsWith("URL atualizada") || message.startsWith("PKG reconhecido")) {
+                                } else if (message.contains("não confirmou", ignoreCase = true) ||
+                                    message.contains("falhou a sincronização", ignoreCase = true)) {
+                                    Color(0xFFFFB74D)
+                                } else if (message.startsWith("URL atualizada") ||
+                                    message.startsWith("PKG reconhecido") ||
+                                    message.contains("Firebase sincronizado", ignoreCase = true)) {
                                     GreenLed
                                 } else {
                                     TextMuted
