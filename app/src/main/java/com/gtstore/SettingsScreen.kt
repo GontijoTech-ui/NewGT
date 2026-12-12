@@ -65,6 +65,7 @@ fun SettingsScreen(
     var executandoBackup by remember { mutableStateOf(false) }
     var restaurandoIcones by remember { mutableStateOf(false) }
     var statusIcones by remember { mutableStateOf("") }
+    var statusBackup by remember { mutableStateOf("") }
 
     fun verificarPermissaoArmazenamento(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -244,12 +245,31 @@ fun SettingsScreen(
                                         return@Button
                                     }
                                     executandoBackup = true
+                                    statusBackup = "Restaurando backup..."
                                     scope.launch {
-                                        val res = withContext(Dispatchers.IO) {
-                                            catalogManager.importCatalogZipBackup()
+                                        val result = withContext(Dispatchers.IO) {
+                                            val restoreMessage = catalogManager.importCatalogZipBackup()
+                                            if (!restoreMessage.startsWith("Sucesso!")) {
+                                                return@withContext restoreMessage to false
+                                            }
+
+                                            statusBackup = "Backup restaurado. Enviando catálogo ao Firebase..."
+                                            val synced = OrderManager.syncCatalogToFirebase(
+                                                catalogManager.getAll(),
+                                                catalogManager
+                                            )
+                                            restoreMessage to synced
                                         }
+
                                         executandoBackup = false
-                                        Toast.makeText(context, res, Toast.LENGTH_LONG).show()
+                                        statusBackup = if (result.second) {
+                                            "✓ " + result.first + " Sincronização confirmada pelo Firebase."
+                                        } else if (result.first.startsWith("Sucesso!")) {
+                                            "⚠ " + result.first + " Restauração local concluída, mas o Firebase não confirmou a sincronização. Tente novamente."
+                                        } else {
+                                            "✕ " + result.first
+                                        }
+                                        Toast.makeText(context, statusBackup, Toast.LENGTH_LONG).show()
                                     }
                                 },
                                 enabled = !executandoBackup && !restaurandoIcones,
@@ -262,6 +282,19 @@ fun SettingsScreen(
                             ) {
                                 Text(if (executandoBackup) "..." else "RESTAURAR ZIP", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
+                        }
+
+                        if (statusBackup.isNotBlank()) {
+                            Text(
+                                text = statusBackup,
+                                color = when {
+                                    statusBackup.startsWith("✓") -> GreenLed
+                                    statusBackup.startsWith("⚠") -> Color(0xFFFFB74D)
+                                    statusBackup.startsWith("✕") -> RedAccent
+                                    else -> Color(0xFF64B5F6)
+                                },
+                                fontSize = 12.sp
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(4.dp))
