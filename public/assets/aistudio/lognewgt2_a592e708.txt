@@ -1,0 +1,1443 @@
+[2026-12-11 15:03:20.587] === INÍCIO DA SESSÃO DO APP ===
+[2026-12-11 15:03:33.904] [CatalogManager] Exceções de domínio restauradas do ZIP com sucesso.
+[2026-12-11 15:03:33.909] [WebActionRecorder] 96 receita(s) restaurada(s) do backup.
+[2026-12-11 15:03:33.912] [CatalogManager] ZIP Restaurado: 96 itens, 95 capas e 96 receitas.
+[2026-12-11 15:04:10.697] [Agent] Iniciando varredura Formiguinha pela URL manual: https://www.superpsx.com/category/ps4/?pc_archive_sort=view (pág=1)
+[2026-12-11 15:04:10.919] [Agent] ========== Página 1: https://www.superpsx.com/category/ps4/?pc_archive_sort=view ==========
+[2026-12-11 15:04:12.022] [Agent] Página 1: 20 post(s) encontrado(s). Próxima página: https://www.superpsx.com/category/ps4/page/2/?pc_archive_sort=view
+[2026-12-11 15:04:12.074] [Agent] ---- [1/20] GTA 5 PS4 ----
+[2026-12-11 15:04:12.092] [Agent] Abrindo post: https://www.superpsx.com/g2013ps/
+[2026-12-11 15:04:13.020] [Agent] Inspecionando página de links: https://superpsx.com/dll-ps4gtav/
+[2026-12-11 15:04:15.484] [Agent] Versão selecionada (única): CUSA00419 – USA (Modded) | Origem: https://superpsx.com/dll-ps4gtav/
+[2026-12-11 15:04:15.519] [Agent] Ordem de captura (2): GAME BASE: Game -> UPDATE: Update v1.56
+[2026-12-11 15:04:15.542] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:04:15.563] [Agent] Já catalogado/com receita salva: Update v1.56. Pulando.
+[2026-12-11 15:04:15.577] [Agent] ---- [2/20] Bloodborne PS4 ----
+[2026-12-11 15:04:15.593] [Agent] Abrindo post: https://www.superpsx.com/bloodborne-ps4-iso/
+[2026-12-11 15:04:16.508] [Agent] Inspecionando página de links: https://superpsx.com/dll-ps4bb/
+[2026-12-11 15:04:17.320] [Agent] Versão selecionada (única): CUSA00900 – USA | Origem: https://superpsx.com/dll-ps4bb/
+[2026-12-11 15:04:17.342] [Agent] Ordem de captura (3): GAME BASE: Game -> UPDATE: Update v1.09 -> DLC: DLC
+[2026-12-11 15:04:17.369] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:04:17.393] [Agent] Já catalogado/com receita salva: Update v1.09. Pulando.
+[2026-12-11 15:04:17.415] [Agent] Já catalogado/com receita salva: DLC. Pulando.
+[2026-12-11 15:04:17.430] [Agent] ---- [3/20] Ghost of Tsushima Directors Cut PS4 ----
+[2026-12-11 15:04:17.446] [Agent] Abrindo post: https://www.superpsx.com/2020got/
+[2026-12-11 15:04:18.455] [Agent] Inspecionando página de links: https://superpsx.com/dll-gotdcps4/
+[2026-12-11 15:04:19.364] [Agent] Versão selecionada (única): CUSA11456 – USA (v2.18) | Origem: https://superpsx.com/dll-gotdcps4/
+[2026-12-11 15:04:19.390] [Agent] Ordem de captura (3): GAME BASE: Game -> UPDATE: Update 2.18 -> DLC: DLC
+[2026-12-11 15:04:19.412] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:04:19.436] [Agent] Já catalogado/com receita salva: Update 2.18. Pulando.
+[2026-12-11 15:04:19.458] [Agent] Já catalogado/com receita salva: DLC. Pulando.
+[2026-12-11 15:04:19.473] [Agent] ---- [4/20] Red Dead Redemption 2 PS4 ----
+[2026-12-11 15:04:19.489] [Agent] Abrindo post: https://www.superpsx.com/rdr2ps18/
+[2026-12-11 15:04:20.544] [Agent] Inspecionando página de links: https://superpsx.com/dll-ps4rdr/
+[2026-12-11 15:04:21.316] [Agent] Versão selecionada (única): CUSA08519 – EUR | Origem: https://superpsx.com/dll-ps4rdr/
+[2026-12-11 15:04:21.335] [Agent] Ordem de captura (4): GAME BASE: Game -> UPDATE: Update v1.32 -> UPDATE: Update v1.32 -> DLC: All DLC
+[2026-12-11 15:04:21.361] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:04:21.382] [Agent] Já catalogado/com receita salva: Update v1.32. Pulando.
+[2026-12-11 15:04:21.403] [Agent] Já catalogado/com receita salva: Update v1.32. Pulando.
+[2026-12-11 15:04:21.432] [Agent] Já catalogado/com receita salva: All DLC. Pulando.
+[2026-12-11 15:04:21.456] [Agent] ---- [5/20] Elden Ring PS4 ----
+[2026-12-11 15:04:21.484] [Agent] Abrindo post: https://www.superpsx.com/elden-ring-ps4-fpkg/
+[2026-12-11 15:04:22.342] [Agent] Inspecionando página de links: https://superpsx.com/dll-erps4/
+[2026-12-11 15:04:23.057] [Agent] Versão selecionada (única): CUSA28863 – USA | Origem: https://superpsx.com/dll-erps4/
+[2026-12-11 15:04:23.074] [Agent] Ordem de captura (2): GAME BASE: Game -> DLC: Update 1.21 + All DLC Merged
+[2026-12-11 15:04:23.093] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:04:23.112] [Agent] Processando [DLC] Update 1.21 + All DLC Merged...
+[2026-12-11 15:04:23.726] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/lE81a6RJ5XjV6vZZZE8Ccq-eHvdasRZh/) com origem=https://superpsx.com/dll-erps4/...
+[2026-12-11 15:04:25.692] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:04:30.715] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:04:32.410] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:04:33.947] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:04:36.738] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:04:39.483] [Agent] [Mocha] Clique extra (2/2): CLICKED_download file
+[2026-12-11 15:04:40.407] [Agent] [Mocha][JS] [Cloudflare Turnstile] Cannot find Widget cf-chl-widget-jtcp7, consider using turnstile.remove() to clean up a widget.
+[2026-12-11 15:04:40.431] [Agent] [Mocha][JS] [Cloudflare Turnstile] Nothing to remove found for the provided container.
+[2026-12-11 15:04:40.558] [WebActionRecorder] Receita salva por referência MoCha='lE81a6RJ5XjV6vZZZE8Ccq-eHvdasRZh' (id=56b5c3c3, origem='https://superpsx.com/dll-erps4/', passos=2).
+[2026-12-11 15:04:40.559] --------------------------------------------------
+[2026-12-11 15:04:40.559] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:04:40.560] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-erps4/"
+[2026-12-11 15:04:40.560] [CatalogManager] directUrl (Download PKG): "https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/veui9SUzaBvEL9U09NCjb/[SuperPSX]-Elden.Ring-CUSA28863-USA-Update%201.21%20%2B%20All%20DLC%20Merged-High-Speed007-PS4.pkg?token=MqmxCAqn5_Q6Bax9sVgL_luRcGKFxaW9wBxoGB7--6I&expires=1797098680"
+[2026-12-11 15:04:40.560] [CatalogManager] fileName: "[SuperPSX]-Elden.Ring-CUSA28863-USA-Update 1.21 + All DLC Merged-High-Speed007-PS4.pkg"
+[2026-12-11 15:04:40.560] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:04:40.561] --------------------------------------------------
+[2026-12-11 15:04:40.561] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:04:40.561] [RemotePkgReader] URL Alvo: https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/veui9SUzaBvEL9U09NCjb/[SuperPSX]-Elden.Ring-CUSA28863-USA-Update%201.21%20%2B%20All%20DLC%20Merged-High-Speed007-PS4.pkg?token=MqmxCAqn5_Q6Bax9sVgL_luRcGKFxaW9wBxoGB7--6I&expires=1797098680
+[2026-12-11 15:04:40.561] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:04:40.562] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:04:41.749] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:04:41.751] [RemotePkgReader] Header Content-Range: bytes 0-0/25837502464
+[2026-12-11 15:04:41.753] [RemotePkgReader] Tamanho obtido: 25837502464 bytes
+[2026-12-11 15:04:41.755] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:04:42.673] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:04:42.675] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:04:42.676] [RemotePkgReader] Entradas na tabela: 25
+[2026-12-11 15:04:42.678] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:04:42.978] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:04:43.192] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:04:43.971] [RemotePkgReader] SUCESSO! PKG: ELDEN RING™ [UP0700-CUSA28863_00-ELDENRING0000000] v01.21
+[2026-12-11 15:04:43.972] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:04:43.977] [CatalogManager] Atualizando item: ELDEN RING™ [UPDATE v01.21] (Índice: 000016)
+[2026-12-11 15:04:43.977] [CatalogManager] -> Nova página de origem: "https://superpsx.com/dll-erps4/"
+[2026-12-11 15:04:43.977] [CatalogManager] -> Novo link direto: "https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/veui9SUzaBvEL9U09NCjb/[SuperPSX]-Elden.Ring-CUSA28863-USA-Update%201.21%20%2B%20All%20DLC%20Merged-High-Speed007-PS4.pkg?token=MqmxCAqn5_Q6Bax9sVgL_luRcGKFxaW9wBxoGB7--6I&expires=1797098680"
+[2026-12-11 15:04:43.989] [CatalogManager] Capa regravada fisicamente com sucesso para índice 000016
+[2026-12-11 15:04:43.990] [Agent] SUCESSO [DLC] [SuperPSX]-Elden.Ring-CUSA28863-USA-Update 1.21 + All DLC Merged-High-Speed007-PS4.pkg (receita=OK): Link, página de origem e capa atualizados com sucesso para [UPDATE] ELDEN RING™ [UPDATE v01.21].
+[2026-12-11 15:04:44.016] [Agent] ---- [6/20] Resident Evil 4 Remake Gold Edition PS4 ----
+[2026-12-11 15:04:44.040] [Agent] Abrindo post: https://www.superpsx.com/resident-evil-4-rem-ps4-fpkg/
+[2026-12-11 15:04:44.989] [Agent] Inspecionando página de links: https://superpsx.com/dll-2005ps4/
+[2026-12-11 15:04:46.304] [Agent] Versão selecionada (única): CUSA33387 – USA | Origem: https://superpsx.com/dll-2005ps4/
+[2026-12-11 15:04:46.329] [Agent] Ordem de captura (2): GAME BASE: Game -> UPDATE: Update v1.11
+[2026-12-11 15:04:46.359] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:04:46.391] [Agent] Já catalogado/com receita salva: Update v1.11. Pulando.
+[2026-12-11 15:04:46.415] [Agent] ---- [7/20] Street Fighter 6 PS4 ----
+[2026-12-11 15:04:46.436] [Agent] Abrindo post: https://www.superpsx.com/st62023-ps4/
+[2026-12-11 15:04:47.426] [Agent] Inspecionando página de links: https://superpsx.com/dll-sf6ps4/
+[2026-12-11 15:04:48.345] [Agent] Versão selecionada (única): CUSA31498 – EUR | Origem: https://superpsx.com/dll-sf6ps4/
+[2026-12-11 15:04:48.370] [Agent] Ordem de captura (3): GAME BASE: Game -> UPDATE: Update 1.31 -> DLC: DLC
+[2026-12-11 15:04:48.401] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:04:48.432] [Agent] Já catalogado/com receita salva: Update 1.31. Pulando.
+[2026-12-11 15:04:48.461] [Agent] Já catalogado/com receita salva: DLC. Pulando.
+[2026-12-11 15:04:48.483] [Agent] ---- [8/20] Hogwarts Legacy PS4 ----
+[2026-12-11 15:04:48.503] [Agent] Abrindo post: https://www.superpsx.com/hlp423/
+[2026-12-11 15:04:49.488] [Agent] Inspecionando página de links: https://superpsx.com/dll-hglps4/
+[2026-12-11 15:04:50.394] [Agent] Versão selecionada (única): CUSA12824 – USA | Origem: https://superpsx.com/dll-hglps4/
+[2026-12-11 15:04:50.416] [Agent] Ordem de captura (3): GAME BASE: Game -> UPDATE: Game Info Fix -> DLC: DLC
+[2026-12-11 15:04:50.451] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:04:50.482] [Agent] Já catalogado/com receita salva: Game Info Fix. Pulando.
+[2026-12-11 15:04:50.513] [Agent] Já catalogado/com receita salva: DLC. Pulando.
+[2026-12-11 15:04:50.535] [Agent] ---- [9/20] Resident Evil Village PS4 ----
+[2026-12-11 15:04:50.560] [Agent] Abrindo post: https://www.superpsx.com/revps21/
+[2026-12-11 15:04:51.540] [Agent] Inspecionando página de links: https://superpsx.com/dll-revps4/
+[2026-12-11 15:04:52.451] [Agent] Versão selecionada (única): CUSA18008 – EUR | Origem: https://superpsx.com/dll-revps4/
+[2026-12-11 15:04:52.477] [Agent] Ordem de captura (5): GAME BASE: Game -> UPDATE: Update v1.13 -> UPDATE: Update v1.13 -> DLC: All DLC Gold Edition -> DLC: DLC
+[2026-12-11 15:04:52.508] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:04:52.539] [Agent] Já catalogado/com receita salva: Update v1.13. Pulando.
+[2026-12-11 15:04:52.571] [Agent] Já catalogado/com receita salva: Update v1.13. Pulando.
+[2026-12-11 15:04:52.600] [Agent] Já catalogado/com receita salva: All DLC Gold Edition. Pulando.
+[2026-12-11 15:04:52.630] [Agent] Já catalogado/com receita salva: DLC. Pulando.
+[2026-12-11 15:04:52.650] [Agent] ---- [10/20] Tekken 7 Ultimate Edition PS4 ----
+[2026-12-11 15:04:52.671] [Agent] Abrindo post: https://www.superpsx.com/tek7ul2017/
+[2026-12-11 15:04:53.869] [Agent] Inspecionando página de links: https://superpsx.com/dll-ps4tekken7/
+[2026-12-11 15:04:54.789] [Agent] Versão selecionada (única): CUSA06014 – EUR (v5.10) | Origem: https://superpsx.com/dll-ps4tekken7/
+[2026-12-11 15:04:54.816] [Agent] Ordem de captura (2): GAME BASE: Game -> UPDATE: Update v5.10
+[2026-12-11 15:04:54.839] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:04:54.863] [Agent] Já catalogado/com receita salva: Update v5.10. Pulando.
+[2026-12-11 15:04:54.880] [Agent] ---- [11/20] EA SPORTS FC 25 PS4 ----
+[2026-12-11 15:04:54.898] [Agent] Abrindo post: https://www.superpsx.com/ea-sports-fc-25-ps4-fpkg/
+[2026-12-11 15:04:55.822] [Agent] Inspecionando página de links: https://superpsx.com/dll-easfc25ps4/
+[2026-12-11 15:04:57.040] [Agent] Versão selecionada (única): CUSA46399 – EUR (v1.18)(Opoisso893) | Origem: https://superpsx.com/dll-easfc25ps4/
+[2026-12-11 15:04:57.058] [Agent] Ordem de captura (1): UPDATE: Update v1.27
+[2026-12-11 15:04:57.081] [Agent] Já catalogado/com receita salva: Update v1.27. Pulando.
+[2026-12-11 15:04:57.099] [Agent] ---- [12/20] Assassins Creed Valhalla Ultimate Edition PS4 ----
+[2026-12-11 15:04:57.115] [Agent] Abrindo post: https://www.superpsx.com/asv20ps/
+[2026-12-11 15:04:58.077] [Agent] Inspecionando página de links: https://superpsx.com/dll-acvps4/
+[2026-12-11 15:04:58.984] [Agent] Versão selecionada (única): CUSA18534 – EUR (v8.00) | Origem: https://superpsx.com/dll-acvps4/
+[2026-12-11 15:04:59.000] [Agent] Ordem de captura (2): GAME BASE: Game -> DLC: All DLC Ultimate V2
+[2026-12-11 15:04:59.022] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:04:59.045] [Agent] Já catalogado/com receita salva: All DLC Ultimate V2. Pulando.
+[2026-12-11 15:04:59.062] [Agent] ---- [13/20] Watch Dogs 2 Gold Edition ----
+[2026-12-11 15:04:59.078] [Agent] Abrindo post: https://www.superpsx.com/wd2gep416/
+[2026-12-11 15:05:00.019] [Agent] Inspecionando página de links: https://superpsx.com/dll-ps4wd2/
+[2026-12-11 15:05:00.839] [Agent] Versão selecionada (única): CUSA04294 – EUR (FW 4.00) | Origem: https://superpsx.com/dll-ps4wd2/
+[2026-12-11 15:05:00.857] [Agent] Ordem de captura (2): GAME BASE: Game -> UPDATE: Update 1.18
+[2026-12-11 15:05:00.882] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:05:00.907] [Agent] Já catalogado/com receita salva: Update 1.18. Pulando.
+[2026-12-11 15:05:00.923] [Agent] ---- [14/20] Devil May Cry 5 Deluxe Edition PS4 ----
+[2026-12-11 15:05:00.939] [Agent] Abrindo post: https://www.superpsx.com/admc6/
+[2026-12-11 15:05:01.963] [Agent] Inspecionando página de links: https://superpsx.com/dll-dmc5/
+[2026-12-11 15:05:02.886] [Agent] Versão selecionada (única): CUSA08216 – USA | Origem: https://superpsx.com/dll-dmc5/
+[2026-12-11 15:05:02.915] [Agent] Ordem de captura (3): GAME BASE: Game -> UPDATE: Update 1.10 -> DLC: All DLC
+[2026-12-11 15:05:02.939] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:05:02.962] [Agent] Já catalogado/com receita salva: Update 1.10. Pulando.
+[2026-12-11 15:05:02.984] [Agent] Já catalogado/com receita salva: All DLC. Pulando.
+[2026-12-11 15:05:03.001] [Agent] ---- [15/20] Dying Light 2 Stay Human PS4 ----
+[2026-12-11 15:05:03.018] [Agent] Abrindo post: https://www.superpsx.com/dying-light-2-stay-human-ps4-fpkg/
+[2026-12-11 15:05:04.016] [Agent] Inspecionando página de links: https://superpsx.com/dll-2004ps4/
+[2026-12-11 15:05:05.438] [Agent] Versão selecionada (única): CUSA12555 – EUR (v1.88) | Origem: https://superpsx.com/dll-2004ps4/
+[2026-12-11 15:05:05.453] [Agent] Ordem de captura (5): GAME BASE: Game -> UPDATE: Update v1.62 -> UPDATE: Update v1.62 -> UPDATE: Update v1.88 -> DLC: DLC
+[2026-12-11 15:05:05.470] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:05:05.497] [Agent] Já catalogado/com receita salva: Update v1.62. Pulando.
+[2026-12-11 15:05:05.519] [Agent] Já catalogado/com receita salva: Update v1.62. Pulando.
+[2026-12-11 15:05:05.537] [Agent] Já catalogado/com receita salva: Update v1.88. Pulando.
+[2026-12-11 15:05:05.559] [Agent] Já catalogado/com receita salva: DLC. Pulando.
+[2026-12-11 15:05:05.575] [Agent] ---- [16/20] Star Wars Jedi Fallen Order Deluxe Edition PS4 ----
+[2026-12-11 15:05:05.593] [Agent] Abrindo post: https://www.superpsx.com/swjfoseps19/
+[2026-12-11 15:05:06.660] [Agent] Inspecionando página de links: https://superpsx.com/swjfo-dl/
+[2026-12-11 15:05:07.486] [Agent] Versão selecionada (única): CUSA12529 – EUR (v1.12) | Origem: https://superpsx.com/swjfo-dl/
+[2026-12-11 15:05:07.504] [Agent] Ordem de captura (4): GAME BASE: Game -> UPDATE: Update v1.12 -> UPDATE: Update v1.12 [Fix.5.05] -> DLC: DLC
+[2026-12-11 15:05:07.526] [Agent] Já catalogado/com receita salva: Game. Pulando.
+[2026-12-11 15:05:07.548] [Agent] Já catalogado/com receita salva: Update v1.12. Pulando.
+[2026-12-11 15:05:07.570] [Agent] Já catalogado/com receita salva: Update v1.12 [Fix.5.05]. Pulando.
+[2026-12-11 15:05:07.591] [Agent] Já catalogado/com receita salva: DLC. Pulando.
+[2026-12-11 15:05:07.607] [Agent] ---- [17/20] The Callisto Protocol PS4 ----
+[2026-12-11 15:05:07.623] [Agent] Abrindo post: https://www.superpsx.com/the-callisto-proto-ps4-fpkg/
+[2026-12-11 15:05:08.628] [Agent] Inspecionando página de links: https://superpsx.com/dll-tcpps4/
+[2026-12-11 15:05:09.448] [Agent] Versão selecionada (única): CUSA27372 – USA | Origem: https://superpsx.com/dll-tcpps4/
+[2026-12-11 15:05:09.465] [Agent] Ordem de captura (3): GAME BASE: Game -> UPDATE: Update v1.26 -> DLC: DLC
+[2026-12-11 15:05:09.489] [Agent] Processando [GAME BASE] Game...
+[2026-12-11 15:05:09.912] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/McDlK73zvBmsUhXolkVxRHCO29hh5Slf/) com origem=https://superpsx.com/dll-tcpps4/...
+[2026-12-11 15:05:11.278] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:05:16.304] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:05:17.835] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:05:19.369] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:05:21.897] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:05:21.942] [WebActionRecorder] Receita salva por referência MoCha='McDlK73zvBmsUhXolkVxRHCO29hh5Slf' (id=53554667, origem='https://superpsx.com/dll-tcpps4/', passos=2).
+[2026-12-11 15:05:21.943] --------------------------------------------------
+[2026-12-11 15:05:21.943] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:05:21.943] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-tcpps4/"
+[2026-12-11 15:05:21.943] [CatalogManager] directUrl (Download PKG): "https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/EaRKPhR2tJSSpt3RazbcW/[SuperPSX]-The.Callisto.Protocol-CUSA27372-USA-Game-(9.00%2B)-PS4.pkg?token=cAxoTpckvIhT2HYigmi8m3r9ElnWiBFXXESawbtiM0w&expires=1797098721"
+[2026-12-11 15:05:21.943] [CatalogManager] fileName: "[SuperPSX]-The.Callisto.Protocol-CUSA27372-USA-Game-(9.00+)-PS4.pkg"
+[2026-12-11 15:05:21.943] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:05:21.943] --------------------------------------------------
+[2026-12-11 15:05:21.944] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:05:21.944] [RemotePkgReader] URL Alvo: https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/EaRKPhR2tJSSpt3RazbcW/[SuperPSX]-The.Callisto.Protocol-CUSA27372-USA-Game-(9.00%2B)-PS4.pkg?token=cAxoTpckvIhT2HYigmi8m3r9ElnWiBFXXESawbtiM0w&expires=1797098721
+[2026-12-11 15:05:21.944] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:05:21.945] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:22.912] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:05:22.914] [RemotePkgReader] Header Content-Range: bytes 0-0/29102374912
+[2026-12-11 15:05:22.914] [RemotePkgReader] Tamanho obtido: 29102374912 bytes
+[2026-12-11 15:05:22.916] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:23.633] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:05:23.635] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:05:23.636] [RemotePkgReader] Entradas na tabela: 26
+[2026-12-11 15:05:23.638] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:23.939] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:24.246] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:24.715] [RemotePkgReader] SUCESSO! PKG: The Callisto Protocol [UP5082-CUSA27372_00-4596305568280539] v01.00
+[2026-12-11 15:05:24.717] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:05:24.726] [CatalogManager] Criando novo registro: The Callisto Protocol (Novo Índice: 97)
+[2026-12-11 15:05:24.738] [Agent] SUCESSO [GAME BASE] [SuperPSX]-The.Callisto.Protocol-CUSA27372-USA-Game-(9.00+)-PS4.pkg (receita=OK): PKG reconhecido como [GAME] e adicionado com o índice 000097.
+[2026-12-11 15:05:24.768] [Agent] Processando [UPDATE] Update v1.26...
+[2026-12-11 15:05:25.167] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/3-lfFMJADs_1n-SEDL-RLpZxZE3ZI2_D/) com origem=https://superpsx.com/dll-tcpps4/...
+[2026-12-11 15:05:26.814] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:05:31.842] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:05:33.370] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:05:34.902] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:05:37.439] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:05:37.979] [WebActionRecorder] Receita salva por referência MoCha='3-lfFMJADs_1n-SEDL-RLpZxZE3ZI2_D' (id=2bfa4365, origem='https://superpsx.com/dll-tcpps4/', passos=2).
+[2026-12-11 15:05:37.979] --------------------------------------------------
+[2026-12-11 15:05:37.980] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:05:37.980] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-tcpps4/"
+[2026-12-11 15:05:37.980] [CatalogManager] directUrl (Download PKG): "https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/Bu9Xq_PxkhDfcjMJTUb1E/CUSA27372_THE_CALLISTO_PROTOCOL_UPDATEv1.26_FXD_[FW900].pkg?token=HmzrDO_AczM6A2_2I2mSam5LzuLdewUH97PgHPoCkbA&expires=1797098737"
+[2026-12-11 15:05:37.980] [CatalogManager] fileName: "CUSA27372_THE_CALLISTO_PROTOCOL_UPDATEv1.26_FXD_[FW900].pkg"
+[2026-12-11 15:05:37.980] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:05:37.980] --------------------------------------------------
+[2026-12-11 15:05:37.980] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:05:37.980] [RemotePkgReader] URL Alvo: https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/Bu9Xq_PxkhDfcjMJTUb1E/CUSA27372_THE_CALLISTO_PROTOCOL_UPDATEv1.26_FXD_[FW900].pkg?token=HmzrDO_AczM6A2_2I2mSam5LzuLdewUH97PgHPoCkbA&expires=1797098737
+[2026-12-11 15:05:37.980] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:05:37.981] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:39.092] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:05:39.093] [RemotePkgReader] Header Content-Range: bytes 0-0/33067958272
+[2026-12-11 15:05:39.094] [RemotePkgReader] Tamanho obtido: 33067958272 bytes
+[2026-12-11 15:05:39.095] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:40.118] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:05:40.120] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:05:40.121] [RemotePkgReader] Entradas na tabela: 21
+[2026-12-11 15:05:40.126] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:40.835] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:41.756] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:42.525] [RemotePkgReader] SUCESSO! PKG: The Callisto Protocol™ [UP5082-CUSA27372_00-4596305568280539] v01.26
+[2026-12-11 15:05:42.526] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:05:42.529] [CatalogManager] Criando novo registro: The Callisto Protocol™ [UPDATE v01.26] (Novo Índice: 98)
+[2026-12-11 15:05:42.534] [Agent] SUCESSO [UPDATE] CUSA27372_THE_CALLISTO_PROTOCOL_UPDATEv1.26_FXD_[FW900].pkg (receita=OK): PKG reconhecido como [UPDATE] e adicionado com o índice 000098.
+[2026-12-11 15:05:42.560] [Agent] Processando [DLC] DLC...
+[2026-12-11 15:05:43.192] [Agent] [Mocha] Pasta detectada: '[SuperPSX]-The.Callisto.Protocol-CUSA27372-USA-DLCs-PS4_Fugazi' (8 arquivo(s), 8 PKG(s), 0 não-PKG ignorado(s)).
+[2026-12-11 15:05:43.271] [Agent] [Mocha-Pasta] Abrindo pasta (https://www.superpsx.com/go/mocha/W6b3z_CRqndjTzYLwnxmWwpnu6uOlpgk/) com origem=https://superpsx.com/dll-tcpps4/...
+[2026-12-11 15:05:44.200] [Agent] [Mocha-Pasta] (1/8) CUSA27372_THE_CALLISTO_PROTOCOL_CONTAGION_BUNDLE_DLC_FXD.pkg...
+[2026-12-11 15:05:44.224] [Agent] [Mocha-Pasta] Aguardando 5s antes do primeiro clique...
+[2026-12-11 15:05:49.253] [Agent] [Mocha-Pasta] Clique 1/3 (CUSA27372_THE_CALLISTO_PROTOCOL_CONTAGION_BUNDLE_DLC_FXD.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:05:50.787] [Agent] [Mocha-Pasta] Clique 2/3 (CUSA27372_THE_CALLISTO_PROTOCOL_CONTAGION_BUNDLE_DLC_FXD.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:05:52.333] [Agent] [Mocha-Pasta] Clique 3/3 (CUSA27372_THE_CALLISTO_PROTOCOL_CONTAGION_BUNDLE_DLC_FXD.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:05:54.893] [Agent] [Mocha-Pasta] Clique extra (1/2): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:05:55.419] [WebActionRecorder] Receita salva por referência MoCha='W6b3z_CRqndjTzYLwnxmWwpnu6uOlpgk#CUSA27372_THE_CALLISTO_PROTOCOL_CONTAGION_BUNDLE_DLC_FXD.pkg' (id=46e226a1, origem='https://superpsx.com/dll-tcpps4/', passos=2).
+[2026-12-11 15:05:55.421] --------------------------------------------------
+[2026-12-11 15:05:55.422] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:05:55.422] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-tcpps4/"
+[2026-12-11 15:05:55.422] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/q9seQzIHIVDbcifSum3xC/CUSA27372_THE_CALLISTO_PROTOCOL_CONTAGION_BUNDLE_DLC_FXD.pkg?token=2rUdRsHpyXckfxuXFVcPw0XtwhAxt3noe1_eyX_hFkw&expires=1797098754"
+[2026-12-11 15:05:55.422] [CatalogManager] fileName: "CUSA27372_THE_CALLISTO_PROTOCOL_CONTAGION_BUNDLE_DLC_FXD.pkg"
+[2026-12-11 15:05:55.422] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:05:55.422] --------------------------------------------------
+[2026-12-11 15:05:55.422] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:05:55.422] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/q9seQzIHIVDbcifSum3xC/CUSA27372_THE_CALLISTO_PROTOCOL_CONTAGION_BUNDLE_DLC_FXD.pkg?token=2rUdRsHpyXckfxuXFVcPw0XtwhAxt3noe1_eyX_hFkw&expires=1797098754
+[2026-12-11 15:05:55.422] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:05:55.423] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:56.604] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:05:56.605] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:05:56.606] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:05:56.607] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:56.981] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:05:56.982] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:05:56.982] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:05:56.984] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:57.262] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:57.630] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:05:58.145] [RemotePkgReader] SUCESSO! PKG: DLC 2: Contagion Bundle [UP5082-CUSA27372_00-9997443990371866] v01.00
+[2026-12-11 15:05:58.147] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:05:58.157] [CatalogManager] Criando novo registro: DLC 2: Contagion Bundle (Novo Índice: 99)
+[2026-12-11 15:05:58.168] [Agent] SUCESSO [DLC] CUSA27372_THE_CALLISTO_PROTOCOL_CONTAGION_BUNDLE_DLC_FXD.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000099.
+[2026-12-11 15:05:58.594] [Agent] [Mocha-Pasta] (2/8) CUSA27372_THE_CALLISTO_PROTOCOL_CONTRABAND_PACK_DLC_FXD.pkg...
+[2026-12-11 15:05:59.429] [Agent] [Mocha-Pasta] Clique (CUSA27372_THE_CALLISTO_PROTOCOL_CONTRABAND_PACK_DLC_FXD.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:06:00.466] [WebActionRecorder] Receita salva por referência MoCha='W6b3z_CRqndjTzYLwnxmWwpnu6uOlpgk#CUSA27372_THE_CALLISTO_PROTOCOL_CONTRABAND_PACK_DLC_FXD.pkg' (id=c20ff935, origem='https://superpsx.com/dll-tcpps4/', passos=2).
+[2026-12-11 15:06:00.468] --------------------------------------------------
+[2026-12-11 15:06:00.468] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:06:00.468] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-tcpps4/"
+[2026-12-11 15:06:00.468] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/5pvEpEGzAXwTdyMQbkp65/CUSA27372_THE_CALLISTO_PROTOCOL_CONTRABAND_PACK_DLC_FXD.pkg?token=VJWPTYWjULAMhDW6AoLsqLDT66xL0IZJzNGBlcpVjME&expires=1797098760"
+[2026-12-11 15:06:00.468] [CatalogManager] fileName: "CUSA27372_THE_CALLISTO_PROTOCOL_CONTRABAND_PACK_DLC_FXD.pkg"
+[2026-12-11 15:06:00.468] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:06:00.469] --------------------------------------------------
+[2026-12-11 15:06:00.469] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:06:00.469] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/5pvEpEGzAXwTdyMQbkp65/CUSA27372_THE_CALLISTO_PROTOCOL_CONTRABAND_PACK_DLC_FXD.pkg?token=VJWPTYWjULAMhDW6AoLsqLDT66xL0IZJzNGBlcpVjME&expires=1797098760
+[2026-12-11 15:06:00.469] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:06:00.470] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:00.903] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:06:00.904] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:06:00.905] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:06:00.908] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:02.133] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:06:02.135] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:06:02.136] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:06:02.138] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:02.443] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:02.748] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:03.263] [RemotePkgReader] SUCESSO! PKG: Contraband Pack [UP5082-CUSA27372_00-4292964811274873] v01.00
+[2026-12-11 15:06:03.264] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:06:03.274] [CatalogManager] Criando novo registro: Contraband Pack [DLC] (Novo Índice: 100)
+[2026-12-11 15:06:03.283] [Agent] SUCESSO [DLC] CUSA27372_THE_CALLISTO_PROTOCOL_CONTRABAND_PACK_DLC_FXD.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000100.
+[2026-12-11 15:06:03.706] [Agent] [Mocha-Pasta] (3/8) CUSA27372_THE_CALLISTO_PROTOCOL_FINAL_TRANSMISSION_DLC_FXD.pkg...
+[2026-12-11 15:06:04.154] [Agent] [Mocha-Pasta] Clique (CUSA27372_THE_CALLISTO_PROTOCOL_FINAL_TRANSMISSION_DLC_FXD.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:06:05.205] [WebActionRecorder] Receita salva por referência MoCha='W6b3z_CRqndjTzYLwnxmWwpnu6uOlpgk#CUSA27372_THE_CALLISTO_PROTOCOL_FINAL_TRANSMISSION_DLC_FXD.pkg' (id=866a30bc, origem='https://superpsx.com/dll-tcpps4/', passos=2).
+[2026-12-11 15:06:05.207] --------------------------------------------------
+[2026-12-11 15:06:05.207] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:06:05.207] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-tcpps4/"
+[2026-12-11 15:06:05.207] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/aaIaPY9W5jvrwKsH7prlS/CUSA27372_THE_CALLISTO_PROTOCOL_FINAL_TRANSMISSION_DLC_FXD.pkg?token=AT4DcVAf9Csh9gNRiGfwf9-qAA8Jya4P2fe2dPpCcsI&expires=1797098764"
+[2026-12-11 15:06:05.208] [CatalogManager] fileName: "CUSA27372_THE_CALLISTO_PROTOCOL_FINAL_TRANSMISSION_DLC_FXD.pkg"
+[2026-12-11 15:06:05.208] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:06:05.208] --------------------------------------------------
+[2026-12-11 15:06:05.208] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:06:05.208] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/aaIaPY9W5jvrwKsH7prlS/CUSA27372_THE_CALLISTO_PROTOCOL_FINAL_TRANSMISSION_DLC_FXD.pkg?token=AT4DcVAf9Csh9gNRiGfwf9-qAA8Jya4P2fe2dPpCcsI&expires=1797098764
+[2026-12-11 15:06:05.208] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:06:05.209] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:05.819] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:06:05.821] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:06:05.822] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:06:05.825] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:06.334] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:06:06.336] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:06:06.336] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:06:06.338] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:06.642] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:06.947] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:07.256] [RemotePkgReader] SUCESSO! PKG: Story DLC: Final Transmission [UP5082-CUSA27372_00-5659991707753271] v01.00
+[2026-12-11 15:06:07.258] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:06:07.269] [CatalogManager] Criando novo registro: Story DLC: Final Transmission (Novo Índice: 101)
+[2026-12-11 15:06:07.280] [Agent] SUCESSO [DLC] CUSA27372_THE_CALLISTO_PROTOCOL_FINAL_TRANSMISSION_DLC_FXD.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000101.
+[2026-12-11 15:06:07.707] [Agent] [Mocha-Pasta] (4/8) CUSA27372_THE_CALLISTO_PROTOCOL_OUTER_WAY_SKIN_DLC_FXD.pkg...
+[2026-12-11 15:06:08.148] [Agent] [Mocha-Pasta] Clique (CUSA27372_THE_CALLISTO_PROTOCOL_OUTER_WAY_SKIN_DLC_FXD.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:06:09.194] [WebActionRecorder] Receita salva por referência MoCha='W6b3z_CRqndjTzYLwnxmWwpnu6uOlpgk#CUSA27372_THE_CALLISTO_PROTOCOL_OUTER_WAY_SKIN_DLC_FXD.pkg' (id=526674c7, origem='https://superpsx.com/dll-tcpps4/', passos=2).
+[2026-12-11 15:06:09.196] --------------------------------------------------
+[2026-12-11 15:06:09.197] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:06:09.197] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-tcpps4/"
+[2026-12-11 15:06:09.197] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/v3kO7i6RZL_whQlvlui8W/CUSA27372_THE_CALLISTO_PROTOCOL_OUTER_WAY_SKIN_DLC_FXD.pkg?token=ucdh6Pv9Y0dRgA5pMH2d4kW4qSrvwGIC-GZKQI0rtYU&expires=1797098768"
+[2026-12-11 15:06:09.197] [CatalogManager] fileName: "CUSA27372_THE_CALLISTO_PROTOCOL_OUTER_WAY_SKIN_DLC_FXD.pkg"
+[2026-12-11 15:06:09.197] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:06:09.197] --------------------------------------------------
+[2026-12-11 15:06:09.197] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:06:09.198] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/v3kO7i6RZL_whQlvlui8W/CUSA27372_THE_CALLISTO_PROTOCOL_OUTER_WAY_SKIN_DLC_FXD.pkg?token=ucdh6Pv9Y0dRgA5pMH2d4kW4qSrvwGIC-GZKQI0rtYU&expires=1797098768
+[2026-12-11 15:06:09.198] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:06:09.199] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:10.517] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:06:10.518] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:06:10.518] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:06:10.519] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:11.041] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:06:11.042] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:06:11.042] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:06:11.043] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:11.456] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:11.761] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:12.212] [RemotePkgReader] SUCESSO! PKG: Outer Way Skin [UP5082-CUSA27372_00-0134102072055515] v01.00
+[2026-12-11 15:06:12.214] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:06:12.222] [CatalogManager] Criando novo registro: Outer Way Skin [DLC] (Novo Índice: 102)
+[2026-12-11 15:06:12.232] [Agent] SUCESSO [DLC] CUSA27372_THE_CALLISTO_PROTOCOL_OUTER_WAY_SKIN_DLC_FXD.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000102.
+[2026-12-11 15:06:12.656] [Agent] [Mocha-Pasta] (5/8) CUSA27372_THE_CALLISTO_PROTOCOL_RETRO_PRISONER_SKIN_DLC_FXD.pkg...
+[2026-12-11 15:06:13.098] [Agent] [Mocha-Pasta] Clique (CUSA27372_THE_CALLISTO_PROTOCOL_RETRO_PRISONER_SKIN_DLC_FXD.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:06:14.139] [WebActionRecorder] Receita salva por referência MoCha='W6b3z_CRqndjTzYLwnxmWwpnu6uOlpgk#CUSA27372_THE_CALLISTO_PROTOCOL_RETRO_PRISONER_SKIN_DLC_FXD.pkg' (id=d7ed0570, origem='https://superpsx.com/dll-tcpps4/', passos=2).
+[2026-12-11 15:06:14.141] --------------------------------------------------
+[2026-12-11 15:06:14.141] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:06:14.141] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-tcpps4/"
+[2026-12-11 15:06:14.141] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/6Q9oVHuUQ7-uTbLTdQMtb/CUSA27372_THE_CALLISTO_PROTOCOL_RETRO_PRISONER_SKIN_DLC_FXD.pkg?token=QKGFleMeZe89xrBaDvXWJdL1Rh5pazDrxr7FJumTywo&expires=1797098773"
+[2026-12-11 15:06:14.141] [CatalogManager] fileName: "CUSA27372_THE_CALLISTO_PROTOCOL_RETRO_PRISONER_SKIN_DLC_FXD.pkg"
+[2026-12-11 15:06:14.142] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:06:14.142] --------------------------------------------------
+[2026-12-11 15:06:14.142] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:06:14.142] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/6Q9oVHuUQ7-uTbLTdQMtb/CUSA27372_THE_CALLISTO_PROTOCOL_RETRO_PRISONER_SKIN_DLC_FXD.pkg?token=QKGFleMeZe89xrBaDvXWJdL1Rh5pazDrxr7FJumTywo&expires=1797098773
+[2026-12-11 15:06:14.142] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:06:14.143] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:14.526] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:06:14.527] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:06:14.527] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:06:14.528] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:15.036] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:06:15.038] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:06:15.039] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:06:15.041] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:15.344] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:15.587] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:16.063] [RemotePkgReader] SUCESSO! PKG: Retro Prisoner Skin [UP5082-CUSA27372_00-6544898124170175] v01.00
+[2026-12-11 15:06:16.065] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:06:16.076] [CatalogManager] Criando novo registro: Retro Prisoner Skin [DLC] (Novo Índice: 103)
+[2026-12-11 15:06:16.086] [Agent] SUCESSO [DLC] CUSA27372_THE_CALLISTO_PROTOCOL_RETRO_PRISONER_SKIN_DLC_FXD.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000103.
+[2026-12-11 15:06:16.509] [Agent] [Mocha-Pasta] (6/8) CUSA27372_THE_CALLISTO_PROTOCOL_RIOT_BUNDLE_DLC_FXD.pkg...
+[2026-12-11 15:06:16.946] [Agent] [Mocha-Pasta] Clique (CUSA27372_THE_CALLISTO_PROTOCOL_RIOT_BUNDLE_DLC_FXD.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:06:17.990] [WebActionRecorder] Receita salva por referência MoCha='W6b3z_CRqndjTzYLwnxmWwpnu6uOlpgk#CUSA27372_THE_CALLISTO_PROTOCOL_RIOT_BUNDLE_DLC_FXD.pkg' (id=98fffded, origem='https://superpsx.com/dll-tcpps4/', passos=2).
+[2026-12-11 15:06:17.991] --------------------------------------------------
+[2026-12-11 15:06:17.991] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:06:17.992] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-tcpps4/"
+[2026-12-11 15:06:17.992] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/_oEu6ldWz6MkTihg4slWU/CUSA27372_THE_CALLISTO_PROTOCOL_RIOT_BUNDLE_DLC_FXD.pkg?token=VeM5MXB10tG6abGL6yMGLm_hthPr4esj5hC1szspBj4&expires=1797098777"
+[2026-12-11 15:06:17.992] [CatalogManager] fileName: "CUSA27372_THE_CALLISTO_PROTOCOL_RIOT_BUNDLE_DLC_FXD.pkg"
+[2026-12-11 15:06:17.992] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:06:17.992] --------------------------------------------------
+[2026-12-11 15:06:17.992] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:06:17.992] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/_oEu6ldWz6MkTihg4slWU/CUSA27372_THE_CALLISTO_PROTOCOL_RIOT_BUNDLE_DLC_FXD.pkg?token=VeM5MXB10tG6abGL6yMGLm_hthPr4esj5hC1szspBj4&expires=1797098777
+[2026-12-11 15:06:17.993] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:06:17.994] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:18.824] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:06:18.827] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:06:18.829] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:06:18.832] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:20.054] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:06:20.056] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:06:20.057] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:06:20.059] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:20.770] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:21.488] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:22.409] [RemotePkgReader] SUCESSO! PKG: DLC 3: Riot Bundle [UP5082-CUSA27372_00-4178162723960097] v01.00
+[2026-12-11 15:06:22.410] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:06:22.417] [CatalogManager] Criando novo registro: DLC 3: Riot Bundle (Novo Índice: 104)
+[2026-12-11 15:06:22.431] [Agent] SUCESSO [DLC] CUSA27372_THE_CALLISTO_PROTOCOL_RIOT_BUNDLE_DLC_FXD.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000104.
+[2026-12-11 15:06:22.853] [Agent] [Mocha-Pasta] (7/8) CUSA27372_THE_CALLISTO_PROTOCOL_SEASON_PASS_DLC_FXD.pkg...
+[2026-12-11 15:06:23.298] [Agent] [Mocha-Pasta] Clique (CUSA27372_THE_CALLISTO_PROTOCOL_SEASON_PASS_DLC_FXD.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:06:24.352] [WebActionRecorder] Receita salva por referência MoCha='W6b3z_CRqndjTzYLwnxmWwpnu6uOlpgk#CUSA27372_THE_CALLISTO_PROTOCOL_SEASON_PASS_DLC_FXD.pkg' (id=a83c2a60, origem='https://superpsx.com/dll-tcpps4/', passos=2).
+[2026-12-11 15:06:24.354] --------------------------------------------------
+[2026-12-11 15:06:24.354] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:06:24.354] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-tcpps4/"
+[2026-12-11 15:06:24.355] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/H2BG5ziHSVFNAcEKJnFiE/CUSA27372_THE_CALLISTO_PROTOCOL_SEASON_PASS_DLC_FXD.pkg?token=DcfMD4zqOuJ2BuFOCEdeTyFkUgnDoPLAATfThglqJwU&expires=1797098783"
+[2026-12-11 15:06:24.355] [CatalogManager] fileName: "CUSA27372_THE_CALLISTO_PROTOCOL_SEASON_PASS_DLC_FXD.pkg"
+[2026-12-11 15:06:24.355] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:06:24.355] --------------------------------------------------
+[2026-12-11 15:06:24.355] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:06:24.356] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/H2BG5ziHSVFNAcEKJnFiE/CUSA27372_THE_CALLISTO_PROTOCOL_SEASON_PASS_DLC_FXD.pkg?token=DcfMD4zqOuJ2BuFOCEdeTyFkUgnDoPLAATfThglqJwU&expires=1797098783
+[2026-12-11 15:06:24.356] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:06:24.357] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:25.378] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:06:25.379] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:06:25.380] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:06:25.381] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:25.995] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:06:25.998] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:06:25.999] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:06:26.001] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:26.507] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:26.813] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:27.266] [RemotePkgReader] SUCESSO! PKG: Season Pass [UP5082-CUSA27372_00-1155365393429706] v01.00
+[2026-12-11 15:06:27.267] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:06:27.276] [CatalogManager] Criando novo registro: Season Pass [DLC] (Novo Índice: 105)
+[2026-12-11 15:06:27.289] [Agent] SUCESSO [DLC] CUSA27372_THE_CALLISTO_PROTOCOL_SEASON_PASS_DLC_FXD.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000105.
+[2026-12-11 15:06:27.712] [Agent] [Mocha-Pasta] (8/8) CUSA27372_THE_CALLISTO_PROTOCOL_UJC_CHAPEL_SKIN_DLC_FXD.pkg...
+[2026-12-11 15:06:28.146] [Agent] [Mocha-Pasta] Clique (CUSA27372_THE_CALLISTO_PROTOCOL_UJC_CHAPEL_SKIN_DLC_FXD.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:06:29.198] [WebActionRecorder] Receita salva por referência MoCha='W6b3z_CRqndjTzYLwnxmWwpnu6uOlpgk#CUSA27372_THE_CALLISTO_PROTOCOL_UJC_CHAPEL_SKIN_DLC_FXD.pkg' (id=6cfc90c2, origem='https://superpsx.com/dll-tcpps4/', passos=2).
+[2026-12-11 15:06:29.200] --------------------------------------------------
+[2026-12-11 15:06:29.200] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:06:29.200] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-tcpps4/"
+[2026-12-11 15:06:29.200] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/4xNI3xOPELQQG27M3tOCl/CUSA27372_THE_CALLISTO_PROTOCOL_UJC_CHAPEL_SKIN_DLC_FXD.pkg?token=9QZvNlF64EzJXXRbs1Sv0XmfD2qHsW7ngQFhYTKfQUM&expires=1797098788"
+[2026-12-11 15:06:29.201] [CatalogManager] fileName: "CUSA27372_THE_CALLISTO_PROTOCOL_UJC_CHAPEL_SKIN_DLC_FXD.pkg"
+[2026-12-11 15:06:29.201] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:06:29.201] --------------------------------------------------
+[2026-12-11 15:06:29.201] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:06:29.201] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/4xNI3xOPELQQG27M3tOCl/CUSA27372_THE_CALLISTO_PROTOCOL_UJC_CHAPEL_SKIN_DLC_FXD.pkg?token=9QZvNlF64EzJXXRbs1Sv0XmfD2qHsW7ngQFhYTKfQUM&expires=1797098788
+[2026-12-11 15:06:29.201] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:06:29.202] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:29.578] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:06:29.580] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:06:29.581] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:06:29.582] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:30.912] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:06:30.914] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:06:30.915] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:06:30.919] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:31.525] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:32.242] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:33.164] [RemotePkgReader] SUCESSO! PKG: UJC Chapel Skin [UP5082-CUSA27372_00-9147957082140254] v01.00
+[2026-12-11 15:06:33.166] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:06:33.174] [CatalogManager] Criando novo registro: UJC Chapel Skin [DLC] (Novo Índice: 106)
+[2026-12-11 15:06:33.188] [Agent] SUCESSO [DLC] CUSA27372_THE_CALLISTO_PROTOCOL_UJC_CHAPEL_SKIN_DLC_FXD.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000106.
+[2026-12-11 15:06:33.631] [Agent] ---- [18/20] Middle Earth Shadow of War Definitive Edition PS4 ----
+[2026-12-11 15:06:33.650] [Agent] Abrindo post: https://www.superpsx.com/mesowpp/
+[2026-12-11 15:06:34.644] [Agent] Inspecionando página de links: https://superpsx.com/dll-meswdeps4/
+[2026-12-11 15:06:35.522] [Agent] Versão selecionada (única): CUSA04408 – USA | Origem: https://superpsx.com/dll-meswdeps4/
+[2026-12-11 15:06:35.539] [Agent] Ordem de captura (3): GAME BASE: Game -> UPDATE: Update v1.18 -> DLC: DLC
+[2026-12-11 15:06:35.565] [Agent] Processando [GAME BASE] Game...
+[2026-12-11 15:06:35.928] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/eobSbbRDwNja8JGgYvL_QU8Yx0WCpDny/) com origem=https://superpsx.com/dll-meswdeps4/...
+[2026-12-11 15:06:37.576] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:06:42.601] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:06:44.122] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:06:45.652] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:06:48.215] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:06:48.263] [WebActionRecorder] Receita salva por referência MoCha='eobSbbRDwNja8JGgYvL_QU8Yx0WCpDny' (id=b782f590, origem='https://superpsx.com/dll-meswdeps4/', passos=2).
+[2026-12-11 15:06:48.264] --------------------------------------------------
+[2026-12-11 15:06:48.264] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:06:48.264] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-meswdeps4/"
+[2026-12-11 15:06:48.264] [CatalogManager] directUrl (Download PKG): "https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/Oc487XlzcBKptyR-z-_3a/[SuperPSX.com]-ME.Shadow.of.War.DE-CUSA04408-Game-PS4.pkg?token=VTQ1ynFVN2h7XLu5EwE-orNzALlUEOU3-35nC9x40C0&expires=1797098808"
+[2026-12-11 15:06:48.264] [CatalogManager] fileName: "[SuperPSX.com]-ME.Shadow.of.War.DE-CUSA04408-Game-PS4.pkg"
+[2026-12-11 15:06:48.265] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:06:48.265] --------------------------------------------------
+[2026-12-11 15:06:48.265] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:06:48.265] [RemotePkgReader] URL Alvo: https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/Oc487XlzcBKptyR-z-_3a/[SuperPSX.com]-ME.Shadow.of.War.DE-CUSA04408-Game-PS4.pkg?token=VTQ1ynFVN2h7XLu5EwE-orNzALlUEOU3-35nC9x40C0&expires=1797098808
+[2026-12-11 15:06:48.265] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:06:48.266] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:49.339] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:06:49.340] [RemotePkgReader] Header Content-Range: bytes 0-0/38885720064
+[2026-12-11 15:06:49.341] [RemotePkgReader] Tamanho obtido: 38885720064 bytes
+[2026-12-11 15:06:49.342] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:50.057] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:06:50.058] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:06:50.058] [RemotePkgReader] Entradas na tabela: 39
+[2026-12-11 15:06:50.059] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:50.366] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:50.675] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:06:51.593] [RemotePkgReader] SUCESSO! PKG: Middle-earth™: Shadow of War™ [UP1018-CUSA04408_00-SHADOWOFMORDOR02] v01.00
+[2026-12-11 15:06:51.594] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:06:51.601] [CatalogManager] Criando novo registro: Middle-earth™: Shadow of War™ (Novo Índice: 107)
+[2026-12-11 15:06:51.610] [Agent] SUCESSO [GAME BASE] [SuperPSX.com]-ME.Shadow.of.War.DE-CUSA04408-Game-PS4.pkg (receita=OK): PKG reconhecido como [GAME] e adicionado com o índice 000107.
+[2026-12-11 15:06:51.636] [Agent] Processando [UPDATE] Update v1.18...
+[2026-12-11 15:06:52.005] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/gmH1M8VNtcJ6vrLn5TwZ6MOxUobMGhdk/) com origem=https://superpsx.com/dll-meswdeps4/...
+[2026-12-11 15:06:54.845] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:06:59.874] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:07:01.401] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:07:02.932] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:07:05.464] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:07:06.006] [WebActionRecorder] Receita salva por referência MoCha='gmH1M8VNtcJ6vrLn5TwZ6MOxUobMGhdk' (id=673335e1, origem='https://superpsx.com/dll-meswdeps4/', passos=2).
+[2026-12-11 15:07:06.006] --------------------------------------------------
+[2026-12-11 15:07:06.006] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:07:06.007] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-meswdeps4/"
+[2026-12-11 15:07:06.007] [CatalogManager] directUrl (Download PKG): "https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/yhMoqiOZx9g1nJQp6xCIX/[SuperPSX.com]-ME.Shadow.of.War.DE-CUSA04408-Update-v1.18-PS4.pkg?token=6SPYEN8P8FzU0XFzlNSpAFcH6AorCTcJxnLJs9B4Lk0&expires=1797098825"
+[2026-12-11 15:07:06.007] [CatalogManager] fileName: "[SuperPSX.com]-ME.Shadow.of.War.DE-CUSA04408-Update-v1.18-PS4.pkg"
+[2026-12-11 15:07:06.007] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:07:06.007] --------------------------------------------------
+[2026-12-11 15:07:06.007] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:07:06.008] [RemotePkgReader] URL Alvo: https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/yhMoqiOZx9g1nJQp6xCIX/[SuperPSX.com]-ME.Shadow.of.War.DE-CUSA04408-Update-v1.18-PS4.pkg?token=6SPYEN8P8FzU0XFzlNSpAFcH6AorCTcJxnLJs9B4Lk0&expires=1797098825
+[2026-12-11 15:07:06.008] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:07:06.009] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:06.855] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:07:06.857] [RemotePkgReader] Header Content-Range: bytes 0-0/17656053760
+[2026-12-11 15:07:06.858] [RemotePkgReader] Tamanho obtido: 17656053760 bytes
+[2026-12-11 15:07:06.861] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:07.569] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:07:07.571] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:07:07.572] [RemotePkgReader] Entradas na tabela: 16
+[2026-12-11 15:07:07.575] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:07.783] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:07.975] [RemotePkgReader] SUCESSO! PKG: Middle-earth™: Shadow of War™ [UP1018-CUSA04408_00-SHADOWOFMORDOR02] v01.18
+[2026-12-11 15:07:07.977] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:07:07.990] [CatalogManager] Criando novo registro: Middle-earth™: Shadow of War™ [UPDATE v01.18] (Novo Índice: 108)
+[2026-12-11 15:07:08.000] [Agent] SUCESSO [UPDATE] [SuperPSX.com]-ME.Shadow.of.War.DE-CUSA04408-Update-v1.18-PS4.pkg (receita=OK): PKG reconhecido como [UPDATE] e adicionado com o índice 000108.
+[2026-12-11 15:07:08.028] [Agent] Processando [DLC] DLC...
+[2026-12-11 15:07:08.799] [Agent] [Mocha] Pasta detectada: '[SuperPSX.com]-Middle.Earth.Shadow.of.War.Definitive.Edition.DLC-CUSA04408' (5 arquivo(s), 5 PKG(s), 0 não-PKG ignorado(s)).
+[2026-12-11 15:07:08.856] [Agent] [Mocha-Pasta] Abrindo pasta (https://www.superpsx.com/go/mocha/VR5TNeN5R8mATgXVy6KRqwnZ_dv8k5aH/) com origem=https://superpsx.com/dll-meswdeps4/...
+[2026-12-11 15:07:09.782] [Agent] [Mocha-Pasta] (1/5) UP1018-CUSA04408_00-BLADEOFGALADRIEL-A0000-V0100.pkg...
+[2026-12-11 15:07:09.802] [Agent] [Mocha-Pasta] Aguardando 5s antes do primeiro clique...
+[2026-12-11 15:07:14.832] [Agent] [Mocha-Pasta] Clique 1/3 (UP1018-CUSA04408_00-BLADEOFGALADRIEL-A0000-V0100.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:07:16.363] [Agent] [Mocha-Pasta] Clique 2/3 (UP1018-CUSA04408_00-BLADEOFGALADRIEL-A0000-V0100.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:07:17.896] [Agent] [Mocha-Pasta] Clique 3/3 (UP1018-CUSA04408_00-BLADEOFGALADRIEL-A0000-V0100.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:07:20.472] [Agent] [Mocha-Pasta] Clique extra (1/2): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:07:21.004] [WebActionRecorder] Receita salva por referência MoCha='VR5TNeN5R8mATgXVy6KRqwnZ_dv8k5aH#UP1018-CUSA04408_00-BLADEOFGALADRIEL-A0000-V0100.pkg' (id=9a4882be, origem='https://superpsx.com/dll-meswdeps4/', passos=2).
+[2026-12-11 15:07:21.005] --------------------------------------------------
+[2026-12-11 15:07:21.005] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:07:21.005] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-meswdeps4/"
+[2026-12-11 15:07:21.006] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/fRWGfpVPExxBRgBO5oHKC/UP1018-CUSA04408_00-BLADEOFGALADRIEL-A0000-V0100.pkg?token=N54JAcgfnxiCNr3gqVwCHjeRBlzpqMv8dtq4j9u-Qeo&expires=1797098840"
+[2026-12-11 15:07:21.006] [CatalogManager] fileName: "UP1018-CUSA04408_00-BLADEOFGALADRIEL-A0000-V0100.pkg"
+[2026-12-11 15:07:21.006] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:07:21.006] --------------------------------------------------
+[2026-12-11 15:07:21.006] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:07:21.006] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/fRWGfpVPExxBRgBO5oHKC/UP1018-CUSA04408_00-BLADEOFGALADRIEL-A0000-V0100.pkg?token=N54JAcgfnxiCNr3gqVwCHjeRBlzpqMv8dtq4j9u-Qeo&expires=1797098840
+[2026-12-11 15:07:21.006] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:07:21.011] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:21.873] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:07:21.874] [RemotePkgReader] Header Content-Range: bytes 0-0/1273495552
+[2026-12-11 15:07:21.874] [RemotePkgReader] Tamanho obtido: 1273495552 bytes
+[2026-12-11 15:07:21.875] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:22.313] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:07:22.314] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:07:22.314] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:07:22.314] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:22.621] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:22.932] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:24.003] [RemotePkgReader] SUCESSO! PKG: The Blade of Galadriel Story Expansion [UP1018-CUSA04408_00-BLADEOFGALADRIEL] v01.00
+[2026-12-11 15:07:24.004] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:07:24.012] [CatalogManager] Criando novo registro: The Blade of Galadriel Story Expansion [DLC] (Novo Índice: 109)
+[2026-12-11 15:07:24.025] [Agent] SUCESSO [DLC] UP1018-CUSA04408_00-BLADEOFGALADRIEL-A0000-V0100.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000109.
+[2026-12-11 15:07:24.448] [Agent] [Mocha-Pasta] (2/5) UP1018-CUSA04408_00-DEFINITIVEMORDOR-A0000-V0100.pkg...
+[2026-12-11 15:07:25.291] [Agent] [Mocha-Pasta] Clique (UP1018-CUSA04408_00-DEFINITIVEMORDOR-A0000-V0100.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:07:26.340] [WebActionRecorder] Receita salva por referência MoCha='VR5TNeN5R8mATgXVy6KRqwnZ_dv8k5aH#UP1018-CUSA04408_00-DEFINITIVEMORDOR-A0000-V0100.pkg' (id=07dd04b0, origem='https://superpsx.com/dll-meswdeps4/', passos=2).
+[2026-12-11 15:07:26.342] --------------------------------------------------
+[2026-12-11 15:07:26.342] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:07:26.342] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-meswdeps4/"
+[2026-12-11 15:07:26.342] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/AJY7bn2E56RXqxHopMjB9/UP1018-CUSA04408_00-DEFINITIVEMORDOR-A0000-V0100.pkg?token=5Dw1TdMCJJeBx4QcJIojGcaEO5-ApdaFYD7yfkrm3AA&expires=1797098845"
+[2026-12-11 15:07:26.342] [CatalogManager] fileName: "UP1018-CUSA04408_00-DEFINITIVEMORDOR-A0000-V0100.pkg"
+[2026-12-11 15:07:26.343] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:07:26.343] --------------------------------------------------
+[2026-12-11 15:07:26.343] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:07:26.343] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/AJY7bn2E56RXqxHopMjB9/UP1018-CUSA04408_00-DEFINITIVEMORDOR-A0000-V0100.pkg?token=5Dw1TdMCJJeBx4QcJIojGcaEO5-ApdaFYD7yfkrm3AA&expires=1797098845
+[2026-12-11 15:07:26.343] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:07:26.344] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:26.820] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:07:26.822] [RemotePkgReader] Header Content-Range: bytes 0-0/1638400
+[2026-12-11 15:07:26.823] [RemotePkgReader] Tamanho obtido: 1638400 bytes
+[2026-12-11 15:07:26.826] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:27.742] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:07:27.744] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:07:27.744] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:07:27.747] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:28.767] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:29.178] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:30.388] [RemotePkgReader] SUCESSO! PKG: Middle-earth™: Shadow of War™ Definitive Edition [UP1018-CUSA04408_00-DEFINITIVEMORDOR] v01.00
+[2026-12-11 15:07:30.389] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:07:30.398] [CatalogManager] Criando novo registro: Middle-earth™: Shadow of War™ Definitive Edition [DLC] (Novo Índice: 110)
+[2026-12-11 15:07:30.408] [Agent] SUCESSO [DLC] UP1018-CUSA04408_00-DEFINITIVEMORDOR-A0000-V0100.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000110.
+[2026-12-11 15:07:30.829] [Agent] [Mocha-Pasta] (3/5) UP1018-CUSA04408_00-LITHLAD000000001-A0000-V0100.pkg...
+[2026-12-11 15:07:31.261] [Agent] [Mocha-Pasta] Clique (UP1018-CUSA04408_00-LITHLAD000000001-A0000-V0100.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:07:32.317] [WebActionRecorder] Receita salva por referência MoCha='VR5TNeN5R8mATgXVy6KRqwnZ_dv8k5aH#UP1018-CUSA04408_00-LITHLAD000000001-A0000-V0100.pkg' (id=8c5bc9f0, origem='https://superpsx.com/dll-meswdeps4/', passos=2).
+[2026-12-11 15:07:32.318] --------------------------------------------------
+[2026-12-11 15:07:32.318] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:07:32.318] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-meswdeps4/"
+[2026-12-11 15:07:32.318] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/U7gIACjXyfm85rn-2lV7P/UP1018-CUSA04408_00-LITHLAD000000001-A0000-V0100.pkg?token=eEeNulYcFbwhl8S3NqLre3NWspVYS8oIJJCGHW2mFzg&expires=1797098851"
+[2026-12-11 15:07:32.319] [CatalogManager] fileName: "UP1018-CUSA04408_00-LITHLAD000000001-A0000-V0100.pkg"
+[2026-12-11 15:07:32.319] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:07:32.319] --------------------------------------------------
+[2026-12-11 15:07:32.319] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:07:32.319] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/U7gIACjXyfm85rn-2lV7P/UP1018-CUSA04408_00-LITHLAD000000001-A0000-V0100.pkg?token=eEeNulYcFbwhl8S3NqLre3NWspVYS8oIJJCGHW2mFzg&expires=1797098851
+[2026-12-11 15:07:32.319] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:07:32.320] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:32.759] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:07:32.761] [RemotePkgReader] Header Content-Range: bytes 0-0/1259536384
+[2026-12-11 15:07:32.762] [RemotePkgReader] Tamanho obtido: 1259536384 bytes
+[2026-12-11 15:07:32.765] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:33.989] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:07:33.991] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:07:33.991] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:07:33.994] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:34.403] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:34.809] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:36.185] [RemotePkgReader] SUCESSO! PKG: The Desolation of Mordor Story Expansion [UP1018-CUSA04408_00-LITHLAD000000001] v01.00
+[2026-12-11 15:07:36.185] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:07:36.189] [CatalogManager] Criando novo registro: The Desolation of Mordor Story Expansion [DLC] (Novo Índice: 111)
+[2026-12-11 15:07:36.199] [Agent] SUCESSO [DLC] UP1018-CUSA04408_00-LITHLAD000000001-A0000-V0100.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000111.
+[2026-12-11 15:07:36.620] [Agent] [Mocha-Pasta] (4/5) UP1018-CUSA04408_00-TRIBEBLACKGUARD1-A0000-V0100.pkg...
+[2026-12-11 15:07:37.048] [Agent] [Mocha-Pasta] Clique (UP1018-CUSA04408_00-TRIBEBLACKGUARD1-A0000-V0100.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:07:38.091] [WebActionRecorder] Receita salva por referência MoCha='VR5TNeN5R8mATgXVy6KRqwnZ_dv8k5aH#UP1018-CUSA04408_00-TRIBEBLACKGUARD1-A0000-V0100.pkg' (id=0824c2a4, origem='https://superpsx.com/dll-meswdeps4/', passos=2).
+[2026-12-11 15:07:38.092] --------------------------------------------------
+[2026-12-11 15:07:38.093] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:07:38.093] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-meswdeps4/"
+[2026-12-11 15:07:38.093] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/tqHo5zshygsCBXHlSHWgc/UP1018-CUSA04408_00-TRIBEBLACKGUARD1-A0000-V0100.pkg?token=1CVaWEv_78jr0zv-bzhPbo1A4IK4RTSaXUMJtvbwM2g&expires=1797098857"
+[2026-12-11 15:07:38.093] [CatalogManager] fileName: "UP1018-CUSA04408_00-TRIBEBLACKGUARD1-A0000-V0100.pkg"
+[2026-12-11 15:07:38.093] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:07:38.094] --------------------------------------------------
+[2026-12-11 15:07:38.094] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:07:38.094] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/tqHo5zshygsCBXHlSHWgc/UP1018-CUSA04408_00-TRIBEBLACKGUARD1-A0000-V0100.pkg?token=1CVaWEv_78jr0zv-bzhPbo1A4IK4RTSaXUMJtvbwM2g&expires=1797098857
+[2026-12-11 15:07:38.094] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:07:38.095] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:38.494] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:07:38.495] [RemotePkgReader] Header Content-Range: bytes 0-0/1638400
+[2026-12-11 15:07:38.496] [RemotePkgReader] Tamanho obtido: 1638400 bytes
+[2026-12-11 15:07:38.497] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:39.520] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:07:39.522] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:07:39.522] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:07:39.523] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:39.808] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:40.135] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:41.573] [RemotePkgReader] SUCESSO! PKG: Outlaw Tribe Nemesis Expansion [UP1018-CUSA04408_00-TRIBEBLACKGUARD1] v01.00
+[2026-12-11 15:07:41.575] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:07:41.587] [CatalogManager] Criando novo registro: Outlaw Tribe Nemesis Expansion [DLC] (Novo Índice: 112)
+[2026-12-11 15:07:41.597] [Agent] SUCESSO [DLC] UP1018-CUSA04408_00-TRIBEBLACKGUARD1-A0000-V0100.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000112.
+[2026-12-11 15:07:42.021] [Agent] [Mocha-Pasta] (5/5) UP1018-CUSA04408_00-TRIBESLAUGHTER01-A0000-V0100.pkg...
+[2026-12-11 15:07:42.463] [Agent] [Mocha-Pasta] Clique (UP1018-CUSA04408_00-TRIBESLAUGHTER01-A0000-V0100.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:07:43.508] [WebActionRecorder] Receita salva por referência MoCha='VR5TNeN5R8mATgXVy6KRqwnZ_dv8k5aH#UP1018-CUSA04408_00-TRIBESLAUGHTER01-A0000-V0100.pkg' (id=736c3f26, origem='https://superpsx.com/dll-meswdeps4/', passos=2).
+[2026-12-11 15:07:43.510] --------------------------------------------------
+[2026-12-11 15:07:43.510] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:07:43.511] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-meswdeps4/"
+[2026-12-11 15:07:43.511] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/WAR6ZNgoG-beSYI8ej2yl/UP1018-CUSA04408_00-TRIBESLAUGHTER01-A0000-V0100.pkg?token=14Vt8vWEH9ORoLzQ8oac4BpnPYMaz-d00Hw1sefmMrI&expires=1797098862"
+[2026-12-11 15:07:43.511] [CatalogManager] fileName: "UP1018-CUSA04408_00-TRIBESLAUGHTER01-A0000-V0100.pkg"
+[2026-12-11 15:07:43.511] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:07:43.511] --------------------------------------------------
+[2026-12-11 15:07:43.512] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:07:43.512] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/WAR6ZNgoG-beSYI8ej2yl/UP1018-CUSA04408_00-TRIBESLAUGHTER01-A0000-V0100.pkg?token=14Vt8vWEH9ORoLzQ8oac4BpnPYMaz-d00Hw1sefmMrI&expires=1797098862
+[2026-12-11 15:07:43.512] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:07:43.513] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:43.921] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:07:43.923] [RemotePkgReader] Header Content-Range: bytes 0-0/1638400
+[2026-12-11 15:07:43.924] [RemotePkgReader] Tamanho obtido: 1638400 bytes
+[2026-12-11 15:07:43.927] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:44.435] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:07:44.436] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:07:44.437] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:07:44.441] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:44.845] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:45.151] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:07:46.444] [RemotePkgReader] SUCESSO! PKG: Slaughter Tribe Nemesis Expansion [UP1018-CUSA04408_00-TRIBESLAUGHTER01] v01.00
+[2026-12-11 15:07:46.445] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:07:46.448] [CatalogManager] Criando novo registro: Slaughter Tribe Nemesis Expansion [DLC] (Novo Índice: 113)
+[2026-12-11 15:07:46.457] [Agent] SUCESSO [DLC] UP1018-CUSA04408_00-TRIBESLAUGHTER01-A0000-V0100.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000113.
+[2026-12-11 15:07:46.906] [Agent] ---- [19/20] Stranger of Paradise Final Fantasy Origin PS4 ----
+[2026-12-11 15:07:46.924] [Agent] Abrindo post: https://www.superpsx.com/sopffo22ps/
+[2026-12-11 15:07:47.899] [Agent] Inspecionando página de links: https://superpsx.com/dll-sopffops4/
+[2026-12-11 15:07:49.181] [Agent] Versão selecionada (única): CUSA29579 – EUR | Origem: https://superpsx.com/dll-sopffops4/
+[2026-12-11 15:07:49.199] [Agent] Ordem de captura (2): GAME BASE: Game -> UPDATE: Update v1.32
+[2026-12-11 15:07:49.223] [Agent] Processando [GAME BASE] Game...
+[2026-12-11 15:07:49.661] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/e6t8qxNf3DAzYm_uMlsD3fNfThdc251a/) com origem=https://superpsx.com/dll-sopffops4/...
+[2026-12-11 15:07:51.304] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:07:56.334] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:07:57.867] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:07:59.401] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:08:01.939] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:08:01.984] [WebActionRecorder] Receita salva por referência MoCha='e6t8qxNf3DAzYm_uMlsD3fNfThdc251a' (id=9d747bfb, origem='https://superpsx.com/dll-sopffops4/', passos=2).
+[2026-12-11 15:08:01.985] --------------------------------------------------
+[2026-12-11 15:08:01.985] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:08:01.985] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-sopffops4/"
+[2026-12-11 15:08:01.985] [CatalogManager] directUrl (Download PKG): "https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/DfgK6zhtSckEtB-iXj75p/[SuperPSX]-Stranger.of.Paradise.FFO-CUSA29579-EUR-Game-(9.00%2B)-PS4.pkg?token=IOmsNhLeWTU0I10FG3WuDaIUDTGl3ufeSrLrRoyR09c&expires=1797098881"
+[2026-12-11 15:08:01.985] [CatalogManager] fileName: "[SuperPSX]-Stranger.of.Paradise.FFO-CUSA29579-EUR-Game-(9.00+)-PS4.pkg"
+[2026-12-11 15:08:01.986] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:08:01.986] --------------------------------------------------
+[2026-12-11 15:08:01.986] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:08:01.986] [RemotePkgReader] URL Alvo: https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/DfgK6zhtSckEtB-iXj75p/[SuperPSX]-Stranger.of.Paradise.FFO-CUSA29579-EUR-Game-(9.00%2B)-PS4.pkg?token=IOmsNhLeWTU0I10FG3WuDaIUDTGl3ufeSrLrRoyR09c&expires=1797098881
+[2026-12-11 15:08:01.986] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:08:01.987] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:02.410] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:08:02.410] [RemotePkgReader] Header Content-Range: bytes 0-0/31627214848
+[2026-12-11 15:08:02.411] [RemotePkgReader] Tamanho obtido: 31627214848 bytes
+[2026-12-11 15:08:02.412] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:03.892] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:08:03.894] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:08:03.895] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-11 15:08:03.897] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:04.814] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:05.633] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:07.070] [RemotePkgReader] SUCESSO! PKG: STRANGER OF PARADISE FINAL FANTASY ORIGIN [EP0082-CUSA29579_00-SOPFFORIGIN00000] v01.00
+[2026-12-11 15:08:07.071] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:08:07.077] [CatalogManager] Criando novo registro: STRANGER OF PARADISE FINAL FANTASY ORIGIN (Novo Índice: 114)
+[2026-12-11 15:08:07.085] [Agent] SUCESSO [GAME BASE] [SuperPSX]-Stranger.of.Paradise.FFO-CUSA29579-EUR-Game-(9.00+)-PS4.pkg (receita=OK): PKG reconhecido como [GAME] e adicionado com o índice 000114.
+[2026-12-11 15:08:07.112] [Agent] Processando [UPDATE] Update v1.32...
+[2026-12-11 15:08:07.401] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/y0krGsqOgShgEoDuQliYhpx-1JOmJNyB/) com origem=https://superpsx.com/dll-sopffops4/...
+[2026-12-11 15:08:09.034] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:08:14.057] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:08:15.586] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:08:17.116] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:08:19.651] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:08:19.698] [WebActionRecorder] Receita salva por referência MoCha='y0krGsqOgShgEoDuQliYhpx-1JOmJNyB' (id=5c8224b7, origem='https://superpsx.com/dll-sopffops4/', passos=2).
+[2026-12-11 15:08:19.699] --------------------------------------------------
+[2026-12-11 15:08:19.699] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:08:19.699] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-sopffops4/"
+[2026-12-11 15:08:19.699] [CatalogManager] directUrl (Download PKG): "https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/ORgq1lhA7hX7FO5yI9MDU/[SuperPSX]-Stranger.of.Paradise.FFO-CUSA29579-EUR-Update-v1.32-(9.00%2B)-PS4.pkg?token=NDsLRfWZCAevhWrjMbHzB3Crj-T7JA5Soo87Eqxipd8&expires=1797098899"
+[2026-12-11 15:08:19.699] [CatalogManager] fileName: "[SuperPSX]-Stranger.of.Paradise.FFO-CUSA29579-EUR-Update-v1.32-(9.00+)-PS4.pkg"
+[2026-12-11 15:08:19.699] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:08:19.700] --------------------------------------------------
+[2026-12-11 15:08:19.700] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:08:19.700] [RemotePkgReader] URL Alvo: https://stor12.zeppla.online/8485b334-bec6-4909-9d8a-0f6f724f15d0/ORgq1lhA7hX7FO5yI9MDU/[SuperPSX]-Stranger.of.Paradise.FFO-CUSA29579-EUR-Update-v1.32-(9.00%2B)-PS4.pkg?token=NDsLRfWZCAevhWrjMbHzB3Crj-T7JA5Soo87Eqxipd8&expires=1797098899
+[2026-12-11 15:08:19.700] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:08:19.700] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:21.022] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:08:21.023] [RemotePkgReader] Header Content-Range: bytes 0-0/7942242304
+[2026-12-11 15:08:21.023] [RemotePkgReader] Tamanho obtido: 7942242304 bytes
+[2026-12-11 15:08:21.024] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:21.597] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:08:21.599] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:08:21.599] [RemotePkgReader] Entradas na tabela: 26
+[2026-12-11 15:08:21.602] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:22.018] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:22.430] [RemotePkgReader] SUCESSO! PKG: STRANGER OF PARADISE FINAL FANTASY ORIGIN [EP0082-CUSA29579_00-SOPFFORIGIN00000] v01.32
+[2026-12-11 15:08:22.432] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:08:22.444] [CatalogManager] Criando novo registro: STRANGER OF PARADISE FINAL FANTASY ORIGIN [UPDATE v01.32] (Novo Índice: 115)
+[2026-12-11 15:08:22.454] [Agent] SUCESSO [UPDATE] [SuperPSX]-Stranger.of.Paradise.FFO-CUSA29579-EUR-Update-v1.32-(9.00+)-PS4.pkg (receita=OK): PKG reconhecido como [UPDATE] e adicionado com o índice 000115.
+[2026-12-11 15:08:22.477] [Agent] ---- [20/20] Game Changing PS PKG Store ----
+[2026-12-11 15:08:22.494] [Agent] Abrindo post: https://www.superpsx.com/game-changing-ps4-fake-pkg-store/
+[2026-12-11 15:08:23.085] [Agent] Post sem link /dll- ou página de download (Game Changing PS PKG Store). Pulando.
+[2026-12-11 15:08:23.104] [Agent] ========== Página 2: https://www.superpsx.com/category/ps4/page/2/?pc_archive_sort=view ==========
+[2026-12-11 15:08:23.692] [Agent] Página 2: 20 post(s) encontrado(s). Próxima página: https://www.superpsx.com/category/ps4/page/3/?pc_archive_sort=view
+[2026-12-11 15:08:23.712] [Agent] ---- [1/20] NBA 2K23 PS4 ----
+[2026-12-11 15:08:23.728] [Agent] Abrindo post: https://www.superpsx.com/nbaps23/
+[2026-12-11 15:08:24.727] [Agent] Inspecionando página de links: https://superpsx.com/dll-nba2k23-ps4/
+[2026-12-11 15:08:25.637] [Agent] Nenhuma versão com links Mocha ou Akirabox em NBA 2K23 PS4. Desistindo e indo para o próximo jogo.
+[2026-12-11 15:08:25.660] [Agent] ---- [2/20] EA SPORTS FC 27 PS4 ----
+[2026-12-11 15:08:25.676] [Agent] Abrindo post: https://www.superpsx.com/fc26214/
+[2026-12-11 15:08:26.259] [Agent] Inspecionando página de links: https://www.superpsx.com/dll-fc27eaps4/
+[2026-12-11 15:08:26.656] [Agent] Versão selecionada (única): CUSA57220 – USA | Origem: https://www.superpsx.com/dll-fc27eaps4/
+[2026-12-11 15:08:26.673] [Agent] Ordem de captura (3): GAME BASE: Game -> UPDATE: Update 1.10 -> DLC: Offline Unlocker DLC
+[2026-12-11 15:08:26.699] [Agent] Processando [GAME BASE] Game...
+[2026-12-11 15:08:27.033] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/8VA_SF9QeQP8GBJCvXpa4CMtVq0bPpYy/) com origem=https://www.superpsx.com/dll-fc27eaps4/...
+[2026-12-11 15:08:28.665] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:08:33.691] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:08:35.218] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:08:36.749] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:08:39.286] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:08:39.339] [WebActionRecorder] Receita salva por referência MoCha='8VA_SF9QeQP8GBJCvXpa4CMtVq0bPpYy' (id=934133ec, origem='https://www.superpsx.com/dll-fc27eaps4/', passos=2).
+[2026-12-11 15:08:39.339] --------------------------------------------------
+[2026-12-11 15:08:39.339] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:08:39.339] [CatalogManager] sourceUrl (Página de Origem): "https://www.superpsx.com/dll-fc27eaps4/"
+[2026-12-11 15:08:39.339] [CatalogManager] directUrl (Download PKG): "https://stor3.zeppla.online/7-M-lB2xYrIJNWHVUzF1_/[SPSX]-EA.SPORTS.FC.27-CUSA57220-USA-GAME-v1.00-12.00%2B.pkg?token=HO5-nvrEPp0ApN_jc9IULbFOpDIOs7ZMz4rZSe8yKKk&expires=1797098918"
+[2026-12-11 15:08:39.340] [CatalogManager] fileName: "[SPSX]-EA.SPORTS.FC.27-CUSA57220-USA-GAME-v1.00-12.00+.pkg"
+[2026-12-11 15:08:39.340] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:08:39.340] --------------------------------------------------
+[2026-12-11 15:08:39.340] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:08:39.340] [RemotePkgReader] URL Alvo: https://stor3.zeppla.online/7-M-lB2xYrIJNWHVUzF1_/[SPSX]-EA.SPORTS.FC.27-CUSA57220-USA-GAME-v1.00-12.00%2B.pkg?token=HO5-nvrEPp0ApN_jc9IULbFOpDIOs7ZMz4rZSe8yKKk&expires=1797098918
+[2026-12-11 15:08:39.340] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:08:39.341] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:40.756] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:08:40.758] [RemotePkgReader] Header Content-Range: bytes 0-0/44581126144
+[2026-12-11 15:08:40.759] [RemotePkgReader] Tamanho obtido: 44581126144 bytes
+[2026-12-11 15:08:40.762] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:41.681] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:08:41.684] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:08:41.685] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-11 15:08:41.687] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:42.190] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:42.500] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:42.879] [RemotePkgReader] SUCESSO! PKG: EA SPORTS FC 27 [UP0006-CUSA57220_00-EASPORTSFC2027BG] v01.00
+[2026-12-11 15:08:42.881] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:08:42.893] [CatalogManager] Criando novo registro: EA SPORTS FC 27 (Novo Índice: 116)
+[2026-12-11 15:08:42.905] [Agent] SUCESSO [GAME BASE] [SPSX]-EA.SPORTS.FC.27-CUSA57220-USA-GAME-v1.00-12.00+.pkg (receita=OK): PKG reconhecido como [GAME] e adicionado com o índice 000116.
+[2026-12-11 15:08:42.932] [Agent] Processando [UPDATE] Update 1.10...
+[2026-12-11 15:08:43.319] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/UmHycYUk3eNLsbpMur7s4Q39hH5c1DCW/) com origem=https://www.superpsx.com/dll-fc27eaps4/...
+[2026-12-11 15:08:44.969] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:08:49.996] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:08:51.521] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:08:53.053] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:08:55.631] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:08:56.169] [WebActionRecorder] Receita salva por referência MoCha='UmHycYUk3eNLsbpMur7s4Q39hH5c1DCW' (id=7a52d6a6, origem='https://www.superpsx.com/dll-fc27eaps4/', passos=2).
+[2026-12-11 15:08:56.169] --------------------------------------------------
+[2026-12-11 15:08:56.170] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:08:56.170] [CatalogManager] sourceUrl (Página de Origem): "https://www.superpsx.com/dll-fc27eaps4/"
+[2026-12-11 15:08:56.170] [CatalogManager] directUrl (Download PKG): "https://stor3.zeppla.online/LB1BrhsuDqvUxQGua4txU/[SPSX]-EA.SPORTS.FC.27-CUSA57220-USA-UPDATE-v1.10-Fix-5.05-12.00%2B.pkg?token=HJi1bry7qtjn42pymX0jienhLyOIDaViiBmu9tTDSYg&expires=1797098935"
+[2026-12-11 15:08:56.170] [CatalogManager] fileName: "[SPSX]-EA.SPORTS.FC.27-CUSA57220-USA-UPDATE-v1.10-Fix-5.05-12.00+.pkg"
+[2026-12-11 15:08:56.170] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:08:56.171] --------------------------------------------------
+[2026-12-11 15:08:56.171] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:08:56.171] [RemotePkgReader] URL Alvo: https://stor3.zeppla.online/LB1BrhsuDqvUxQGua4txU/[SPSX]-EA.SPORTS.FC.27-CUSA57220-USA-UPDATE-v1.10-Fix-5.05-12.00%2B.pkg?token=HJi1bry7qtjn42pymX0jienhLyOIDaViiBmu9tTDSYg&expires=1797098935
+[2026-12-11 15:08:56.171] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:08:56.172] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:57.038] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:08:57.039] [RemotePkgReader] Header Content-Range: bytes 0-0/28468248576
+[2026-12-11 15:08:57.039] [RemotePkgReader] Tamanho obtido: 28468248576 bytes
+[2026-12-11 15:08:57.040] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:57.654] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:08:57.656] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:08:57.656] [RemotePkgReader] Entradas na tabela: 19
+[2026-12-11 15:08:57.659] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:57.964] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:58.244] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:08:58.549] [RemotePkgReader] SUCESSO! PKG: EA SPORTS FC 27 [UP0006-CUSA57220_00-EASPORTSFC2027BG] v01.10
+[2026-12-11 15:08:58.551] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:08:58.561] [CatalogManager] Criando novo registro: EA SPORTS FC 27 [UPDATE v01.10] (Novo Índice: 117)
+[2026-12-11 15:08:58.573] [Agent] SUCESSO [UPDATE] [SPSX]-EA.SPORTS.FC.27-CUSA57220-USA-UPDATE-v1.10-Fix-5.05-12.00+.pkg (receita=OK): PKG reconhecido como [UPDATE] e adicionado com o índice 000117.
+[2026-12-11 15:08:58.601] [Agent] Processando [DLC] Offline Unlocker DLC...
+[2026-12-11 15:08:58.903] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/PLtYl_76r6w4ZpcOTNTeU2AjyVGL83R4/) com origem=https://www.superpsx.com/dll-fc27eaps4/...
+[2026-12-11 15:09:00.545] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:09:05.571] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:09:07.099] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:09:08.633] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:09:11.205] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:09:11.752] [WebActionRecorder] Receita salva por referência MoCha='PLtYl_76r6w4ZpcOTNTeU2AjyVGL83R4' (id=10ccc858, origem='https://www.superpsx.com/dll-fc27eaps4/', passos=2).
+[2026-12-11 15:09:11.753] --------------------------------------------------
+[2026-12-11 15:09:11.753] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:09:11.753] [CatalogManager] sourceUrl (Página de Origem): "https://www.superpsx.com/dll-fc27eaps4/"
+[2026-12-11 15:09:11.753] [CatalogManager] directUrl (Download PKG): "https://stor3.zeppla.online/6c_6jczg66wfjuzqw1nyQ/[SPSX]-CUSA57220-USA-DLC-EA.SPORTS.FC.27.Unlock.pkg?token=w9CK7qu5Iw14Do0fGLIduUAt0TZ4-j1xl89V3TGutTs&expires=1797098951"
+[2026-12-11 15:09:11.753] [CatalogManager] fileName: "[SPSX]-CUSA57220-USA-DLC-EA.SPORTS.FC.27.Unlock.pkg"
+[2026-12-11 15:09:11.753] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:09:11.753] --------------------------------------------------
+[2026-12-11 15:09:11.754] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:09:11.754] [RemotePkgReader] URL Alvo: https://stor3.zeppla.online/6c_6jczg66wfjuzqw1nyQ/[SPSX]-CUSA57220-USA-DLC-EA.SPORTS.FC.27.Unlock.pkg?token=w9CK7qu5Iw14Do0fGLIduUAt0TZ4-j1xl89V3TGutTs&expires=1797098951
+[2026-12-11 15:09:11.754] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:09:11.755] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:12.912] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:09:12.912] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:09:12.913] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:09:12.913] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:13.631] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:09:13.633] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:09:13.633] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:09:13.636] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:13.902] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:14.244] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:14.620] [RemotePkgReader] SUCESSO! PKG: EA SPORTS FC 27 Unlock [UP0006-CUSA57220_00-FULLGAMEUNLOCK00] v01.03
+[2026-12-11 15:09:14.621] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:09:14.631] [CatalogManager] Criando novo registro: EA SPORTS FC 27 Unlock [DLC] (Novo Índice: 118)
+[2026-12-11 15:09:14.643] [Agent] SUCESSO [DLC] [SPSX]-CUSA57220-USA-DLC-EA.SPORTS.FC.27.Unlock.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000118.
+[2026-12-11 15:09:14.664] [Agent] ---- [3/20] Demon Slayer Kimetsu no Yaiba The Hinokami Chronicles 2 Deluxe Edition PS4 ----
+[2026-12-11 15:09:14.681] [Agent] Abrindo post: https://www.superpsx.com/demon-slayer-kimetsu-no-yaiba-the-hinokami-chronicles-2-ps4-fpkg/
+[2026-12-11 15:09:18.896] [Agent] Inspecionando página de links: https://superpsx.com/dll-dsknythk2ps4/
+[2026-12-11 15:09:21.135] [Agent] Versão selecionada (única): CUSA44357 – JPN | Origem: https://superpsx.com/dll-dsknythk2ps4/
+[2026-12-11 15:09:21.171] [Agent] Ordem de captura (10): UPDATE: Chinese Patch -> UPDATE: English Patch -> UPDATE: French Patch -> UPDATE: Game -> UPDATE: German Patch -> UPDATE: Italian Patch -> UPDATE: Japanese Patch -> UPDATE: Spanish Patch -> UPDATE: Taiwanese Patch -> DLC: DLC
+[2026-12-11 15:09:21.196] [Agent] Processando [UPDATE] Chinese Patch...
+[2026-12-11 15:09:21.515] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/y-fQecuoDhxIJoDKqwWKimPhdPSDXMa-/) com origem=https://superpsx.com/dll-dsknythk2ps4/...
+[2026-12-11 15:09:24.058] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:09:29.087] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:09:30.619] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:09:32.149] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:09:34.674] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:09:34.720] [WebActionRecorder] Receita salva por referência MoCha='y-fQecuoDhxIJoDKqwWKimPhdPSDXMa-' (id=403daa43, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:09:34.720] --------------------------------------------------
+[2026-12-11 15:09:34.721] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:09:34.721] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:09:34.721] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/i7-L-DLzqmwSUUIuZUnpD/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Chinese-TheWorldismine-CyB1K.pkg?token=HWj2MXdcyIZtHAPI5C6txq27EG-eJ1CPqvEDgMYBpVg&expires=1797098974"
+[2026-12-11 15:09:34.721] [CatalogManager] fileName: "[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Chinese-TheWorldismine-CyB1K.pkg"
+[2026-12-11 15:09:34.721] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:09:34.721] --------------------------------------------------
+[2026-12-11 15:09:34.721] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:09:34.721] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/i7-L-DLzqmwSUUIuZUnpD/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Chinese-TheWorldismine-CyB1K.pkg?token=HWj2MXdcyIZtHAPI5C6txq27EG-eJ1CPqvEDgMYBpVg&expires=1797098974
+[2026-12-11 15:09:34.721] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:09:34.722] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:35.441] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:09:35.445] [RemotePkgReader] Header Content-Range: bytes 0-0/1002045440
+[2026-12-11 15:09:35.447] [RemotePkgReader] Tamanho obtido: 1002045440 bytes
+[2026-12-11 15:09:35.449] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:36.671] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:09:36.673] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:09:36.674] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-11 15:09:36.678] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:36.978] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:37.589] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:39.051] [RemotePkgReader] SUCESSO! PKG: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [JP3372-CUSA44357_00-HINOKAMI20000000] v01.05
+[2026-12-11 15:09:39.052] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:09:39.063] [CatalogManager] Criando novo registro: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05] (Novo Índice: 119)
+[2026-12-11 15:09:39.074] [Agent] SUCESSO [UPDATE] [SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Chinese-TheWorldismine-CyB1K.pkg (receita=OK): PKG reconhecido como [UPDATE] e adicionado com o índice 000119.
+[2026-12-11 15:09:39.103] [Agent] Processando [UPDATE] English Patch...
+[2026-12-11 15:09:39.411] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/OIebWg4pimy2TrLQVaw6O7qbi855XnIj/) com origem=https://superpsx.com/dll-dsknythk2ps4/...
+[2026-12-11 15:09:41.044] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:09:46.073] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:09:47.599] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:09:49.133] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:09:51.659] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:09:51.703] [WebActionRecorder] Receita salva por referência MoCha='OIebWg4pimy2TrLQVaw6O7qbi855XnIj' (id=74d52cb0, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:09:51.704] --------------------------------------------------
+[2026-12-11 15:09:51.704] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:09:51.704] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:09:51.704] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/UPPG5lfqnl0X8729dDxPq/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-English-TheWorldismine-CyB1K.pkg?token=6lQO6gTGSV19vxBXHsVLHWsalQcG982690fK6_25YQc&expires=1797098991"
+[2026-12-11 15:09:51.704] [CatalogManager] fileName: "[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-English-TheWorldismine-CyB1K.pkg"
+[2026-12-11 15:09:51.705] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:09:51.705] --------------------------------------------------
+[2026-12-11 15:09:51.705] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:09:51.705] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/UPPG5lfqnl0X8729dDxPq/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-English-TheWorldismine-CyB1K.pkg?token=6lQO6gTGSV19vxBXHsVLHWsalQcG982690fK6_25YQc&expires=1797098991
+[2026-12-11 15:09:51.705] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:09:51.705] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:52.643] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:09:52.644] [RemotePkgReader] Header Content-Range: bytes 0-0/1000931328
+[2026-12-11 15:09:52.644] [RemotePkgReader] Tamanho obtido: 1000931328 bytes
+[2026-12-11 15:09:52.645] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:53.667] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:09:53.668] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:09:53.668] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-11 15:09:53.670] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:53.977] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:54.285] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:09:55.441] [RemotePkgReader] SUCESSO! PKG: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [JP3372-CUSA44357_00-HINOKAMI20000000] v01.05
+[2026-12-11 15:09:55.443] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:09:55.454] [CatalogManager] Atualizando item: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05] (Índice: 000119)
+[2026-12-11 15:09:55.455] [CatalogManager] -> Nova página de origem: "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:09:55.455] [CatalogManager] -> Novo link direto: "https://stor13.zeppla.online/UPPG5lfqnl0X8729dDxPq/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-English-TheWorldismine-CyB1K.pkg?token=6lQO6gTGSV19vxBXHsVLHWsalQcG982690fK6_25YQc&expires=1797098991"
+[2026-12-11 15:09:55.465] [CatalogManager] Capa regravada fisicamente com sucesso para índice 000119
+[2026-12-11 15:09:55.466] [Agent] SUCESSO [UPDATE] [SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-English-TheWorldismine-CyB1K.pkg (receita=OK): Link, página de origem e capa atualizados com sucesso para [UPDATE] Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05].
+[2026-12-11 15:09:55.493] [Agent] Processando [UPDATE] French Patch...
+[2026-12-11 15:09:55.804] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/MMfZ0ZSGQVGYORY26kar1WpqZP78jXQv/) com origem=https://superpsx.com/dll-dsknythk2ps4/...
+[2026-12-11 15:09:57.447] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:10:02.470] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:10:03.998] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:10:05.525] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:10:08.059] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:10:08.112] [WebActionRecorder] Receita salva por referência MoCha='MMfZ0ZSGQVGYORY26kar1WpqZP78jXQv' (id=62c91b35, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:10:08.112] --------------------------------------------------
+[2026-12-11 15:10:08.113] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:10:08.113] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:10:08.113] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/fZfg65q3gZDqkHRyOhLl_/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-French-TheWorldismine-CyB1K.pkg?token=58m8sAhAhX950I7EDqO54jmuLmKnvN8wE3Dh3RkZZfI&expires=1797099007"
+[2026-12-11 15:10:08.113] [CatalogManager] fileName: "[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-French-TheWorldismine-CyB1K.pkg"
+[2026-12-11 15:10:08.113] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:10:08.113] --------------------------------------------------
+[2026-12-11 15:10:08.113] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:10:08.113] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/fZfg65q3gZDqkHRyOhLl_/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-French-TheWorldismine-CyB1K.pkg?token=58m8sAhAhX950I7EDqO54jmuLmKnvN8wE3Dh3RkZZfI&expires=1797099007
+[2026-12-11 15:10:08.113] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:10:08.114] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:08.572] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:10:08.573] [RemotePkgReader] Header Content-Range: bytes 0-0/999817216
+[2026-12-11 15:10:08.573] [RemotePkgReader] Tamanho obtido: 999817216 bytes
+[2026-12-11 15:10:08.575] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:09.029] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:10:09.031] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:10:09.032] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-11 15:10:09.034] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:09.313] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:09.643] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:10.445] [RemotePkgReader] SUCESSO! PKG: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [JP3372-CUSA44357_00-HINOKAMI20000000] v01.05
+[2026-12-11 15:10:10.447] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:10:10.456] [CatalogManager] Atualizando item: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05] (Índice: 000119)
+[2026-12-11 15:10:10.457] [CatalogManager] -> Nova página de origem: "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:10:10.457] [CatalogManager] -> Novo link direto: "https://stor13.zeppla.online/fZfg65q3gZDqkHRyOhLl_/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-French-TheWorldismine-CyB1K.pkg?token=58m8sAhAhX950I7EDqO54jmuLmKnvN8wE3Dh3RkZZfI&expires=1797099007"
+[2026-12-11 15:10:10.464] [CatalogManager] Capa regravada fisicamente com sucesso para índice 000119
+[2026-12-11 15:10:10.465] [Agent] SUCESSO [UPDATE] [SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-French-TheWorldismine-CyB1K.pkg (receita=OK): Link, página de origem e capa atualizados com sucesso para [UPDATE] Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05].
+[2026-12-11 15:10:10.490] [Agent] Processando [UPDATE] Game...
+[2026-12-11 15:10:10.781] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/Am47Nxzx3HiVDf-BvNvkhuBJDADHdgHJ/) com origem=https://superpsx.com/dll-dsknythk2ps4/...
+[2026-12-11 15:10:12.122] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:10:17.146] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:10:18.672] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:10:20.204] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:10:22.737] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:10:22.787] [WebActionRecorder] Receita salva por referência MoCha='Am47Nxzx3HiVDf-BvNvkhuBJDADHdgHJ' (id=c77e15e2, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:10:22.788] --------------------------------------------------
+[2026-12-11 15:10:22.788] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:10:22.788] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:10:22.788] [CatalogManager] directUrl (Download PKG): "https://stor3.zeppla.online/DMz_AD-hFjcI7chFm-1Li/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-JPN-v1.40-[Fix%205.05-11.00]-PS4.pkg?token=tGj8bOiKO6DME7uDciLboBr4vLUi2hRVILrCLEcbZrE&expires=1797099022"
+[2026-12-11 15:10:22.788] [CatalogManager] fileName: "[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-JPN-v1.40-[Fix 5.05-11.00]-PS4.pkg"
+[2026-12-11 15:10:22.789] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:10:22.789] --------------------------------------------------
+[2026-12-11 15:10:22.789] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:10:22.789] [RemotePkgReader] URL Alvo: https://stor3.zeppla.online/DMz_AD-hFjcI7chFm-1Li/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-JPN-v1.40-[Fix%205.05-11.00]-PS4.pkg?token=tGj8bOiKO6DME7uDciLboBr4vLUi2hRVILrCLEcbZrE&expires=1797099022
+[2026-12-11 15:10:22.789] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:10:22.790] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:23.671] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:10:23.672] [RemotePkgReader] Header Content-Range: bytes 0-0/21101543424
+[2026-12-11 15:10:23.673] [RemotePkgReader] Tamanho obtido: 21101543424 bytes
+[2026-12-11 15:10:23.676] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:24.185] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:10:24.187] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:10:24.188] [RemotePkgReader] Entradas na tabela: 28
+[2026-12-11 15:10:24.191] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:24.595] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:25.005] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:26.504] [RemotePkgReader] SUCESSO! PKG: 鬼滅の刃 ヒノカミ血風譚2 [JP3372-CUSA44357_00-HINOKAMI20000000] v01.00
+[2026-12-11 15:10:26.506] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:10:26.518] [CatalogManager] Criando novo registro: 鬼滅の刃 ヒノカミ血風譚2 (Novo Índice: 120)
+[2026-12-11 15:10:26.529] [Agent] SUCESSO [UPDATE] [SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-JPN-v1.40-[Fix 5.05-11.00]-PS4.pkg (receita=OK): PKG reconhecido como [GAME] e adicionado com o índice 000120.
+[2026-12-11 15:10:26.556] [Agent] Processando [UPDATE] German Patch...
+[2026-12-11 15:10:26.875] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/djQpJqxewVpl4ZoBthRGA-tdGklRrL_4/) com origem=https://superpsx.com/dll-dsknythk2ps4/...
+[2026-12-11 15:10:28.521] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:10:33.548] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:10:35.070] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:10:36.598] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:10:39.130] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:10:39.176] [WebActionRecorder] Receita salva por referência MoCha='djQpJqxewVpl4ZoBthRGA-tdGklRrL_4' (id=d393be75, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:10:39.177] --------------------------------------------------
+[2026-12-11 15:10:39.177] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:10:39.177] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:10:39.177] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/LN1dX1u0Wtl7Ab_FgE_gu/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-German-TheWorldismine-CyB1K.pkg?token=xdvyjdpQzwvADdcX5h-HCaQxDT9qym-gdUzQ7nfoDWQ&expires=1797099038"
+[2026-12-11 15:10:39.177] [CatalogManager] fileName: "[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-German-TheWorldismine-CyB1K.pkg"
+[2026-12-11 15:10:39.178] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:10:39.178] --------------------------------------------------
+[2026-12-11 15:10:39.178] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:10:39.178] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/LN1dX1u0Wtl7Ab_FgE_gu/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-German-TheWorldismine-CyB1K.pkg?token=xdvyjdpQzwvADdcX5h-HCaQxDT9qym-gdUzQ7nfoDWQ&expires=1797099038
+[2026-12-11 15:10:39.178] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:10:39.179] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:39.567] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:10:39.568] [RemotePkgReader] Header Content-Range: bytes 0-0/1000996864
+[2026-12-11 15:10:39.568] [RemotePkgReader] Tamanho obtido: 1000996864 bytes
+[2026-12-11 15:10:39.569] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:40.775] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:10:40.777] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:10:40.778] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-11 15:10:40.780] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:41.189] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:41.492] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:42.749] [RemotePkgReader] SUCESSO! PKG: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [JP3372-CUSA44357_00-HINOKAMI20000000] v01.05
+[2026-12-11 15:10:42.751] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:10:42.764] [CatalogManager] Atualizando item: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05] (Índice: 000119)
+[2026-12-11 15:10:42.764] [CatalogManager] -> Nova página de origem: "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:10:42.764] [CatalogManager] -> Novo link direto: "https://stor13.zeppla.online/LN1dX1u0Wtl7Ab_FgE_gu/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-German-TheWorldismine-CyB1K.pkg?token=xdvyjdpQzwvADdcX5h-HCaQxDT9qym-gdUzQ7nfoDWQ&expires=1797099038"
+[2026-12-11 15:10:42.777] [CatalogManager] Capa regravada fisicamente com sucesso para índice 000119
+[2026-12-11 15:10:42.778] [Agent] SUCESSO [UPDATE] [SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-German-TheWorldismine-CyB1K.pkg (receita=OK): Link, página de origem e capa atualizados com sucesso para [UPDATE] Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05].
+[2026-12-11 15:10:42.805] [Agent] Processando [UPDATE] Italian Patch...
+[2026-12-11 15:10:43.117] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/PIltYh-fbBjmYUg2yEv9qLEaJxmiNHJ0/) com origem=https://superpsx.com/dll-dsknythk2ps4/...
+[2026-12-11 15:10:44.447] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:10:49.472] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:10:50.994] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:10:52.526] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:10:55.056] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:10:55.106] [WebActionRecorder] Receita salva por referência MoCha='PIltYh-fbBjmYUg2yEv9qLEaJxmiNHJ0' (id=bf90413e, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:10:55.106] --------------------------------------------------
+[2026-12-11 15:10:55.106] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:10:55.107] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:10:55.107] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/SCTX8nN7k4Se3vUbIg7GR/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Italian-TheWorldismine-CyB1K.pkg?token=4ommQWv6bNeXuMQwW8n70bL6MbzRNVXmCtZVp1QC5ZU&expires=1797099054"
+[2026-12-11 15:10:55.107] [CatalogManager] fileName: "[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Italian-TheWorldismine-CyB1K.pkg"
+[2026-12-11 15:10:55.107] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:10:55.107] --------------------------------------------------
+[2026-12-11 15:10:55.107] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:10:55.107] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/SCTX8nN7k4Se3vUbIg7GR/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Italian-TheWorldismine-CyB1K.pkg?token=4ommQWv6bNeXuMQwW8n70bL6MbzRNVXmCtZVp1QC5ZU&expires=1797099054
+[2026-12-11 15:10:55.107] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:10:55.108] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:55.456] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:10:55.459] [RemotePkgReader] Header Content-Range: bytes 0-0/1000931328
+[2026-12-11 15:10:55.460] [RemotePkgReader] Tamanho obtido: 1000931328 bytes
+[2026-12-11 15:10:55.463] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:56.428] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:10:56.430] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:10:56.431] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-11 15:10:56.433] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:57.031] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:57.565] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:10:58.575] [RemotePkgReader] SUCESSO! PKG: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [JP3372-CUSA44357_00-HINOKAMI20000000] v01.05
+[2026-12-11 15:10:58.577] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:10:58.585] [CatalogManager] Atualizando item: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05] (Índice: 000119)
+[2026-12-11 15:10:58.585] [CatalogManager] -> Nova página de origem: "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:10:58.585] [CatalogManager] -> Novo link direto: "https://stor13.zeppla.online/SCTX8nN7k4Se3vUbIg7GR/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Italian-TheWorldismine-CyB1K.pkg?token=4ommQWv6bNeXuMQwW8n70bL6MbzRNVXmCtZVp1QC5ZU&expires=1797099054"
+[2026-12-11 15:10:58.593] [CatalogManager] Capa regravada fisicamente com sucesso para índice 000119
+[2026-12-11 15:10:58.594] [Agent] SUCESSO [UPDATE] [SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Italian-TheWorldismine-CyB1K.pkg (receita=OK): Link, página de origem e capa atualizados com sucesso para [UPDATE] Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05].
+[2026-12-11 15:10:58.623] [Agent] Processando [UPDATE] Japanese Patch...
+[2026-12-11 15:10:59.100] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/OVq-tnVqLMwHhdb6Vx5W1wUmobET3pgH/) com origem=https://superpsx.com/dll-dsknythk2ps4/...
+[2026-12-11 15:11:01.043] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:11:06.072] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:11:07.595] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:11:09.127] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:11:11.662] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:11:11.706] [WebActionRecorder] Receita salva por referência MoCha='OVq-tnVqLMwHhdb6Vx5W1wUmobET3pgH' (id=a1dd0540, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:11:11.706] --------------------------------------------------
+[2026-12-11 15:11:11.707] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:11:11.707] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:11:11.707] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/1w9lZrUPDCGj5FyGwk9OQ/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Japanese-TheWorldismine-CyB1K.pkg?token=Ay8O6H7W9sk-E74fLnclLysqjTlj0rpPX9c6f46jSqo&expires=1797099071"
+[2026-12-11 15:11:11.707] [CatalogManager] fileName: "[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Japanese-TheWorldismine-CyB1K.pkg"
+[2026-12-11 15:11:11.707] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:11:11.707] --------------------------------------------------
+[2026-12-11 15:11:11.707] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:11:11.707] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/1w9lZrUPDCGj5FyGwk9OQ/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Japanese-TheWorldismine-CyB1K.pkg?token=Ay8O6H7W9sk-E74fLnclLysqjTlj0rpPX9c6f46jSqo&expires=1797099071
+[2026-12-11 15:11:11.708] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:11:11.708] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:12.187] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:11:12.188] [RemotePkgReader] Header Content-Range: bytes 0-0/913833984
+[2026-12-11 15:11:12.189] [RemotePkgReader] Tamanho obtido: 913833984 bytes
+[2026-12-11 15:11:12.190] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:13.134] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:11:13.136] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:11:13.137] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-11 15:11:13.139] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:13.443] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:13.748] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:15.081] [RemotePkgReader] SUCESSO! PKG: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [JP3372-CUSA44357_00-HINOKAMI20000000] v01.05
+[2026-12-11 15:11:15.083] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:11:15.092] [CatalogManager] Atualizando item: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05] (Índice: 000119)
+[2026-12-11 15:11:15.092] [CatalogManager] -> Nova página de origem: "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:11:15.093] [CatalogManager] -> Novo link direto: "https://stor13.zeppla.online/1w9lZrUPDCGj5FyGwk9OQ/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Japanese-TheWorldismine-CyB1K.pkg?token=Ay8O6H7W9sk-E74fLnclLysqjTlj0rpPX9c6f46jSqo&expires=1797099071"
+[2026-12-11 15:11:15.101] [CatalogManager] Capa regravada fisicamente com sucesso para índice 000119
+[2026-12-11 15:11:15.102] [Agent] SUCESSO [UPDATE] [SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Japanese-TheWorldismine-CyB1K.pkg (receita=OK): Link, página de origem e capa atualizados com sucesso para [UPDATE] Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05].
+[2026-12-11 15:11:15.129] [Agent] Processando [UPDATE] Spanish Patch...
+[2026-12-11 15:11:15.492] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/DT6u16e1QczRlU_rLpXv2j57zyDOLIuc/) com origem=https://superpsx.com/dll-dsknythk2ps4/...
+[2026-12-11 15:11:17.134] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:11:22.160] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:11:23.685] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:11:25.215] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:11:27.790] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:11:28.335] [WebActionRecorder] Receita salva por referência MoCha='DT6u16e1QczRlU_rLpXv2j57zyDOLIuc' (id=5399149c, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:11:28.336] --------------------------------------------------
+[2026-12-11 15:11:28.336] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:11:28.336] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:11:28.336] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/amklo3lfSBJB6qLW1M-Hc/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Spanish-TheWorldismine-CyB1K.pkg?token=fu4bzrj4X--c6GwbWGDkEd8k4g1UNBvzCwR2dDmhPwQ&expires=1797099087"
+[2026-12-11 15:11:28.336] [CatalogManager] fileName: "[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Spanish-TheWorldismine-CyB1K.pkg"
+[2026-12-11 15:11:28.337] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:11:28.337] --------------------------------------------------
+[2026-12-11 15:11:28.337] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:11:28.337] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/amklo3lfSBJB6qLW1M-Hc/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Spanish-TheWorldismine-CyB1K.pkg?token=fu4bzrj4X--c6GwbWGDkEd8k4g1UNBvzCwR2dDmhPwQ&expires=1797099087
+[2026-12-11 15:11:28.337] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:11:28.338] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:28.903] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:11:28.904] [RemotePkgReader] Header Content-Range: bytes 0-0/1002045440
+[2026-12-11 15:11:28.904] [RemotePkgReader] Tamanho obtido: 1002045440 bytes
+[2026-12-11 15:11:28.905] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:30.035] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:11:30.037] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:11:30.037] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-11 15:11:30.039] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:30.441] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:30.748] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:32.165] [RemotePkgReader] SUCESSO! PKG: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [JP3372-CUSA44357_00-HINOKAMI20000000] v01.05
+[2026-12-11 15:11:32.168] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:11:32.174] [CatalogManager] Atualizando item: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05] (Índice: 000119)
+[2026-12-11 15:11:32.174] [CatalogManager] -> Nova página de origem: "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:11:32.174] [CatalogManager] -> Novo link direto: "https://stor13.zeppla.online/amklo3lfSBJB6qLW1M-Hc/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Spanish-TheWorldismine-CyB1K.pkg?token=fu4bzrj4X--c6GwbWGDkEd8k4g1UNBvzCwR2dDmhPwQ&expires=1797099087"
+[2026-12-11 15:11:32.182] [CatalogManager] Capa regravada fisicamente com sucesso para índice 000119
+[2026-12-11 15:11:32.183] [Agent] SUCESSO [UPDATE] [SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Spanish-TheWorldismine-CyB1K.pkg (receita=OK): Link, página de origem e capa atualizados com sucesso para [UPDATE] Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.05].
+[2026-12-11 15:11:32.210] [Agent] Processando [UPDATE] Taiwanese Patch...
+[2026-12-11 15:11:32.496] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/q6LawR_njUXKAMvZy2vb4LQdiuXexQtR/) com origem=https://superpsx.com/dll-dsknythk2ps4/...
+[2026-12-11 15:11:34.134] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:11:39.161] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:11:40.690] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:11:42.225] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:11:44.749] [Agent] [Mocha] Clique extra (1/2): CLICKED_text
+[2026-12-11 15:11:45.308] [WebActionRecorder] Receita salva por referência MoCha='q6LawR_njUXKAMvZy2vb4LQdiuXexQtR' (id=ec6de15f, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:11:45.309] --------------------------------------------------
+[2026-12-11 15:11:45.309] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:11:45.310] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:11:45.310] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/KHpry8tRltL2PRIWkB8g0/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Taiwanese-TheWorldismine-CyB1K.pkg?token=oOIKRAkmrI57pTtK2Mrl1V9ECKXs8mGCCudK9RpxAmg&expires=1797099105"
+[2026-12-11 15:11:45.310] [CatalogManager] fileName: "[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Taiwanese-TheWorldismine-CyB1K.pkg"
+[2026-12-11 15:11:45.310] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:11:45.310] --------------------------------------------------
+[2026-12-11 15:11:45.310] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:11:45.310] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/KHpry8tRltL2PRIWkB8g0/[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Taiwanese-TheWorldismine-CyB1K.pkg?token=oOIKRAkmrI57pTtK2Mrl1V9ECKXs8mGCCudK9RpxAmg&expires=1797099105
+[2026-12-11 15:11:45.311] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:11:45.311] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:46.004] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:11:46.005] [RemotePkgReader] Header Content-Range: bytes 0-0/1059061760
+[2026-12-11 15:11:46.006] [RemotePkgReader] Tamanho obtido: 1059061760 bytes
+[2026-12-11 15:11:46.007] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:46.413] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:11:46.415] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:11:46.415] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-11 15:11:46.417] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:46.826] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:47.134] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:11:48.322] [RemotePkgReader] SUCESSO! PKG: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [JP3372-CUSA44357_00-HINOKAMI20000000] v01.40
+[2026-12-11 15:11:48.324] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:11:48.334] [CatalogManager] Criando novo registro: Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 [UPDATE v01.40] (Novo Índice: 121)
+[2026-12-11 15:11:48.347] [Agent] SUCESSO [UPDATE] [SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-EngDub-Taiwanese-TheWorldismine-CyB1K.pkg (receita=OK): PKG reconhecido como [UPDATE] e adicionado com o índice 000121.
+[2026-12-11 15:11:48.375] [Agent] Processando [DLC] DLC...
+[2026-12-11 15:11:48.915] [Agent] [Mocha] Pasta detectada: '[SuperPSX]-Demon.Slayer.Kimetsu.no.Yaiba.The.Hinokami.Chronicles.2.Deluxe.Edition-CUSA44357-DLC.Pack-v2-PS4' (4 arquivo(s), 4 PKG(s), 0 não-PKG ignorado(s)).
+[2026-12-11 15:11:48.971] [Agent] [Mocha-Pasta] Abrindo pasta (https://www.superpsx.com/go/mocha/14d8-BHOIPp21RCR9StmtXspgDEJs15A/) com origem=https://superpsx.com/dll-dsknythk2ps4/...
+[2026-12-11 15:11:49.898] [Agent] [Mocha-Pasta] (1/4) Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Akaza.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg...
+[2026-12-11 15:11:49.918] [Agent] [Mocha-Pasta] Aguardando 5s antes do primeiro clique...
+[2026-12-11 15:11:54.946] [Agent] [Mocha-Pasta] Clique 1/3 (Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Akaza.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:11:56.475] [Agent] [Mocha-Pasta] Clique 2/3 (Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Akaza.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:11:58.008] [Agent] [Mocha-Pasta] Clique 3/3 (Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Akaza.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:12:00.541] [Agent] [Mocha-Pasta] Clique extra (1/2): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:12:00.573] [WebActionRecorder] Receita salva por referência MoCha='14d8-BHOIPp21RCR9StmtXspgDEJs15A#Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Akaza.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg' (id=a4690bf5, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:12:00.574] --------------------------------------------------
+[2026-12-11 15:12:00.574] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:12:00.574] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:12:00.575] [CatalogManager] directUrl (Download PKG): "https://stor3.zeppla.online/K_Nwqxt7KgvWgzUKXcugj/Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Akaza.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg?token=oLy89eNAXgEqsaHHyenSulxbb2z73U6epLLvWGIoqcE&expires=1797099120"
+[2026-12-11 15:12:00.575] [CatalogManager] fileName: "Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Akaza.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg"
+[2026-12-11 15:12:00.575] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:12:00.575] --------------------------------------------------
+[2026-12-11 15:12:00.575] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:12:00.575] [RemotePkgReader] URL Alvo: https://stor3.zeppla.online/K_Nwqxt7KgvWgzUKXcugj/Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Akaza.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg?token=oLy89eNAXgEqsaHHyenSulxbb2z73U6epLLvWGIoqcE&expires=1797099120
+[2026-12-11 15:12:00.575] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:12:00.576] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:01.435] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:12:01.436] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:12:01.436] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:12:01.437] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:01.979] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:12:01.979] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:12:01.980] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:12:01.980] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:02.238] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:02.539] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:03.630] [RemotePkgReader] SUCESSO! PKG: Akaza (Infinity Castle) Character Pack [JP3372-CUSA44357_00-HINOKAMI2DLC0008] v01.00
+[2026-12-11 15:12:03.632] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:12:03.645] [CatalogManager] Criando novo registro: Akaza (Infinity Castle) Character Pack [DLC] (Novo Índice: 122)
+[2026-12-11 15:12:03.658] [Agent] SUCESSO [DLC] Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Akaza.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000122.
+[2026-12-11 15:12:04.080] [Agent] [Mocha-Pasta] (2/4) Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Demon.Slayer.Kimetsu.no.Yaiba.Anime.Songs.and.BGM.Pack-Arczi-CyB1K.pkg...
+[2026-12-11 15:12:04.916] [Agent] [Mocha-Pasta] Clique (Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Demon.Slayer.Kimetsu.no.Yaiba.Anime.Songs.and.BGM.Pack-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:12:05.964] [WebActionRecorder] Receita salva por referência MoCha='14d8-BHOIPp21RCR9StmtXspgDEJs15A#Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Demon.Slayer.Kimetsu.no.Yaiba.Anime.Songs.and.BGM.Pack-Arczi-CyB1K.pkg' (id=70464092, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:12:05.965] --------------------------------------------------
+[2026-12-11 15:12:05.965] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:12:05.966] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:12:05.966] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/uTb0v_wvxHWwUF-EzXpyh/Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Demon.Slayer.Kimetsu.no.Yaiba.Anime.Songs.and.BGM.Pack-Arczi-CyB1K.pkg?token=Wh1HZzufX5odA3k-ZE_cph-aIHTdTjRYwOqRUXcxR_o&expires=1797099125"
+[2026-12-11 15:12:05.966] [CatalogManager] fileName: "Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Demon.Slayer.Kimetsu.no.Yaiba.Anime.Songs.and.BGM.Pack-Arczi-CyB1K.pkg"
+[2026-12-11 15:12:05.966] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:12:05.966] --------------------------------------------------
+[2026-12-11 15:12:05.966] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:12:05.967] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/uTb0v_wvxHWwUF-EzXpyh/Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Demon.Slayer.Kimetsu.no.Yaiba.Anime.Songs.and.BGM.Pack-Arczi-CyB1K.pkg?token=Wh1HZzufX5odA3k-ZE_cph-aIHTdTjRYwOqRUXcxR_o&expires=1797099125
+[2026-12-11 15:12:05.967] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:12:05.968] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:06.796] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:12:06.799] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:12:06.801] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:12:06.804] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:07.820] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:12:07.822] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:12:07.823] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:12:07.825] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:08.329] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:08.638] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:09.604] [RemotePkgReader] SUCESSO! PKG: Demon Slayer: Kimetsu no Yaiba Anime Songs and BGM Pack [JP3372-CUSA44357_00-HINOKAMI2DLC0005] v01.00
+[2026-12-11 15:12:09.605] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:12:09.615] [CatalogManager] Criando novo registro: Demon Slayer: Kimetsu no Yaiba Anime Songs and BGM Pack [DLC] (Novo Índice: 123)
+[2026-12-11 15:12:09.625] [Agent] SUCESSO [DLC] Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Demon.Slayer.Kimetsu.no.Yaiba.Anime.Songs.and.BGM.Pack-Arczi-CyB1K.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000123.
+[2026-12-11 15:12:10.047] [Agent] [Mocha-Pasta] (3/4) Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Kaigaku.Character.Pack-Arczi-CyB1K.pkg...
+[2026-12-11 15:12:10.486] [Agent] [Mocha-Pasta] Clique (Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Kaigaku.Character.Pack-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:12:11.530] [WebActionRecorder] Receita salva por referência MoCha='14d8-BHOIPp21RCR9StmtXspgDEJs15A#Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Kaigaku.Character.Pack-Arczi-CyB1K.pkg' (id=5d2b56e4, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:12:11.532] --------------------------------------------------
+[2026-12-11 15:12:11.532] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:12:11.532] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:12:11.532] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/fyVcVZaYd03Fx1H0gX9zf/Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Kaigaku.Character.Pack-Arczi-CyB1K.pkg?token=x7L-NaIxSD8_ieDRqn9UxzD66cGkqSVBvCEszqNvqbM&expires=1797099130"
+[2026-12-11 15:12:11.533] [CatalogManager] fileName: "Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Kaigaku.Character.Pack-Arczi-CyB1K.pkg"
+[2026-12-11 15:12:11.533] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:12:11.533] --------------------------------------------------
+[2026-12-11 15:12:11.533] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:12:11.533] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/fyVcVZaYd03Fx1H0gX9zf/Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Kaigaku.Character.Pack-Arczi-CyB1K.pkg?token=x7L-NaIxSD8_ieDRqn9UxzD66cGkqSVBvCEszqNvqbM&expires=1797099130
+[2026-12-11 15:12:11.533] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:12:11.534] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:12.322] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:12:12.323] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:12:12.324] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:12:12.325] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:13.606] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:12:13.608] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:12:13.608] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:12:13.611] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:13.890] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:14.221] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:15.382] [RemotePkgReader] SUCESSO! PKG: Kaigaku Character Pack [JP3372-CUSA44357_00-HINOKAMI2DLC0006] v01.00
+[2026-12-11 15:12:15.383] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:12:15.389] [CatalogManager] Criando novo registro: Kaigaku Character Pack [DLC] (Novo Índice: 124)
+[2026-12-11 15:12:15.401] [Agent] SUCESSO [DLC] Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Kaigaku.Character.Pack-Arczi-CyB1K.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000124.
+[2026-12-11 15:12:15.823] [Agent] [Mocha-Pasta] (4/4) Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Zenitsu.Agatsuma.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg...
+[2026-12-11 15:12:16.265] [Agent] [Mocha-Pasta] Clique (Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Zenitsu.Agatsuma.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:12:17.314] [WebActionRecorder] Receita salva por referência MoCha='14d8-BHOIPp21RCR9StmtXspgDEJs15A#Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Zenitsu.Agatsuma.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg' (id=34161a5f, origem='https://superpsx.com/dll-dsknythk2ps4/', passos=2).
+[2026-12-11 15:12:17.316] --------------------------------------------------
+[2026-12-11 15:12:17.316] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:12:17.316] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-dsknythk2ps4/"
+[2026-12-11 15:12:17.316] [CatalogManager] directUrl (Download PKG): "https://stor13.zeppla.online/aoa4RTq_8dvORuMnLy6zU/Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Zenitsu.Agatsuma.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg?token=3hfFY_b19xcWoI791ezxwEYlZDMCWSEbnA2LB1FN3o0&expires=1797099136"
+[2026-12-11 15:12:17.317] [CatalogManager] fileName: "Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Zenitsu.Agatsuma.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg"
+[2026-12-11 15:12:17.317] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:12:17.317] --------------------------------------------------
+[2026-12-11 15:12:17.317] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:12:17.317] [RemotePkgReader] URL Alvo: https://stor13.zeppla.online/aoa4RTq_8dvORuMnLy6zU/Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Zenitsu.Agatsuma.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg?token=3hfFY_b19xcWoI791ezxwEYlZDMCWSEbnA2LB1FN3o0&expires=1797099136
+[2026-12-11 15:12:17.317] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:12:17.318] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:17.750] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:12:17.750] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:12:17.751] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:12:17.752] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:18.570] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:12:18.572] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:12:18.573] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:12:18.575] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:18.881] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:19.185] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:20.207] [RemotePkgReader] SUCESSO! PKG: Zenitsu Agatsuma (Infinity Castle) Character Pack [JP3372-CUSA44357_00-HINOKAMI2DLC0007] v01.00
+[2026-12-11 15:12:20.208] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:12:20.222] [CatalogManager] Criando novo registro: Zenitsu Agatsuma (Infinity Castle) Character Pack [DLC] (Novo Índice: 125)
+[2026-12-11 15:12:20.234] [Agent] SUCESSO [DLC] Demon.Slayer.Hinokami.Chronicles.2.CUSA44357.Zenitsu.Agatsuma.Infinity.Castle.Character.Pack-Arczi-CyB1K.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000125.
+[2026-12-11 15:12:20.675] [Agent] ---- [4/20] EA SPORTS FC 26 ----
+[2026-12-11 15:12:20.693] [Agent] Abrindo post: https://www.superpsx.com/ea-sports-fc-26-ps4-pkg/
+[2026-12-11 15:12:21.267] [Agent] Inspecionando página de links: https://www.superpsx.com/dll-fc26ps4/
+[2026-12-11 15:12:21.586] [Agent] Versão selecionada (única): CUSA52342 – USA | Origem: https://www.superpsx.com/dll-fc26ps4/
+[2026-12-11 15:12:21.607] [Agent] Ordem de captura (2): UPDATE: Update v1.29 -> DLC: Game + Unlocker
+[2026-12-11 15:12:21.634] [Agent] Processando [UPDATE] Update v1.29...
+[2026-12-11 15:12:21.954] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/80SMuJUJLFd1OK_IISl2hdMorqb9kUlP/) com origem=https://www.superpsx.com/dll-fc26ps4/...
+[2026-12-11 15:12:23.591] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:12:28.621] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:12:30.149] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:12:31.683] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:12:34.217] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:12:34.272] [WebActionRecorder] Receita salva por referência MoCha='80SMuJUJLFd1OK_IISl2hdMorqb9kUlP' (id=b6949cc7, origem='https://www.superpsx.com/dll-fc26ps4/', passos=2).
+[2026-12-11 15:12:34.273] --------------------------------------------------
+[2026-12-11 15:12:34.273] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:12:34.273] [CatalogManager] sourceUrl (Página de Origem): "https://www.superpsx.com/dll-fc26ps4/"
+[2026-12-11 15:12:34.273] [CatalogManager] directUrl (Download PKG): "https://stor3.zeppla.online/Irn7qpaKGFj93lRn5N6UY/[SuperPSX]-EA.SPORTS.FC.26_CUSA52342_v1.29_[5.05-6.72-7.xx-9.00-11.00-12.00].pkg?token=Vx6QS9Onvhaa-nAOhGVx9hcz3PyrIJfWBa3TDz09CYE&expires=1797099154"
+[2026-12-11 15:12:34.273] [CatalogManager] fileName: "[SuperPSX]-EA.SPORTS.FC.26_CUSA52342_v1.29_[5.05-6.72-7.xx-9.00-11.00-12.00].pkg"
+[2026-12-11 15:12:34.273] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:12:34.274] --------------------------------------------------
+[2026-12-11 15:12:34.274] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:12:34.274] [RemotePkgReader] URL Alvo: https://stor3.zeppla.online/Irn7qpaKGFj93lRn5N6UY/[SuperPSX]-EA.SPORTS.FC.26_CUSA52342_v1.29_[5.05-6.72-7.xx-9.00-11.00-12.00].pkg?token=Vx6QS9Onvhaa-nAOhGVx9hcz3PyrIJfWBa3TDz09CYE&expires=1797099154
+[2026-12-11 15:12:34.274] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:12:34.275] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:34.851] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:12:34.852] [RemotePkgReader] Header Content-Range: bytes 0-0/71367589888
+[2026-12-11 15:12:34.852] [RemotePkgReader] Tamanho obtido: 71367589888 bytes
+[2026-12-11 15:12:34.853] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:35.673] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:12:35.676] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:12:35.676] [RemotePkgReader] Entradas na tabela: 20
+[2026-12-11 15:12:35.679] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:36.082] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:36.492] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:37.792] [RemotePkgReader] SUCESSO! PKG: EA SPORTS FC 26 [UP0006-CUSA52342_00-EASPORTSFC2026BG] v01.29
+[2026-12-11 15:12:37.794] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:12:37.807] [CatalogManager] Criando novo registro: EA SPORTS FC 26 [UPDATE v01.29] (Novo Índice: 126)
+[2026-12-11 15:12:37.816] [Agent] SUCESSO [UPDATE] [SuperPSX]-EA.SPORTS.FC.26_CUSA52342_v1.29_[5.05-6.72-7.xx-9.00-11.00-12.00].pkg (receita=OK): PKG reconhecido como [UPDATE] e adicionado com o índice 000126.
+[2026-12-11 15:12:37.844] [Agent] Processando [DLC] Game + Unlocker...
+[2026-12-11 15:12:38.417] [Agent] [Mocha] Pasta detectada: '[SuperPSX]-EA.SPORTS.FC.26_CUSA52342_v1.00_[12.50]_OPOISSO893' (2 arquivo(s), 2 PKG(s), 0 não-PKG ignorado(s)).
+[2026-12-11 15:12:38.463] [Agent] [Mocha-Pasta] Abrindo pasta (https://www.superpsx.com/go/mocha/L6cWPAukwugaXmOg-DrZJAc-jx69bVse/) com origem=https://www.superpsx.com/dll-fc26ps4/...
+[2026-12-11 15:12:39.385] [Agent] [Mocha-Pasta] (1/2) [SuperPSX]-EA.SPORTS.FC.26_CUSA52342_Unlock-Offline_OPOISSO893.pkg...
+[2026-12-11 15:12:39.402] [Agent] [Mocha-Pasta] Aguardando 5s antes do primeiro clique...
+[2026-12-11 15:12:44.428] [Agent] [Mocha-Pasta] Clique 1/3 ([SuperPSX]-EA.SPORTS.FC.26_CUSA52342_Unlock-Offline_OPOISSO893.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:12:45.955] [Agent] [Mocha-Pasta] Clique 2/3 ([SuperPSX]-EA.SPORTS.FC.26_CUSA52342_Unlock-Offline_OPOISSO893.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:12:47.491] [Agent] [Mocha-Pasta] Clique 3/3 ([SuperPSX]-EA.SPORTS.FC.26_CUSA52342_Unlock-Offline_OPOISSO893.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:12:50.026] [Agent] [Mocha-Pasta] Clique extra (1/2): ENTRY_DISABLED
+[2026-12-11 15:12:51.072] [WebActionRecorder] Receita salva por referência MoCha='L6cWPAukwugaXmOg-DrZJAc-jx69bVse#[SuperPSX]-EA.SPORTS.FC.26_CUSA52342_Unlock-Offline_OPOISSO893.pkg' (id=d5f1e6c6, origem='https://www.superpsx.com/dll-fc26ps4/', passos=2).
+[2026-12-11 15:12:51.073] --------------------------------------------------
+[2026-12-11 15:12:51.073] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-11 15:12:51.073] [CatalogManager] sourceUrl (Página de Origem): "https://www.superpsx.com/dll-fc26ps4/"
+[2026-12-11 15:12:51.073] [CatalogManager] directUrl (Download PKG): "https://stor3.zeppla.online/rGMCa8Rmxve2LsKeudYZH/[SuperPSX]-EA.SPORTS.FC.26_CUSA52342_Unlock-Offline_OPOISSO893.pkg?token=R8MqOeLmiHG1KfqG1C1lq53ecjQlNEVCcIIvZwjaKDw&expires=1797099170"
+[2026-12-11 15:12:51.073] [CatalogManager] fileName: "[SuperPSX]-EA.SPORTS.FC.26_CUSA52342_Unlock-Offline_OPOISSO893.pkg"
+[2026-12-11 15:12:51.073] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-11 15:12:51.073] --------------------------------------------------
+[2026-12-11 15:12:51.074] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-11 15:12:51.074] [RemotePkgReader] URL Alvo: https://stor3.zeppla.online/rGMCa8Rmxve2LsKeudYZH/[SuperPSX]-EA.SPORTS.FC.26_CUSA52342_Unlock-Offline_OPOISSO893.pkg?token=R8MqOeLmiHG1KfqG1C1lq53ecjQlNEVCcIIvZwjaKDw&expires=1797099170
+[2026-12-11 15:12:51.074] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-11 15:12:51.074] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:51.440] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-11 15:12:51.441] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-11 15:12:51.442] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-11 15:12:51.442] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:52.265] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-11 15:12:52.267] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-11 15:12:52.268] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-11 15:12:52.270] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:52.569] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:52.860] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-11 15:12:53.869] [RemotePkgReader] SUCESSO! PKG: EA SPORTS FC 26 Unlock [UP0006-CUSA52342_00-FULLGAMEUNLOCK00] v01.03
+[2026-12-11 15:12:53.871] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-11 15:12:53.885] [CatalogManager] Criando novo registro: EA SPORTS FC 26 Unlock [DLC] (Novo Índice: 127)
+[2026-12-11 15:12:53.898] [Agent] SUCESSO [DLC] [SuperPSX]-EA.SPORTS.FC.26_CUSA52342_Unlock-Offline_OPOISSO893.pkg (receita=OK): PKG reconhecido como [DLC] e adicionado com o índice 000127.
+[2026-12-11 15:12:54.321] [Agent] [Mocha-Pasta] (2/2) [SuperPSX]-EA.SPORTS.FC.26_CUSA52342_v1.00_[12.50]_OPOISSO893.pkg...
+[2026-12-11 15:12:55.165] [Agent] [Mocha-Pasta] Clique ([SuperPSX]-EA.SPORTS.FC.26_CUSA52342_v1.00_[12.50]_OPOISSO893.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:12:57.844] [Agent] [Mocha-Pasta] Clique extra (1/2): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:13:00.483] [Agent] [Mocha-Pasta] Clique extra (2/2): CLICKED_FOLDER_ENTRY
+[2026-12-11 15:13:17.862] [Agent] [Mocha-Pasta] Timeout/falha em [SuperPSX]-EA.SPORTS.FC.26_CUSA52342_v1.00_[12.50]_OPOISSO893.pkg; seguindo para o próximo.
+[2026-12-11 15:13:18.309] [Agent] ---- [5/20] Beach Buggy Racing 2 Island Adventure PS4 ----
+[2026-12-11 15:13:18.332] [Agent] Abrindo post: https://www.superpsx.com/beach-buggy-racing-2-island-adventure-ps4-pkg/
+[2026-12-11 15:13:18.884] [Agent] Inspecionando página de links: https://www.superpsx.com/dll-bbr2ps4/
+[2026-12-11 15:13:19.186] [Agent] Versão selecionada (única): CUSA26789 – USA | Origem: https://www.superpsx.com/dll-bbr2ps4/
+[2026-12-11 15:13:19.211] [Agent] Ordem de captura (3): GAME BASE: Game -> UPDATE: Update v1.03 -> DLC: All DLC
+[2026-12-11 15:13:19.242] [Agent] Processando [GAME BASE] Game...
+[2026-12-11 15:13:19.679] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/ioXZLEJWHhXC3MLD9pPzWi2QWwf7rSzY/) com origem=https://www.superpsx.com/dll-bbr2ps4/...
+[2026-12-11 15:13:21.321] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:13:26.353] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:13:27.883] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:13:29.419] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:13:32.017] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:13:34.622] [Agent] [Mocha] Clique extra (2/2): CLICKED_download file
+[2026-12-11 15:13:52.608] [Agent] Falha em Mocha: Tempo esgotado aguardando .pkg. Diag={"url":"https://mocha.my/share/ZsNyllBsfvwlGhLXc56_IJdbAdQB-Vte","ref":"","vis":"visible","hasTurnstile":false,"snippet":"Mocha | File Download PKG [SuperPSX]-Beach.Buggy.Racing.2.Island.Adventure-CUSA26789 – USA-Game-PS4.pkg 449.44 MB · Shared via Mocha SIZE 449.44 MB DOWNLOADS 0 UPLOADED Dec 11, 2026 EXPIRES in 1h Download file Heads up: your first two clicks open ads. Click Do"}
+[2026-12-11 15:13:52.649] [Agent] Não foi possível capturar .pkg para [GAME BASE] Game.
+[2026-12-11 15:13:52.668] [Agent] Base falhou nesta versão; pulando UPDATE (Update v1.03).
+[2026-12-11 15:13:52.685] [Agent] Base falhou nesta versão; pulando DLC (All DLC).
+[2026-12-11 15:13:52.702] [Agent] ---- [6/20] PS4 Permanent Themes ----
+[2026-12-11 15:13:52.718] [Agent] Abrindo post: https://www.superpsx.com/ps4-permanent-themes/
+[2026-12-11 15:13:53.253] [Agent] Post sem link /dll- ou página de download (PS4 Permanent Themes). Pulando.
+[2026-12-11 15:13:53.273] [Agent] ---- [7/20] PS4 Jailbreak Firmwares ----
+[2026-12-11 15:13:53.291] [Agent] Abrindo post: https://www.superpsx.com/ps4-jailbreak-firmwares/
+[2026-12-11 15:13:53.614] [Agent] Post sem link /dll- ou página de download (PS4 Jailbreak Firmwares). Pulando.
+[2026-12-11 15:13:53.644] [Agent] ---- [8/20] God of War 3 Remastered PS4 ----
+[2026-12-11 15:13:53.664] [Agent] Abrindo post: https://www.superpsx.com/god-of-war-3-ps4-fpkg/
+[2026-12-11 15:13:54.007] [Agent] Inspecionando página de links: https://superpsx.com/dll-gow3rps4/
+[2026-12-11 15:13:54.859] [Agent] Versão selecionada (única): CUSA01623 – USA | Origem: https://superpsx.com/dll-gow3rps4/
+[2026-12-11 15:13:54.877] [Agent] Ordem de captura (2): GAME BASE: Game -> UPDATE: Update 1.02
+[2026-12-11 15:13:54.903] [Agent] Processando [GAME BASE] Game...
+[2026-12-11 15:13:55.343] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/QeDPrb6GnxACdGueIxPWM-j6L6GNfP1x/) com origem=https://superpsx.com/dll-gow3rps4/...
+[2026-12-11 15:13:56.974] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:14:02.002] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:14:03.527] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:14:05.060] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:14:07.924] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:14:10.677] [Agent] [Mocha] Clique extra (2/2): CLICKED_download file
+[2026-12-11 15:14:28.697] [Agent] Falha em Mocha: Tempo esgotado aguardando .pkg. Diag={"url":"https://mocha.my/share/4AEDU04XK6W8TGzVXMDu0ZIu3QUgJkHW","ref":"","vis":"visible","hasTurnstile":false,"snippet":"Mocha | File Download PKG [SPSX]-God.of.War.III.Remastered-CUSA01623-USA-GAME-v1.00-5.05+.pkg 36.78 GB · Shared via Mocha SIZE 36.78 GB DOWNLOADS 0 UPLOADED Dec 11, 2026 EXPIRES in 1h Download file Heads up: your first two clicks open ads. Click Download again"}
+[2026-12-11 15:14:28.736] [Agent] Não foi possível capturar .pkg para [GAME BASE] Game.
+[2026-12-11 15:14:28.764] [Agent] Base falhou nesta versão; pulando UPDATE (Update 1.02).
+[2026-12-11 15:14:28.784] [Agent] ---- [9/20] God of War Ragnarok PS4 ----
+[2026-12-11 15:14:28.807] [Agent] Abrindo post: https://www.superpsx.com/god-of-war-ragnarok-fake-pkg/
+[2026-12-11 15:14:29.376] [Agent] Inspecionando página de links: https://superpsx.com/dll-gowrvps4/
+[2026-12-11 15:14:30.286] [Agent] Versão selecionada (única): CUSA34384 – USA | Origem: https://superpsx.com/dll-gowrvps4/
+[2026-12-11 15:14:30.312] [Agent] Ordem de captura (2): GAME BASE: Game -> DLC: Update v6.00
+[2026-12-11 15:14:30.345] [Agent] Processando [GAME BASE] Game...
+[2026-12-11 15:14:30.674] [Agent] Resolvendo Mocha (https://www.superpsx.com/go/mocha/HozAFQsobEgD5rj8zy1xNKIlDkm4XDLh/) com origem=https://superpsx.com/dll-gowrvps4/...
+[2026-12-11 15:14:32.026] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-11 15:14:37.053] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-11 15:14:38.583] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-11 15:14:40.124] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-11 15:14:42.739] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-11 15:14:45.482] [Agent] [Mocha] Clique extra (2/2): CLICKED_download file
+[2026-12-11 15:14:47.295] [Agent] Varredura Formiguinha cancelada pelo usuário.

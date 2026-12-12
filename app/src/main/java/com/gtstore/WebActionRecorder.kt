@@ -120,15 +120,30 @@ object WebActionRecorder {
         return host == REQUIRED_ORIGIN_DOMAIN || host.endsWith(".$REQUIRED_ORIGIN_DOMAIN")
     }
 
+    fun isFilekeeperOrigin(url: String): Boolean {
+        val clean = url.trim()
+        if (!clean.startsWith("http://", ignoreCase = true) &&
+            !clean.startsWith("https://", ignoreCase = true)
+        ) {
+            return false
+        }
+        val host = extractHost(clean)?.removePrefix("www.").orEmpty()
+        return host == "filekeeper.net" || host.endsWith(".filekeeper.net")
+    }
+
+    fun isSupportedRecipeOrigin(url: String): Boolean {
+        return isSuperPsxOrigin(url) || isFilekeeperOrigin(url)
+    }
+
     private fun notifyRecipeNotSaved(context: Context, sourceUrl: String) {
         val displayOrigin = sourceUrl.ifBlank { "(vazia)" }
-        val logMsg = "[WebActionRecorder] AVISO: Receita NÃO salva — a origem '$displayOrigin' não deriva de $REQUIRED_ORIGIN_DOMAIN."
+        val logMsg = "[WebActionRecorder] AVISO: Receita NÃO salva — a origem '$displayOrigin' não deriva de $REQUIRED_ORIGIN_DOMAIN ou filekeeper.net."
         AppLogger.log(logMsg)
         runCatching {
             AppLogger.writeLogToDownloads(context.applicationContext, "[GTSTORE AI] $logMsg")
         }
 
-        val toastText = "Receita não salva: a origem precisa derivar de $REQUIRED_ORIGIN_DOMAIN."
+        val toastText = "Receita não salva: a origem precisa derivar de $REQUIRED_ORIGIN_DOMAIN ou filekeeper.net."
         val appCtx = context.applicationContext
         if (Looper.myLooper() == Looper.getMainLooper()) {
             runCatching { Toast.makeText(appCtx, toastText, Toast.LENGTH_LONG).show() }
@@ -179,6 +194,19 @@ object WebActionRecorder {
                     return "akira:$akiraId"
                 }
             }
+            if (host.contains("filekeeper")) {
+                if (segments.size >= 2 && segments[0].equals("f", ignoreCase = true)) {
+                    return "filekeeper-folder:${segments[1].trim()}"
+                }
+                val fileId = segments.firstOrNull {
+                    !it.equals("download", ignoreCase = true) &&
+                        !it.equals("f", ignoreCase = true) &&
+                        !it.equals("premium", ignoreCase = true)
+                }
+                if (!fileId.isNullOrBlank()) {
+                    return "filekeeper:$fileId"
+                }
+            }
         }
 
         return fallbackSourceUrl.trim().ifBlank { "mocha_default" }
@@ -193,7 +221,7 @@ object WebActionRecorder {
         val cleanSource = recipe.sourceUrl.trim()
         if (cleanSource.isBlank() || recipe.steps.isEmpty()) return false
 
-        if (!isSuperPsxOrigin(cleanSource)) {
+        if (!isSupportedRecipeOrigin(cleanSource)) {
             notifyRecipeNotSaved(context, cleanSource)
             return false
         }
