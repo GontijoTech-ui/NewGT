@@ -927,7 +927,7 @@ class FormiguinhaCatalogCrawler(
 
         val selectedVersion = pickSingleVersionWithMochaOrAkira(dllHtml)
         if (selectedVersion == null) {
-            log("Nenhuma versão com Filekeeper, Akirabox ou Mocha em ${post.title}. Desistindo e indo para o próximo jogo.")
+            log("Nenhuma versão com Filekeeper, Akirabox, VikingFile ou Mocha em ${post.title}. Desistindo e indo para o próximo jogo.")
             return progress.copy(skippedItems = progress.skippedItems + 1)
         }
 
@@ -938,7 +938,7 @@ class FormiguinhaCatalogCrawler(
             .sortedWith(compareBy<DownloadFileEntry> { it.kind.priority }.thenBy { it.name.lowercase() })
 
         if (orderedFiles.isEmpty()) {
-            log("Nenhum arquivo elegível com Filekeeper/Akirabox/Mocha na versão ${selectedVersion.title}. Pulando.")
+            log("Nenhum arquivo elegível com Filekeeper/Akirabox/VikingFile/Mocha na versão ${selectedVersion.title}. Pulando.")
             return progress.copy(skippedItems = progress.skippedItems + 1)
         }
 
@@ -949,11 +949,12 @@ class FormiguinhaCatalogCrawler(
 
         val kindCounts = orderedFiles.groupingBy { it.kind }.eachCount()
         var baseFailed = false
+        var baseSucceeded = false
 
         for (file in orderedFiles) {
             currentCoroutineContext().ensureActive()
 
-            if (file.kind != FileKind.GAME && baseFailed) {
+            if (file.kind != FileKind.GAME && baseFailed && !baseSucceeded) {
                 log("Base falhou nesta versão; pulando ${file.kind.label} (${file.name}).")
                 progress = progress.copy(skippedItems = progress.skippedItems + 1)
                 onProgress(progress)
@@ -963,6 +964,7 @@ class FormiguinhaCatalogCrawler(
             val sameKindCount = kindCounts[file.kind] ?: 1
             if (skipAlreadyCataloged && isFileAlreadyCatalogedWithRecipe(post.title, downloadPageUrl, file, sameKindCount)) {
                 log("Já catalogado/com receita salva: ${file.name}. Pulando.")
+                if (file.kind == FileKind.GAME) baseSucceeded = true
                 progress = progress.copy(skippedItems = progress.skippedItems + 1)
                 onProgress(progress)
                 continue
@@ -1440,7 +1442,7 @@ class FormiguinhaCatalogCrawler(
                     }
                 }
                 onProgress(progress)
-                if (file.kind == FileKind.GAME) baseFailed = true
+                if (file.kind == FileKind.GAME && !baseSucceeded) baseFailed = true
                 continue
             }
 
@@ -1467,6 +1469,7 @@ class FormiguinhaCatalogCrawler(
                     "SUCESSO [${file.kind.label}] ${captured.fileName} " +
                         "(receita=${if (savedRecipeOk) "OK" else "não salva"}): ${regResult.message}"
                 )
+                if (file.kind == FileKind.GAME) baseSucceeded = true
                 progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
             } else {
                 log(
@@ -1474,7 +1477,7 @@ class FormiguinhaCatalogCrawler(
                         (regResult?.message ?: "erro desconhecido")
                 )
                 progress = progress.copy(failedItems = progress.failedItems + 1)
-                if (file.kind == FileKind.GAME) baseFailed = true
+                if (file.kind == FileKind.GAME && !baseSucceeded) baseFailed = true
             }
             onProgress(progress)
         }
@@ -1603,10 +1606,11 @@ class FormiguinhaCatalogCrawler(
                 if (!href.startsWith("http", ignoreCase = true)) continue
                 val label = a.text().trim().lowercase()
                 val lowerHref = href.lowercase()
+                if (lowerHref.contains("keeplinks.") || lowerHref.contains("filecrypt.")) continue
                 when {
                     filekeeperUrl == null && (lowerHref.contains("filekeeper.net") || lowerHref.contains("/go/filek") || label == "filek" || label.contains("filekeeper")) ->
                         filekeeperUrl = href
-                    vikingUrl == null && (lowerHref.contains("vikingfile") || lowerHref.contains("vik1ngf1le") || lowerHref.contains("/go/viki") || label == "viki" || label.contains("viking")) ->
+                    vikingUrl == null && (lowerHref.contains("vikingfile") || lowerHref.contains("vik1ngf1le") || lowerHref.contains("/go/viki")) ->
                         vikingUrl = href
                     mochaUrl == null && (lowerHref.contains("mocha.my") || lowerHref.contains("/go/mocha") || label.contains("mocha")) ->
                         mochaUrl = href
