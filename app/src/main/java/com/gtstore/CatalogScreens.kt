@@ -642,9 +642,17 @@ fun RegisteredCatalogScreen(
                                 fileName = captureResult.fileName
                             )
                             if (opResult.success) {
-                                OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
+                                val synced = OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
+                                opResult.copy(
+                                    message = opResult.message + if (synced) {
+                                        " • Atualização sincronizada com Firebase."
+                                    } else {
+                                        " • Atualização salva localmente, mas o Firebase não confirmou."
+                                    }
+                                )
+                            } else {
+                                opResult
                             }
-                            opResult
                         } catch (e: Exception) {
                             CatalogManager.OperationResult(
                                 success = false,
