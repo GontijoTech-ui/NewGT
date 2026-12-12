@@ -141,17 +141,9 @@ fun CatalogManagerScreen(
                                 fileName = captureResult.fileName
                             )
                             if (opResult.success) {
-                                val synced = OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
-                                opResult.copy(
-                                    message = opResult.message + if (synced) {
-                                        " • Firebase sincronizado."
-                                    } else {
-                                        " • Cadastro salvo localmente, mas falhou a sincronização com Firebase."
-                                    }
-                                )
-                            } else {
-                                opResult
+                                OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
                             }
+                            opResult
                         } catch (e: Exception) {
                             CatalogManager.OperationResult(
                                 success = false,
@@ -256,17 +248,9 @@ fun CatalogManagerScreen(
                                             try {
                                                 val opResult = catalogManager.registerOrUpdate(normalizedUrl)
                                                 if (opResult.success) {
-                                                    val synced = OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
-                                                    opResult.copy(
-                                                        message = opResult.message + if (synced) {
-                                                            " • Firebase sincronizado."
-                                                        } else {
-                                                            " • Cadastro salvo localmente, mas falhou a sincronização com Firebase."
-                                                        }
-                                                    )
-                                                } else {
-                                                    opResult
+                                                    OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
                                                 }
+                                                opResult
                                             } catch (e: Exception) {
                                                 CatalogManager.OperationResult(
                                                     success = false,
@@ -647,17 +631,9 @@ fun RegisteredCatalogScreen(
                                 fileName = captureResult.fileName
                             )
                             if (opResult.success) {
-                                val synced = OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
-                                opResult.copy(
-                                    message = opResult.message + if (synced) {
-                                        " • Atualização sincronizada com Firebase."
-                                    } else {
-                                        " • Atualização salva localmente, mas o Firebase não confirmou."
-                                    }
-                                )
-                            } else {
-                                opResult
+                                OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
                             }
+                            opResult
                         } catch (e: Exception) {
                             CatalogManager.OperationResult(
                                 success = false,
@@ -823,10 +799,8 @@ fun RegisteredCatalogScreen(
                                 updating = false
 
                                 withContext(Dispatchers.Main) {
-                                    if (deleteResult.first && deleteResult.second) {
-                                        Toast.makeText(context, "${item.title} excluído e sincronizado com Firebase.", Toast.LENGTH_LONG).show()
-                                    } else if (deleteResult.first) {
-                                        Toast.makeText(context, "${item.title} excluído localmente, mas o Firebase não confirmou a sincronização.", Toast.LENGTH_LONG).show()
+                                    if (deleteResult.first) {
+                                        Toast.makeText(context, "${item.title} excluído!", Toast.LENGTH_SHORT).show()
                                     } else {
                                         message = "Erro ao excluir."
                                     }
