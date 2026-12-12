@@ -247,13 +247,13 @@ fun SettingsScreen(
                                     executandoBackup = true
                                     statusBackup = "Restaurando backup..."
                                     scope.launch {
+                                        statusBackup = "Restaurando backup e preparando sincronização..."
                                         val result = withContext(Dispatchers.IO) {
                                             val restoreMessage = catalogManager.importCatalogZipBackup()
                                             if (!restoreMessage.startsWith("Sucesso!")) {
                                                 return@withContext restoreMessage to false
                                             }
 
-                                            statusBackup = "Backup restaurado. Enviando catálogo ao Firebase..."
                                             val synced = OrderManager.syncCatalogToFirebase(
                                                 catalogManager.getAll(),
                                                 catalogManager
