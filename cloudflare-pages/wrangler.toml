@@ -10,7 +10,8 @@ run_worker_first = ["/api/*"]
 [vars]
 GTSTORE_WORKER_URL = "https://api.gontijotech.com.br"
 PRODUCT_PRICE_CENTS = "4990"
-APK_DOWNLOAD_URL = "https://github.com/GontijoTech-ui/JE4/releases/latest"
+APK_DOWNLOAD_URL = "https://drive.google.com/file/d/1tgDN_nZfXSWsqyCcBd-CY6ZtqECHah_O/view?usp=drivesdk"
+FREE_PKG_URL = "https://drive.google.com/file/d/1dHMzcpacnq2b3wdt2_HUuxKADUyd8Bmg/view?usp=drivesdk"
 PUBLIC_BASE_URL = "https://loja.gontijotech.com.br"
 
 [[kv_namespaces]]

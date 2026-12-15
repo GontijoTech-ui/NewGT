@@ -1,7 +1,7 @@
 export const DEFAULT_PRICE_CENTS = 4990;
 export const DEFAULT_WORKER_URL = "https://api.gontijotech.com.br";
-export const DEFAULT_APK_URL = "https://github.com/GontijoTech-ui/JE4/releases/latest";
-export const FREE_PKG_GITHUB_URL = "https://github.com/GontijoTech-ui/GtsPkg";
+export const DEFAULT_APK_URL = "https://drive.google.com/file/d/1tgDN_nZfXSWsqyCcBd-CY6ZtqECHah_O/view?usp=drivesdk";
+export const FREE_PKG_GITHUB_URL = "https://drive.google.com/file/d/1dHMzcpacnq2b3wdt2_HUuxKADUyd8Bmg/view?usp=drivesdk";
 
 const INFINITEPAY_CHECKOUT_URL = "https://api.infinitepay.io/invoices/public/checkout/links";
 const INFINITEPAY_CHECK_URL = "https://api.infinitepay.io/invoices/public/checkout/payment_check";
@@ -38,6 +38,7 @@ export function getProductConfig(env) {
   const apkDownloadUrl = sanitizeHttpsUrl(env?.APK_DOWNLOAD_URL, DEFAULT_APK_URL);
   const supportWhatsapp = String(env?.SUPPORT_WHATSAPP || "").replace(/\D/g, "").slice(0, 15);
   const publicBaseUrl = sanitizeHttpsUrl(env?.PUBLIC_BASE_URL, "");
+  const freePkgUrl = sanitizeHttpsUrl(env?.FREE_PKG_URL, FREE_PKG_GITHUB_URL);
 
   return {
     itemId: "gtstore_cliente_apk",
@@ -48,7 +49,7 @@ export function getProductConfig(env) {
     apkDownloadUrl,
     supportWhatsapp,
     publicBaseUrl,
-    freePkgUrl: FREE_PKG_GITHUB_URL
+    freePkgUrl
   };
 }
 

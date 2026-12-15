@@ -56,6 +56,9 @@ class FormiguinhaCatalogCrawler(
     @Volatile
     private var mochaCooldownLoggedActive: Boolean = false
 
+    @Volatile
+    private var lastSuperPsxGoMochaMs: Long = 0L
+
     data class FormiguinhaProgress(
         val currentPageUrl: String = START_CATEGORY_URL,
         val pageNumber: Int = 1,
@@ -151,18 +154,29 @@ class FormiguinhaCatalogCrawler(
         val fileSize: Long
     )
 
+    private sealed class MochaUrlResolution {
+        data class Resolved(val url: String) : MochaUrlResolution()
+        data class RateLimited(val reason: String) : MochaUrlResolution()
+        data class Unavailable(val reason: String) : MochaUrlResolution()
+        object Unresolved : MochaUrlResolution()
+    }
+
     private sealed class MochaPrecheck {
         data class SingleFile(
             val fileName: String,
-            val isPkg: Boolean
+            val isPkg: Boolean,
+            val resolvedUrl: String
         ) : MochaPrecheck()
 
         data class Folder(
             val folderName: String,
             val totalFiles: Int,
             val pkgEntries: List<MochaFolderEntry>,
-            val skippedNonPkgCount: Int
+            val skippedNonPkgCount: Int,
+            val resolvedUrl: String
         ) : MochaPrecheck()
+
+        data class RateLimited(val reason: String) : MochaPrecheck()
 
         data class Unavailable(val reason: String) : MochaPrecheck()
     }
@@ -228,6 +242,7 @@ class FormiguinhaCatalogCrawler(
         private const val MAX_EXTRA_RECOVERY_CLICKS = 2
         private const val AKIRA_WAIT_TIMEOUT_MS = 45_000L
         private const val MOCHA_RATE_LIMIT_COOLDOWN_MS = 60L * 60_000L
+        private const val SUPERPSX_GO_MOCHA_MIN_INTERVAL_MS = 900L
         private const val MAX_PAGES_GUARD = 500
 
         private const val BROWSER_USER_AGENT =
@@ -476,6 +491,22 @@ class FormiguinhaCatalogCrawler(
                     hasTurnstile: hasTurnstile,
                     snippet: txt.slice(0, 260)
                 });
+            })();
+        """.trimIndent()
+
+        private val GET_MOCHA_TURNSTILE_TAP_COORDS_JS = """
+            (function() {
+                const dpr = window.devicePixelRatio || 1;
+                const iframe = document.querySelector('iframe[src*="challenges.cloudflare.com"]');
+                if (!iframe) return '';
+                try { iframe.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                const r = iframe.getBoundingClientRect();
+                if (r.width > 20 && r.height > 20) {
+                    const x = Math.round((r.left + Math.min(34, r.width * 0.14)) * dpr);
+                    const y = Math.round((r.top + r.height * 0.5) * dpr);
+                    return x + ',' + y;
+                }
+                return '';
             })();
         """.trimIndent()
 
@@ -1035,7 +1066,8 @@ class FormiguinhaCatalogCrawler(
     private suspend fun resolveSingleFileForUpdate(
         file: DownloadFileEntry,
         originUrl: String,
-        targetItem: CatalogItem
+        targetItem: CatalogItem,
+        mochaCache: MutableMap<String, MochaPrecheck?>? = null
     ): SingleCaptureAttempt {
         var bestFailure: SingleCaptureAttempt.Failed? = null
         var mochaCooldownHit = false
@@ -1133,7 +1165,20 @@ class FormiguinhaCatalogCrawler(
                         mochaCooldownHit = true
                         continue
                     }
-                    when (val mochaPre = inspectMochaShare(hoster.url)) {
+                    val mochaPre = if (mochaCache != null && mochaCache.containsKey(hoster.url)) {
+                        mochaCache[hoster.url]
+                    } else {
+                        inspectMochaShare(hoster.url, originUrl).also { mochaCache?.put(hoster.url, it) }
+                    }
+                    var targetMochaUrl = hoster.url
+                    when (mochaPre) {
+                        is MochaPrecheck.RateLimited -> {
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                SingleCaptureAttempt.Failed(FailureCategory.TEMPORARY_BLOCK, "RATE_LIMIT", "[Mocha] ${mochaPre.reason}")
+                            )
+                            continue
+                        }
                         is MochaPrecheck.Unavailable -> {
                             bestFailure = pickMoreActionableFailure(
                                 bestFailure,
@@ -1141,11 +1186,14 @@ class FormiguinhaCatalogCrawler(
                             )
                             continue
                         }
-                        is MochaPrecheck.SingleFile -> if (!mochaPre.isPkg) continue
+                        is MochaPrecheck.SingleFile -> {
+                            if (!mochaPre.isPkg) continue
+                            targetMochaUrl = mochaPre.resolvedUrl
+                        }
                         is MochaPrecheck.Folder -> continue
                         null -> Unit
                     }
-                    when (val attempt = resolveHosterInWebView("Mocha", hoster.url, originUrl)) {
+                    when (val attempt = resolveHosterInWebView("Mocha", targetMochaUrl, originUrl)) {
                         is SingleCaptureAttempt.Success -> return attempt
                         is SingleCaptureAttempt.NonPkgSkipped -> Unit
                         is SingleCaptureAttempt.RateLimited -> {
@@ -1314,6 +1362,7 @@ class FormiguinhaCatalogCrawler(
             val candidateFiles = selectedVersion.files.filter { it.hasSupportedHoster() }
             val remainingItems = groupItems.toMutableList()
             val kindCounts = candidateFiles.groupingBy { it.kind }.eachCount()
+            val mochaPrecheckCache = HashMap<String, MochaPrecheck?>()
 
             for (file in candidateFiles) {
                 if (remainingItems.isEmpty()) break
@@ -1420,7 +1469,11 @@ class FormiguinhaCatalogCrawler(
                             if (pendingEntries.isNotEmpty()) break
                         }
                     } else if (hoster.hostName == "Mocha" && checkMochaCooldownRemainingMinutes() <= 0L) {
-                        val mcCheck = inspectMochaShare(hoster.url)
+                        val mcCheck = if (mochaPrecheckCache.containsKey(hoster.url)) {
+                            mochaPrecheckCache[hoster.url]
+                        } else {
+                            inspectMochaShare(hoster.url, downloadPageUrl).also { mochaPrecheckCache[hoster.url] = it }
+                        }
                         if (mcCheck is MochaPrecheck.Folder) {
                             handledFolder = true
                             val pendingEntries = mcCheck.pkgEntries.filter { entry ->
@@ -1429,7 +1482,7 @@ class FormiguinhaCatalogCrawler(
                             }
                             if (pendingEntries.isNotEmpty()) {
                                 progress = resolveMochaFolderInWebView(
-                                    mochaUrl = hoster.url,
+                                    mochaUrl = mcCheck.resolvedUrl,
                                     originUrl = downloadPageUrl,
                                     file = file,
                                     allPkgEntries = mcCheck.pkgEntries,
@@ -1467,7 +1520,7 @@ class FormiguinhaCatalogCrawler(
                 )
                 onProgress(progress)
 
-                when (val attempt = resolveSingleFileForUpdate(file, downloadPageUrl, directMatch)) {
+                when (val attempt = resolveSingleFileForUpdate(file, downloadPageUrl, directMatch, mochaPrecheckCache)) {
                     is SingleCaptureAttempt.Success -> {
                         val reg = catalogManager.registerOrUpdateCaptured(
                             sourceUrl = directMatch.sourceUrl,
@@ -1961,7 +2014,7 @@ class FormiguinhaCatalogCrawler(
                         continue
                     }
 
-                    val mochaPrecheck = inspectMochaShare(hoster.url)
+                    val mochaPrecheck = inspectMochaShare(hoster.url, downloadPageUrl)
                     if (mochaPrecheck is MochaPrecheck.Folder) {
                         log(
                             "[Mocha] Pasta detectada: '${mochaPrecheck.folderName}' " +
@@ -1974,7 +2027,6 @@ class FormiguinhaCatalogCrawler(
                         }
 
                         if (mochaPrecheck.pkgEntries.isNotEmpty()) {
-                            val mochaToken = extractMochaToken(hoster.url).orEmpty()
                             val (mochaLangSkipped, mochaAllowedEntries) = mochaPrecheck.pkgEntries.partition {
                                 shouldSkipFolderExtraByLanguage(file.kind, it.fileName)
                             }
@@ -2016,7 +2068,7 @@ class FormiguinhaCatalogCrawler(
 
                             var folderCapturedAny = false
                             progress = resolveMochaFolderInWebView(
-                                mochaUrl = hoster.url,
+                                mochaUrl = mochaPrecheck.resolvedUrl,
                                 originUrl = downloadPageUrl,
                                 file = file,
                                 allPkgEntries = sortedMochaEntries,
@@ -2063,6 +2115,18 @@ class FormiguinhaCatalogCrawler(
                         }
                     } else if (mochaPrecheck != null) {
                         when (mochaPrecheck) {
+                            is MochaPrecheck.RateLimited -> {
+                                log("[Mocha] Limite de taxa (${mochaPrecheck.reason}) para ${file.name}. Pulando Mocha.")
+                                bestFailure = pickMoreActionableFailure(
+                                    bestFailure,
+                                    SingleCaptureAttempt.Failed(
+                                        FailureCategory.TEMPORARY_BLOCK,
+                                        "RATE_LIMIT",
+                                        "[Mocha] ${mochaPrecheck.reason}"
+                                    )
+                                )
+                                continue
+                            }
                             is MochaPrecheck.Unavailable -> {
                                 log("[Mocha] Indisponível (${mochaPrecheck.reason}) para ${file.name}. Pulando Mocha.")
                                 bestFailure = pickMoreActionableFailure(
@@ -2087,11 +2151,12 @@ class FormiguinhaCatalogCrawler(
                         }
                     }
 
-                    log("Resolvendo ${hoster.hostName} (${hoster.url}) com origem=$downloadPageUrl...")
-                    when (val attempt = resolveHosterInWebView(hoster.hostName, hoster.url, downloadPageUrl)) {
+                    val targetMochaUrl = (mochaPrecheck as? MochaPrecheck.SingleFile)?.resolvedUrl ?: hoster.url
+                    log("Resolvendo ${hoster.hostName} ($targetMochaUrl) com origem=$downloadPageUrl...")
+                    when (val attempt = resolveHosterInWebView(hoster.hostName, targetMochaUrl, downloadPageUrl)) {
                         is SingleCaptureAttempt.Success -> {
                             captured = attempt.download
-                            capturedHosterUrl = hoster.url
+                            capturedHosterUrl = targetMochaUrl
                             skippedNonPkgAllHosters = false
                             break
                         }
@@ -2829,8 +2894,108 @@ class FormiguinhaCatalogCrawler(
         }
     }
 
-    private suspend fun inspectMochaShare(mochaUrl: String): MochaPrecheck? = withContext(Dispatchers.IO) {
-        val token = extractMochaToken(mochaUrl) ?: return@withContext null
+    private suspend fun resolveMochaShareUrl(
+        rawUrl: String,
+        referer: String?
+    ): MochaUrlResolution = withContext(Dispatchers.IO) {
+        val initialHost = runCatching { Uri.parse(rawUrl).host?.lowercase().orEmpty() }.getOrDefault("")
+        if (initialHost.contains("mocha")) {
+            return@withContext MochaUrlResolution.Resolved(rawUrl)
+        }
+
+        var current = rawUrl
+        var retriedAfter429 = false
+        var hop = 0
+        while (hop < 4) {
+            currentCoroutineContext().ensureActive()
+            val currentHost = runCatching { Uri.parse(current).host?.lowercase().orEmpty() }.getOrDefault("")
+            if (currentHost.contains("mocha")) {
+                return@withContext MochaUrlResolution.Resolved(current)
+            }
+
+            if (current.contains("/go/mocha", ignoreCase = true)) {
+                val now = System.currentTimeMillis()
+                val elapsed = now - lastSuperPsxGoMochaMs
+                if (elapsed in 0 until SUPERPSX_GO_MOCHA_MIN_INTERVAL_MS) {
+                    delay(SUPERPSX_GO_MOCHA_MIN_INTERVAL_MS - elapsed)
+                }
+                lastSuperPsxGoMochaMs = System.currentTimeMillis()
+            }
+
+            var retryDelayMs = 0L
+            val result: MochaUrlResolution? = try {
+                val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 10_000
+                    readTimeout = 10_000
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                    setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    setRequestProperty("Accept-Language", "en-US,en;q=0.9,pt-BR;q=0.8")
+                    if (!referer.isNullOrBlank()) setRequestProperty("Referer", referer)
+                }
+                try {
+                    val code = conn.responseCode
+                    if (code == 429) {
+                        val retryAfterSec = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
+                        val waitMs = ((retryAfterSec ?: 5L) * 1_000L).coerceIn(3_000L, 12_000L)
+                        if (!retriedAfter429) {
+                            retriedAfter429 = true
+                            retryDelayMs = waitMs
+                            null
+                        } else {
+                            MochaUrlResolution.RateLimited("HTTP 429 no redirecionador SuperPSX (/go/mocha)")
+                        }
+                    } else if (code in 300..399) {
+                        val loc = conn.getHeaderField("Location")?.trim().orEmpty()
+                        if (loc.isBlank()) {
+                            MochaUrlResolution.Unresolved
+                        } else {
+                            current = URL(URL(current), loc).toString()
+                            hop++
+                            null
+                        }
+                    } else if (code in 400..499) {
+                        MochaUrlResolution.Unavailable("HTTP $code no redirecionador")
+                    } else {
+                        MochaUrlResolution.Unresolved
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                MochaUrlResolution.Unresolved
+            }
+
+            if (retryDelayMs > 0L) {
+                log("[Mocha] HTTP 429 no redirecionador SuperPSX; aguardando ${retryDelayMs / 1000}s para nova tentativa...")
+                delay(retryDelayMs)
+                continue
+            }
+            if (result != null) return@withContext result
+        }
+
+        val finalHost = runCatching { Uri.parse(current).host?.lowercase().orEmpty() }.getOrDefault("")
+        if (finalHost.contains("mocha")) {
+            MochaUrlResolution.Resolved(current)
+        } else {
+            MochaUrlResolution.Unresolved
+        }
+    }
+
+    private suspend fun inspectMochaShare(
+        mochaUrl: String,
+        referer: String? = null
+    ): MochaPrecheck? = withContext(Dispatchers.IO) {
+        val resolvedUrl = when (val res = resolveMochaShareUrl(mochaUrl, referer)) {
+            is MochaUrlResolution.Resolved -> res.url
+            is MochaUrlResolution.RateLimited -> return@withContext MochaPrecheck.RateLimited(res.reason)
+            is MochaUrlResolution.Unavailable -> return@withContext MochaPrecheck.Unavailable(res.reason)
+            MochaUrlResolution.Unresolved -> return@withContext null
+        }
+        val token = extractMochaToken(resolvedUrl) ?: return@withContext null
         try {
             val conn = (URL("https://mocha.my/api/shares/$token").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8_000
@@ -2841,6 +3006,9 @@ class FormiguinhaCatalogCrawler(
             }
             val shareJson: JSONObject = try {
                 val code = conn.responseCode
+                if (code == 429) {
+                    return@withContext MochaPrecheck.RateLimited("HTTP 429")
+                }
                 if (code in 400..499) {
                     return@withContext MochaPrecheck.Unavailable("HTTP $code")
                 }
@@ -2871,7 +3039,8 @@ class FormiguinhaCatalogCrawler(
                     folderName = folderName,
                     totalFiles = folderEntries.size,
                     pkgEntries = pkgEntries,
-                    skippedNonPkgCount = (folderEntries.size - pkgEntries.size).coerceAtLeast(0)
+                    skippedNonPkgCount = (folderEntries.size - pkgEntries.size).coerceAtLeast(0),
+                    resolvedUrl = resolvedUrl
                 )
             }
 
@@ -2884,7 +3053,8 @@ class FormiguinhaCatalogCrawler(
             val isPkg = originalName.isBlank() || !hasNonPkgExtension(originalName)
             MochaPrecheck.SingleFile(
                 fileName = originalName,
-                isPkg = isPkg
+                isPkg = isPkg,
+                resolvedUrl = resolvedUrl
             )
         } catch (_: Exception) {
             null
@@ -3526,6 +3696,15 @@ class FormiguinhaCatalogCrawler(
                                 if (!loggedModal) {
                                     loggedModal = true
                                     log("[$hostName] Turnstile aberto; aguardando liberação do download...")
+                                }
+                                if (hostName.equals("Mocha", ignoreCase = true) &&
+                                    (elapsedAfterClicks == 7_500L || elapsedAfterClicks == 15_000L)
+                                ) {
+                                    val coords = evaluateJs(webView, GET_MOCHA_TURNSTILE_TAP_COORDS_JS)
+                                    if (coords.isNotBlank()) {
+                                        log("[$hostName] Toque auxiliar no widget Turnstile ($coords)...")
+                                        dispatchNativeTapOnWebView(webView, coords)
+                                    }
                                 }
                             }
                             probe == "TURNSTILE_ERR" -> {
@@ -4255,6 +4434,13 @@ class FormiguinhaCatalogCrawler(
                                     if (!loggedModal) {
                                         loggedModal = true
                                         log("[Mocha-Pasta] Turnstile aberto para ${entry.fileName}...")
+                                    }
+                                    if (elapsed == 7_500L || elapsed == 15_000L) {
+                                        val coords = evaluateJs(webView, GET_MOCHA_TURNSTILE_TAP_COORDS_JS)
+                                        if (coords.isNotBlank()) {
+                                            log("[Mocha-Pasta] Toque auxiliar no widget Turnstile ($coords)...")
+                                            dispatchNativeTapOnWebView(webView, coords)
+                                        }
                                     }
                                 }
                                 probe == "TURNSTILE_ERR" -> {
