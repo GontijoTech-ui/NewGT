@@ -13,9 +13,6 @@ PRODUCT_PRICE_CENTS = "4990"
 APK_DOWNLOAD_URL = "https://github.com/GontijoTech-ui/JE4/releases/latest"
 PUBLIC_BASE_URL = "https://loja.gontijotech.com.br"
 
-# Após o primeiro deploy com worker.js, vincule o KV "PIX_KV" no painel do Worker
-# (Settings -> Bindings -> Add -> KV Namespace -> Variable name: PIX_KV)
-# ou descomente abaixo preenchendo o ID do KV:
-# [[kv_namespaces]]
-# binding = "PIX_KV"
-# id = "SEU_KV_NAMESPACE_ID"
+[[kv_namespaces]]
+binding = "PIX_KV"
+id = "aa68fbe2458549b6a1026bbe6656f8b7"
