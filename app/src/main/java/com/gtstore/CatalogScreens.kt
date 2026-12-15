@@ -434,12 +434,21 @@ fun CatalogManagerItemCard(
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val iconBitmap = remember(item.iconFile) {
-        val bytes = catalogManager.getIcon(item)
-        if (bytes != null && bytes.isNotEmpty()) {
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        } else {
-            null
-        }
+        runCatching {
+            val bytes = catalogManager.getIcon(item)
+            if (bytes != null && bytes.isNotEmpty()) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > 256) {
+                    sample *= 2
+                }
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            } else {
+                null
+            }
+        }.getOrNull()
     }
 
     if (showDeleteConfirm) {

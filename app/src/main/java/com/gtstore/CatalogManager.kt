@@ -458,7 +458,7 @@ class CatalogManager(
                             if (outFile.exists() && outFile.length() > 0L) {
                                 try {
                                     iconCache.put(fileName, outFile.readBytes())
-                                } catch (_: Exception) {}
+                                } catch (_: Throwable) {}
                                 totalIconsRestored++
                             }
                         }
@@ -506,9 +506,10 @@ class CatalogManager(
 
             AppLogger.log("[CatalogManager] ZIP Restaurado: ${itemsArray.length()} itens, $totalIconsRestored capas e $recipesRestored receitas.")
             "Sucesso! ${itemsArray.length()} jogos, $totalIconsRestored capas, $recipesRestored receitas e configurações restaurados."
-        } catch (e: Exception) {
-            AppLogger.log("[CatalogManager] Erro ao importar ZIP: ${e.message}")
-            "Erro ao restaurar ZIP: ${e.message}"
+        } catch (t: Throwable) {
+            if (t is OutOfMemoryError) System.gc()
+            AppLogger.log("[CatalogManager] Erro ao importar ZIP: ${t.message}")
+            "Erro ao restaurar ZIP: ${t.message ?: t.javaClass.simpleName}"
         }
     }
 

@@ -73,10 +73,11 @@ object WorkerAdminClient {
 
     private const val TAG = "WorkerAdminClient"
     private const val CONNECT_TIMEOUT_SEC = 15L
-    private const val READ_TIMEOUT_SEC = 35L
-    private const val CALL_TIMEOUT_SEC = 60L
+    private const val READ_TIMEOUT_SEC = 45L
+    private const val CALL_TIMEOUT_SEC = 90L
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     private val CUSA_REGEX = Regex("CUSA\\d{5}", RegexOption.IGNORE_CASE)
+    private val catalogSyncLock = Any()
 
     @Volatile
     private var cachedPinnedClient: OkHttpClient? = null
@@ -180,7 +181,7 @@ object WorkerAdminClient {
         context: Context,
         items: List<CatalogItem>,
         catalogManager: CatalogManager
-    ): WorkerCatalogSyncResult {
+    ): WorkerCatalogSyncResult = synchronized(catalogSyncLock) {
         val baseUrl = AdminSecurityStore.getWorkerBaseUrl(context)
         val adminKey = AdminSecurityStore.getAdminApiKey(context)
         if (baseUrl.isBlank() || adminKey.isBlank()) {
@@ -195,7 +196,11 @@ object WorkerAdminClient {
         }
 
         return try {
+            val largeCatalog = items.size > 100
+            val targetIconWidth = if (largeCatalog) 160 else 220
+            val jpegQuality = if (largeCatalog) 65 else 72
             val packagesObj = JSONObject()
+
             items.forEach { item ->
                 val stableKey = buildStablePackageKey(item)
                 val cusa = extractCusa(item)
@@ -205,7 +210,12 @@ object WorkerAdminClient {
                     "0".repeat(64)
                 }
 
-                val iconBase64 = encodeCatalogIcon(catalogManager.getIcon(item), stableKey)
+                val iconBase64 = encodeCatalogIcon(
+                    iconBytes = catalogManager.getIcon(item),
+                    stableKey = stableKey,
+                    targetWidth = targetIconWidth,
+                    jpegQuality = jpegQuality
+                )
 
                 val itemJson = JSONObject().apply {
                     put("packageKey", stableKey)
@@ -284,9 +294,12 @@ object WorkerAdminClient {
                 cachePurged = true,
                 message = msg
             )
-        } catch (e: Exception) {
-            val err = "Erro ao sincronizar catálogo com o Worker: ${e.message ?: "falha de rede"}"
-            Log.e(TAG, err, e)
+        } catch (t: Throwable) {
+            if (t is OutOfMemoryError) {
+                System.gc()
+            }
+            val err = "Erro ao sincronizar catálogo com o Worker: ${t.message ?: t.javaClass.simpleName}"
+            Log.e(TAG, err, t)
             AppLogger.log("[WorkerAdmin] $err")
             WorkerCatalogSyncResult(
                 success = false,
@@ -528,23 +541,59 @@ object WorkerAdminClient {
         }
     }
 
-    private fun encodeCatalogIcon(iconBytes: ByteArray?, stableKey: String): String {
+    private fun encodeCatalogIcon(
+        iconBytes: ByteArray?,
+        stableKey: String,
+        targetWidth: Int = 220,
+        jpegQuality: Int = 72
+    ): String {
         if (iconBytes == null || iconBytes.isEmpty()) return ""
+        var bmp: android.graphics.Bitmap? = null
+        var scaled: android.graphics.Bitmap? = null
         return try {
-            val bmp = BitmapFactory.decodeByteArray(iconBytes, 0, iconBytes.size)
-            if (bmp != null) {
-                val targetW = 260
-                val targetH = (bmp.height.toFloat() / bmp.width * targetW).toInt().coerceAtLeast(1)
-                val scaled = Bitmap.createScaledBitmap(bmp, targetW, targetH, true)
-                val stream = ByteArrayOutputStream()
-                scaled.compress(Bitmap.CompressFormat.JPEG, 75, stream)
-                "data:image/jpeg;base64," + Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
-            } else {
-                "data:image/png;base64," + Base64.encodeToString(iconBytes, Base64.NO_WRAP)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(iconBytes, 0, iconBytes.size, bounds)
+            var sampleSize = 1
+            if (bounds.outWidth > targetWidth * 2) {
+                while ((bounds.outWidth / sampleSize) > targetWidth * 2) {
+                    sampleSize *= 2
+                }
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Falha ao preparar ícone do item $stableKey: ${e.message}")
-            "data:image/png;base64," + Base64.encodeToString(iconBytes, Base64.NO_WRAP)
+
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            bmp = BitmapFactory.decodeByteArray(iconBytes, 0, iconBytes.size, decodeOpts)
+            if (bmp != null && bmp.width > 0 && bmp.height > 0) {
+                val safeW = targetWidth.coerceAtMost(bmp.width).coerceAtLeast(1)
+                val targetH = (bmp.height.toFloat() / bmp.width.toFloat() * safeW).toInt().coerceAtLeast(1)
+                val stream = ByteArrayOutputStream()
+                if (safeW < bmp.width) {
+                    scaled = Bitmap.createScaledBitmap(bmp, safeW, targetH, true)
+                    scaled.compress(Bitmap.CompressFormat.JPEG, jpegQuality, stream)
+                } else {
+                    bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality, stream)
+                }
+                "data:image/jpeg;base64," + Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+            } else if (iconBytes.size <= 64 * 1024) {
+                "data:image/png;base64," + Base64.encodeToString(iconBytes, Base64.NO_WRAP)
+            } else {
+                ""
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Falha ao preparar ícone do item $stableKey: ${t.message}")
+            if (iconBytes.size <= 64 * 1024) {
+                runCatching {
+                    "data:image/png;base64," + Base64.encodeToString(iconBytes, Base64.NO_WRAP)
+                }.getOrDefault("")
+            } else {
+                ""
+            }
+        } finally {
+            runCatching {
+                if (scaled != null && scaled !== bmp && !scaled.isRecycled) scaled.recycle()
+            }
+            runCatching {
+                if (bmp != null && !bmp.isRecycled) bmp.recycle()
+            }
         }
     }
 

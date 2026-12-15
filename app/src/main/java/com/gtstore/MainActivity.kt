@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import com.gtstore.agent.AgentScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class GTStoreScreen {
@@ -42,12 +43,13 @@ class MainActivity : ComponentActivity() {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                delay(3000)
                 val catManager = CatalogManager(applicationContext)
                 val localItems = catManager.getAll()
                 if (localItems.isNotEmpty() && AdminSecurityStore.isWorkerConfigured(applicationContext)) {
                     OrderManager.syncCatalogToWorker(localItems, catManager, applicationContext)
                 }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
         }
 

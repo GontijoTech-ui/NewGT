@@ -41,10 +41,16 @@ object AdminSecurityStore {
             val appCtx = context.applicationContext
             val prefs = try {
                 createEncryptedPrefs(appCtx)
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 // Recupera apenas em caso de corrupção de Keystore/arquivo criptografado,
                 // recriando o armazenamento criptografado (nunca regride para texto puro).
                 runCatching { appCtx.deleteSharedPreferences(PREF_FILE_NAME) }
+                runCatching {
+                    val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                    if (ks.containsAlias(MasterKey.DEFAULT_MASTER_KEY_ALIAS)) {
+                        ks.deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+                    }
+                }
                 createEncryptedPrefs(appCtx)
             }
             cachedPrefs = prefs
