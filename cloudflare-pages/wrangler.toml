@@ -1,0 +1,21 @@
+name = "gtstore"
+main = "worker.js"
+compatibility_date = "2026-12-13"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[vars]
+GTSTORE_WORKER_URL = "https://api.gontijotech.com.br"
+PRODUCT_PRICE_CENTS = "4990"
+APK_DOWNLOAD_URL = "https://github.com/GontijoTech-ui/JE4/releases/latest"
+PUBLIC_BASE_URL = "https://loja.gontijotech.com.br"
+
+# Após o primeiro deploy com worker.js, vincule o KV "PIX_KV" no painel do Worker
+# (Settings -> Bindings -> Add -> KV Namespace -> Variable name: PIX_KV)
+# ou descomente abaixo preenchendo o ID do KV:
+# [[kv_namespaces]]
+# binding = "PIX_KV"
+# id = "SEU_KV_NAMESPACE_ID"

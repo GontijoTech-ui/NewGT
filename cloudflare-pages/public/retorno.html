@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GTSTORE — Confirmação do Pagamento & Licença Vitalícia</title>
+  <meta name="theme-color" content="#050507">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="/" class="brand" aria-label="Voltar à GTSTORE">
+        <span class="brand-mark">GT</span>
+        <span>
+          GTSTORE
+          <span class="brand-sub">LIBERAÇÃO DE LICENÇA</span>
+        </span>
+      </a>
+
+      <nav class="nav-links">
+        <a href="/" class="nav-cta">Voltar à Loja</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="return-shell">
+    <div class="container">
+      <section class="return-card" aria-live="polite">
+        <!-- Estado Pendente -->
+        <div id="state-pending">
+          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+            <span class="pill pill-blue">
+              <span class="led-dot pulse" style="background: #60a5fa; box-shadow: 0 0 10px #60a5fa;"></span>
+              Aguardando Confirmação Pix
+            </span>
+            <span class="pill">Atualização a cada 3s</span>
+          </div>
+
+          <h1 class="section-title">Validando seu pagamento na InfinitePay...</h1>
+          <p class="section-subtitle">
+            Assim que o Pix for compensado, sua licença vitalícia será emitida automaticamente nesta página. Não feche esta janela.
+          </p>
+
+          <div class="order-meta">
+            <div>Pedido (NSU): <strong id="pending-order-id">—</strong></div>
+            <div>Status atual: <strong id="pending-status-text">Consultando servidor...</strong></div>
+          </div>
+
+          <div class="action-stack">
+            <button type="button" id="btn-check-now" class="btn btn-blue btn-full">
+              Verificar Pagamento Agora
+            </button>
+            <a href="/" class="btn btn-outline btn-full">Voltar para a Página Inicial</a>
+          </div>
+        </div>
+
+        <!-- Estado Pago / Licença Liberada -->
+        <div id="state-paid" class="hidden">
+          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
+            <span class="pill pill-green">
+              <span class="led-dot"></span>
+              Pagamento Confirmado
+            </span>
+            <span class="pill pill-red">Vitalício · Suporte 24h</span>
+          </div>
+
+          <h1 class="section-title">Sua licença GTSTORE está pronta!</h1>
+          <p class="section-subtitle">
+            Copie a chave abaixo, instale o <strong>GTStore Cliente APK</strong> no seu Android e ative o acesso vitalício.
+          </p>
+
+          <div class="license-box">
+            <div class="license-label">Sua Chave de Licença Exclusiva</div>
+            <div id="license-key-display" class="license-key">---</div>
+          </div>
+
+          <div class="order-meta">
+            <div>Cliente: <strong id="paid-customer-name">—</strong></div>
+            <div>Pedido (NSU): <strong id="paid-order-id">—</strong></div>
+            <div>Plano: <strong>Vitalício (R$ 49,90) + Suporte 24h</strong></div>
+          </div>
+
+          <div class="action-stack">
+            <div class="action-row">
+              <button type="button" id="btn-copy-key" class="btn btn-green">
+                Copiar Chave
+              </button>
+              <a
+                id="btn-download-apk"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-primary"
+              >
+                Baixar Cliente APK
+              </a>
+            </div>
+
+            <a
+              id="btn-support-paid"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-outline btn-full hidden"
+            >
+              Chamar Suporte 24h no WhatsApp
+            </a>
+          </div>
+
+          <div id="copy-feedback" class="alert-box alert-success hidden" style="margin-top: 12px;">
+            Chave copiada para a área de transferência!
+          </div>
+
+          <div class="alert-box" style="margin-top: 18px;">
+            <strong>Como ativar no GTStore Cliente APK:</strong>
+            <ol style="margin: 8px 0 0; padding-left: 18px; color: var(--text-muted); font-size: 0.88rem; display: grid; gap: 6px;">
+              <li>Baixe e instale o APK clicando em <strong>Baixar Cliente APK</strong>.</li>
+              <li>Abra o aplicativo no Android e cole sua chave de licença acima.</li>
+              <li>Se precisar trocar de aparelho futuramente, acione o <strong>Suporte 24h</strong> informando seu pedido.</li>
+            </ol>
+          </div>
+        </div>
+
+        <!-- Estado Erro / Não Encontrado / Timeout -->
+        <div id="state-error" class="hidden">
+          <span class="pill pill-red" style="margin-bottom: 14px;">Atenção com o Pedido</span>
+          <h1 class="section-title" id="error-title">Pedido não localizado</h1>
+          <p class="section-subtitle" id="error-message">
+            Não encontramos um pagamento ativo para este identificador ou o tempo de verificação encerrou.
+          </p>
+
+          <div class="order-meta">
+            <div>Identificador informado: <strong id="error-order-id">—</strong></div>
+          </div>
+
+          <div class="action-stack">
+            <button type="button" id="btn-retry-poll" class="btn btn-blue btn-full hidden">
+              Tentar Consultar Novamente
+            </button>
+            <a
+              id="btn-support-error"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-outline btn-full hidden"
+            >
+              Falar com Suporte 24h (WhatsApp)
+            </a>
+            <a href="/#checkout" class="btn btn-primary btn-full">Voltar ao Checkout Pix</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div><strong>GTSTORE</strong> · loja.gontijotech.com.br</div>
+      <div>Suporte 24h · Entrega automática pós-Pix</div>
+    </div>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

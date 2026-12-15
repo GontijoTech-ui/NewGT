@@ -1,0 +1,121 @@
+================================================================================
+SPECIFICATION & IMPLEMENTATION PLAN: INFINITEPAY PIX + CLOUDFLARE PAGES API
+Target Audience: AI Coding Agent / Autonomous Developer
+Architecture: Static Frontend (Cloudflare Pages) + Serverless API (Pages Functions) + State Storage (Cloudflare KV)
+================================================================================
+
+1. OBJETIVO DO PROJETO
+Implementar um fluxo completo de pagamento via Pix utilizando a API de Checkout Integrado da InfinitePay em um site hospedado no Cloudflare Pages. O sistema deve gerar a cobrança, receber a confirmação assíncrona via Webhook, realizar dupla validação (payment_check) na API da InfinitePay, atualizar o estado do pedido e liberar uma ação/recurso protegido para o usuário no front-end.
+
+2. ARQUITETURA E FLUXO DE DADOS
+- O front-end NUNCA se comunica diretamente com a InfinitePay nem armazena credenciais.
+- Toda comunicação externa e regra de negócio ocorre dentro de `/functions/api/*` (Cloudflare Pages Functions).
+- O estado da transação é persistido no Cloudflare KV (binding: `PIX_KV`).
+
+Fluxo passo a passo:
+[Step 1] Front-end envia POST `/api/criar-pix` com identificador do item/ação.
+[Step 2] Back-end gera `order_nsu` (UUID), grava `{ status: "PENDENTE", ... }` no KV, chama `POST https://api.infinitepay.io/invoices/public/checkout/links` passando `webhook_url` e `redirect_url`, e retorna a `checkout_url` ao front-end.
+[Step 3] Usuário é redirecionado (ou abre modal/aba) para `checkout_url` da InfinitePay e paga o Pix.
+[Step 4] InfinitePay dispara POST assíncrono para `/api/webhook` contendo `order_nsu`, `transaction_nsu` e `slug`.
+[Step 5] `/api/webhook` recebe o payload e faz uma requisição de confirmação para `POST https://api.infinitepay.io/invoices/public/checkout/payment_check`.
+[Step 6] Se `paid === true`, `/api/webhook` atualiza o registro no KV para `{ status: "PAGO", liberacao: { ... } }`.
+[Step 7] Front-end (na página de retorno ou via polling em `/api/status?id=<order_nsu>`) detecta `status === "PAGO"`, recebe o payload `liberacao` e executa a ação final na UI.
+
+3. ESTRUTURA DE DIRETÓRIOS EXIGIDA
+/ (raiz do projeto Cloudflare Pages)
+├── index.html                  # Interface principal e botão de pagamento
+├── retorno.html                # (Opcional) Página de retorno pós-checkout para validar status
+├── app.js                      # Lógica de chamada à API interna e polling de status
+└── functions/
+    └── api/
+        ├── criar-pix.js        # Endpoint: POST /api/criar-pix
+        ├── webhook.js          # Endpoint: POST /api/webhook
+        └── status.js           # Endpoint: GET /api/status
+
+4. CONFIGURAÇÕES DE AMBIENTE (CLOUDFLARE DASHBOARD)
+O agente deve instruir ou configurar via `wrangler.toml`:
+- Environment Variables / Secrets:
+  * `INFINITEPAY_HANDLE`: InfiniteTag da conta PJ (sem o símbolo `$`).
+  * `INFINITEPAY_TOKEN`: Token de autenticação (se exigido pela conta/endpoint).
+- KV Namespace Binding:
+  * Variable Name: `PIX_KV`
+  * Namespace: ID do KV criado no Cloudflare.
+
+5. ESPECIFICAÇÃO DOS ENDPOINTS (BACKEND - PAGES FUNCTIONS)
+
+--------------------------------------------------------------------------------
+5.1. POST /api/criar-pix (`functions/api/criar-pix.js`)
+--------------------------------------------------------------------------------
+- Entrada esperada (JSON): `{ "itemId": "string", "valorCentavos": number, "descricao": "string" }`
+  *Nota de Segurança*: Idealmente, validar o preço no back-end com base no `itemId` para evitar adulteração de valor no front-end.
+- Processamento:
+  1. Gerar `orderNsu = crypto.randomUUID()`.
+  2. Obter `origin = new URL(request.url).origin`.
+  3. Fazer `fetch("https://api.infinitepay.io/invoices/public/checkout/links", { method: "POST", ... })` com body:
+     {
+       "handle": env.INFINITEPAY_HANDLE,
+       "order_nsu": orderNsu,
+       "redirect_url": `${origin}/retorno.html?order_nsu=${orderNsu}`,
+       "webhook_url": `${origin}/api/webhook`,
+       "items": [
+         {
+           "quantity": 1,
+           "price": valorValidadoEmCentavos,
+           "description": descricao
+         }
+       ]
+     }
+  4. Gravar no KV:
+     `await env.PIX_KV.put(orderNsu, JSON.stringify({ status: "PENDENTE", itemId, createdAt: Date.now() }), { expirationTtl: 7200 })`
+- Saída (JSON 200): `{ "orderNsu": orderNsu, "checkoutUrl": responseData.url }`
+
+--------------------------------------------------------------------------------
+5.2. POST /api/webhook (`functions/api/webhook.js`)
+--------------------------------------------------------------------------------
+- Entrada esperada da InfinitePay (JSON):
+  `{ "invoice_slug": "...", "amount": 1000, "paid_amount": 1000, "installments": 1, "capture_method": "pix", "transaction_nsu": "...", "order_nsu": "...", "receipt_url": "..." }`
+- Processamento:
+  1. Extrair `order_nsu`, `transaction_nsu` e `invoice_slug` (ou `slug`). Se ausentes, retornar HTTP 400.
+  2. Buscar pedido no `env.PIX_KV.get(order_nsu)`. Se não existir, retornar HTTP 404.
+  3. Idempotência: Se `pedido.status === "PAGO"`, retornar HTTP 200 imediatamente (`{ "received": true }`).
+  4. DUPLA VALIDAÇÃO OBRIGATÓRIA (Anti-fraude):
+     Fazer POST para `https://api.infinitepay.io/invoices/public/checkout/payment_check` com body:
+     {
+       "handle": env.INFINITEPAY_HANDLE,
+       "order_nsu": order_nsu,
+       "transaction_nsu": transaction_nsu,
+       "slug": invoice_slug
+     }
+  5. Verificar se a resposta contém `paid === true`. Caso contrário, retornar HTTP 400.
+  6. Atualizar objeto do pedido com `status = "PAGO"`, `transactionNsu`, `paidAt = Date.now()`, e anexar o objeto `liberacao` (ex: token de acesso, URL assinada ou flag de desbloqueio).
+  7. Salvar no KV: `await env.PIX_KV.put(order_nsu, JSON.stringify(pedido), { expirationTtl: 86400 })`.
+- Saída (JSON 200): `{ "received": true }` (Importante: responder rápido para evitar retries desnecessários da InfinitePay).
+
+--------------------------------------------------------------------------------
+5.3. GET /api/status (`functions/api/status.js`)
+--------------------------------------------------------------------------------
+- Entrada esperada (Query String): `?id=<order_nsu>`
+- Processamento:
+  1. Validar parâmetro `id`.
+  2. Consultar `await env.PIX_KV.get(id)`. Se nulo, retornar HTTP 404 `{ "status": "NAO_ENCONTRADO" }`.
+  3. Parsear JSON.
+  4. Se `pedido.status === "PAGO"`, retornar HTTP 200 com `{ "status": "PAGO", "liberacao": pedido.liberacao }`.
+  5. Caso contrário, retornar HTTP 200 com `{ "status": "PENDENTE" }`.
+
+6. ESPECIFICAÇÃO DO FRONT-END (`app.js`)
+- Ao clicar em pagar:
+  1. Chama `POST /api/criar-pix`.
+  2. Salva `orderNsu` no `localStorage` (backup caso o usuário feche a aba).
+  3. Redireciona o usuário para `checkoutUrl` (ou abre em nova aba e inicia o polling na aba atual).
+- Na verificação de pagamento (`retorno.html` ou após abrir nova aba):
+  1. Recupera `orderNsu` da URL (`?order_nsu=...`) ou `localStorage`.
+  2. Inicia polling com `setInterval` a cada 3000ms chamando `GET /api/status?id=${orderNsu}`.
+  3. Implementar timeout máximo (ex: 15 minutos) para encerrar o polling.
+  4. Quando `response.status === "PAGO"`, limpa o intervalo (`clearInterval`) e dispara a função `executarAcaoLiberada(response.liberacao)`.
+
+7. REQUISITOS DE SEGURANÇA E BOAS PRÁTICAS
+- Nunca expor dados sensíveis da liberação (links de download, chaves, rotas privadas) no HTML estático nem na resposta de `/api/criar-pix`. Eles só devem trafegar na resposta de `/api/status` após `status === "PAGO"`.
+- Validar no back-end os valores dos produtos em uma tabela/mapa fixo no código (ex: `const CATALOGO = { "plano_pro": 2990 }`) em vez de confiar no valor enviado pelo navegador.
+- Garantir tratamento de erros (`try/catch`) em todas as Functions retornando status HTTP adequados e JSON válido.
+- Se necessário gerar um `wrangler.toml` para deploy via CLI, incluir a configuração de `pages_build_output_dir = "."` e o binding `[[kv_namespaces]]`.
+================================================================================
