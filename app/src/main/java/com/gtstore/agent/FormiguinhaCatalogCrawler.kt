@@ -386,12 +386,67 @@ class FormiguinhaCatalogCrawler(
             })();
         """.trimIndent()
 
+        private val GET_HOSTER_BUTTON_TAP_COORDS_JS = """
+            (function() {
+                if (document.body && document.body.getAttribute('data-gt-hop') === '1') return '';
+                const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                if (bodyText.includes('protected by cloudflare turnstile') ||
+                    document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
+                    return 'TURNSTILE_ALREADY_OPEN';
+                }
+                function isVisible(el) {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                }
+                function findTarget() {
+                    const all = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"], [onclick]'))
+                        .filter(el => el.id !== 'gt_hop' && isVisible(el));
+                    const exactPriority = ['download file', 'start download', 'free download', 'download now', 'download', 'baixar'];
+                    for (const wanted of exactPriority) {
+                        const match = all.find(el => {
+                            const t = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                            return t === wanted;
+                        });
+                        if (match) return [match, wanted];
+                    }
+                    const byHref = all.find(el => {
+                        const h = (el.getAttribute('href') || '').toLowerCase();
+                        return h.includes('.pkg') || h.includes('/download');
+                    });
+                    if (byHref) return [byHref, 'href'];
+                    const byText = all.find(el => {
+                        const t = (el.innerText || el.textContent || el.value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                        const title = (el.getAttribute('title') || '').toLowerCase();
+                        if (title.includes('download manager') || title.includes('direct link')) return false;
+                        return t.includes('download') || t.includes('baixar') || t.includes('continue');
+                    });
+                    if (byText) return [byText, 'text'];
+                    return null;
+                }
+                const found = findTarget();
+                if (!found) return '';
+                const el = found[0];
+                const label = found[1];
+                try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                const r = el.getBoundingClientRect();
+                if (r.width <= 4 || r.height <= 4) return '';
+                const dpr = window.devicePixelRatio || 1;
+                const x = Math.round((r.left + r.width * 0.5) * dpr);
+                const y = Math.round((r.top + r.height * 0.5) * dpr);
+                return label + '|' + x + ',' + y;
+            })();
+        """.trimIndent()
+
         private val PROBE_FOLDER_READY_JS = """
             (function() {
                 if (document.body && document.body.getAttribute('data-gt-hop') === '1') return 'WAITING';
                 const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
                 if (bodyText.includes('slow down a little') ||
-                    bodyText.includes('too many download links from your connection')) {
+                    bodyText.includes('too many download links from your connection') ||
+                    bodyText.includes('too many requests')) {
                     return 'RATE_LIMITED';
                 }
                 const hasTurnstileModal =
@@ -405,6 +460,7 @@ class FormiguinhaCatalogCrawler(
                 }
                 if (bodyText.includes('link unavailable') ||
                     bodyText.includes('share not found') ||
+                    bodyText.includes('share expired') ||
                     bodyText.includes('this folder is empty')) {
                     return 'UNAVAILABLE';
                 }
@@ -436,6 +492,43 @@ class FormiguinhaCatalogCrawler(
                 return String(clicked);
             })();
         """.trimIndent()
+
+        private fun buildGetFolderEntryTapCoordsJs(fileName: String, occurrenceIndex: Int): String {
+            val quotedName = JSONObject.quote(fileName.trim().lowercase())
+            return """
+                (function() {
+                    const bodyText = ((document.body && document.body.innerText) || '').toLowerCase();
+                    if (bodyText.includes('protected by cloudflare turnstile') ||
+                        document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
+                        return 'TURNSTILE_ALREADY_OPEN';
+                    }
+                    const targetName = $quotedName;
+                    const targetOcc = $occurrenceIndex;
+                    const downloadBtns = Array.from(document.querySelectorAll('button[title="Download"]'));
+                    const matchedBtns = [];
+                    for (const btn of downloadBtns) {
+                        const row = btn.closest('div.flex.items-center') || btn.parentElement;
+                        if (!row) continue;
+                        const nameEl = row.querySelector('span.flex-1') || row.querySelector('span.truncate');
+                        const rowName = ((nameEl && (nameEl.innerText || nameEl.textContent)) || '')
+                            .replace(/\s+/g, ' ').trim().toLowerCase();
+                        if (rowName === targetName) {
+                            matchedBtns.push(btn);
+                        }
+                    }
+                    const chosen = matchedBtns[targetOcc] || matchedBtns[0];
+                    if (!chosen) return 'ENTRY_NOT_FOUND';
+                    if (chosen.disabled) return 'ENTRY_DISABLED';
+                    try { chosen.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                    const r = chosen.getBoundingClientRect();
+                    if (r.width <= 4 || r.height <= 4) return 'OFFSCREEN';
+                    const dpr = window.devicePixelRatio || 1;
+                    const x = Math.round((r.left + r.width * 0.5) * dpr);
+                    const y = Math.round((r.top + r.height * 0.5) * dpr);
+                    return 'TAP|' + x + ',' + y;
+                })();
+            """.trimIndent()
+        }
 
         private fun buildClickFolderEntryJs(fileName: String, occurrenceIndex: Int): String {
             val quotedName = JSONObject.quote(fileName.trim().lowercase())
@@ -566,26 +659,31 @@ class FormiguinhaCatalogCrawler(
                     }
                 }
 
+                const hasTurnstileIframe = !!document.querySelector('#download-button iframe[src*="challenges.cloudflare.com"], iframe[src*="challenges.cloudflare.com"]');
                 if (dl) {
                     const dlTxt = (dl.innerText || dl.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
                     const ariaDisabled = (dl.getAttribute('aria-disabled') || '').toLowerCase();
                     if (dlTxt.includes('generating link') || dlTxt.includes('preparing')) {
                         return 'COUNTDOWN';
                     }
+                    if (hasTurnstileIframe) {
+                        return 'NEED_VERIFY';
+                    }
                     if (dlTxt.includes('tick the box') ||
                         dlTxt.includes('verify') ||
-                        dlTxt.includes('captcha') ||
-                        document.querySelector('iframe[src*="challenges.cloudflare.com"]')) {
-                        return 'NEED_VERIFY';
+                        dlTxt.includes('captcha')) {
+                        return 'NEED_VERIFY_NO_WIDGET';
                     }
                     if (ariaDisabled !== 'true' && (dlTxt === 'download' || dlTxt === 'download file')) {
                         return 'READY_CLICK';
                     }
                 }
 
-                if (document.querySelector('iframe[src*="challenges.cloudflare.com"]') ||
-                    lower.includes('tick the box above first')) {
+                if (hasTurnstileIframe) {
                     return 'NEED_VERIFY';
+                }
+                if (lower.includes('tick the box above first')) {
+                    return 'NEED_VERIFY_NO_WIDGET';
                 }
                 if (lower.includes('generating link') || lower.includes('preparing')) {
                     return 'COUNTDOWN';
@@ -629,23 +727,11 @@ class FormiguinhaCatalogCrawler(
                 const dpr = window.devicePixelRatio || 1;
                 const iframe = document.querySelector('#download-button iframe[src*="challenges.cloudflare.com"], iframe[src*="challenges.cloudflare.com"]');
                 if (iframe) {
+                    try { iframe.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
                     const r = iframe.getBoundingClientRect();
                     if (r.width > 20 && r.height > 20) {
                         const x = Math.round((r.left + Math.min(34, r.width * 0.14)) * dpr);
                         const y = Math.round((r.top + r.height * 0.5) * dpr);
-                        return x + ',' + y;
-                    }
-                }
-                const box = document.getElementById('download-button');
-                const dl = document.getElementById('download');
-                if (box && dl) {
-                    const br = box.getBoundingClientRect();
-                    const dr = dl.getBoundingClientRect();
-                    if (br.width > 40 && dr.top > br.top + 30) {
-                        const widgetW = Math.min(br.width, 300);
-                        const widgetLeft = br.left + Math.max(0, (br.width - widgetW) / 2);
-                        const x = Math.round((widgetLeft + 30) * dpr);
-                        const y = Math.round((br.top + (dr.top - br.top) * 0.5) * dpr);
                         return x + ',' + y;
                     }
                 }
@@ -1144,6 +1230,12 @@ class FormiguinhaCatalogCrawler(
             }
         }
         if (!isCatalogTypeCompatibleForMatch(item, candidateKind)) {
+            return false
+        }
+
+        val itemVariant = CatalogMetadataHelper.variantSignature(item.fileName, item.versionLabel, item.title)
+        val candVariant = CatalogMetadataHelper.variantSignature(candFile)
+        if (CatalogMetadataHelper.areVariantsConflicting(itemVariant, candVariant)) {
             return false
         }
 
@@ -3323,12 +3415,18 @@ class FormiguinhaCatalogCrawler(
         versionRegion: String = ""
     ): Boolean {
         val cleanTitle = CatalogMetadataHelper.cleanGameName(postTitle)
+        val expectedVariant = CatalogMetadataHelper.variantSignature(file.name, file.note)
         val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
         val matchingItems = items.filter { item ->
             val sameSource = item.sourceUrl.isNotBlank() && isSameSuperPsxUrl(item.sourceUrl, originUrl)
             val sameTitle = cleanTitle.length >= 3 && item.resolvedGameName().contains(cleanTitle, ignoreCase = true)
             val sameScope = isItemInVersionScope(item, versionCusa, versionRegion)
-            (sameSource || sameTitle) && sameScope && file.kind.matchesCatalogType(item.type, item.category)
+            val sameKind = file.kind.matchesCatalogType(item.type, item.category)
+            if (!((sameSource || sameTitle) && sameScope && sameKind)) {
+                return@filter false
+            }
+            val itemVariant = CatalogMetadataHelper.variantSignature(item.fileName, item.versionLabel, item.title)
+            !CatalogMetadataHelper.areVariantsConflicting(itemVariant, expectedVariant)
         }
         if (matchingItems.isEmpty()) return false
         if (sameKindCount <= 1) return true
@@ -3337,7 +3435,12 @@ class FormiguinhaCatalogCrawler(
         if (!expectedVer.isNullOrBlank()) {
             return matchingItems.any { item ->
                 val itemVer = extractNormalizedVersionTag("${item.version} ${item.fileName} ${item.title}")
-                itemVer == expectedVer
+                if (itemVer != expectedVer) return@any false
+                if (expectedVariant.isNotBlank()) {
+                    val itemVariant = CatalogMetadataHelper.variantSignature(item.fileName, item.versionLabel, item.title)
+                    if (itemVariant.isNotBlank() && itemVariant != expectedVariant) return@any false
+                }
+                true
             }
         }
         return matchingItems.size >= sameKindCount
@@ -3924,14 +4027,50 @@ class FormiguinhaCatalogCrawler(
             useWideViewPort = true
             loadWithOverviewMode = true
             mediaPlaybackRequiresUserGesture = false
-            javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(true)
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
 
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun handleSilentPopupWindow(
+        webContext: Context,
+        resultMsg: Message?,
+        onUrlCaptured: (String) -> Unit
+    ): Boolean {
+        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+        val popup = WebView(webContext)
+        popup.settings.javaScriptEnabled = false
+        popup.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val url = request?.url?.toString()?.trim().orEmpty()
+                if (url.isNotBlank() && (isNonPkgDownload(url) || looksLikePkgUrl(url))) {
+                    onUrlCaptured(url)
+                }
+                popup.post { runCatching { popup.stopLoading(); popup.destroy() } }
+                return true
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                val safeUrl = url.orEmpty().trim()
+                if (safeUrl.isNotBlank() && (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl))) {
+                    onUrlCaptured(safeUrl)
+                }
+                popup.post { runCatching { popup.stopLoading(); popup.destroy() } }
+            }
+        }
+        popup.postDelayed({ runCatching { popup.stopLoading(); popup.destroy() } }, 1_500L)
+        transport.webView = popup
+        resultMsg.sendToTarget()
+        return true
     }
 
     private suspend fun resolveHosterInWebView(
@@ -3989,7 +4128,7 @@ class FormiguinhaCatalogCrawler(
                     isDialog: Boolean,
                     isUserGesture: Boolean,
                     resultMsg: Message?
-                ): Boolean = false
+                ): Boolean = handleSilentPopupWindow(webContext, resultMsg) { completeDownload(it) }
             }
 
             webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
@@ -4155,6 +4294,26 @@ class FormiguinhaCatalogCrawler(
                 readyWaitMs += 400L
             }
 
+            suspend fun triggerHosterClick(): String {
+                if (hostName.equals("Mocha", ignoreCase = true)) {
+                    val initialProbe = evaluateJs(webView, GET_HOSTER_BUTTON_TAP_COORDS_JS)
+                    if (initialProbe == "TURNSTILE_ALREADY_OPEN") return "TURNSTILE_ALREADY_OPEN"
+                    if (initialProbe.contains('|')) {
+                        delay(120L)
+                        val settled = evaluateJs(webView, GET_HOSTER_BUTTON_TAP_COORDS_JS)
+                        if (settled == "TURNSTILE_ALREADY_OPEN") return "TURNSTILE_ALREADY_OPEN"
+                        val target = if (settled.contains('|')) settled else initialProbe
+                        val label = target.substringBefore('|').ifBlank { "btn" }
+                        val coords = target.substringAfter('|').trim()
+                        if (coords.contains(',')) {
+                            dispatchNativeTapOnWebView(webView, coords)
+                            return "TAPPED_${label}_$coords"
+                        }
+                    }
+                }
+                return evaluateJs(webView, CLICK_HOSTER_BUTTON_JS)
+            }
+
             if (!outcomeDeferred.isCompleted && !turnstileAlreadyOpen) {
                 log("[$hostName] Aguardando ${INITIAL_PRE_CLICK_DELAY_MS / 1000}s antes de clicar...")
                 val preWait = withTimeoutOrNull(INITIAL_PRE_CLICK_DELAY_MS) {
@@ -4163,7 +4322,7 @@ class FormiguinhaCatalogCrawler(
                 if (preWait == null) {
                     for (clickIndex in 1..CONSECUTIVE_CLICK_COUNT) {
                         if (outcomeDeferred.isCompleted) break
-                        val clickResult = evaluateJs(webView, CLICK_HOSTER_BUTTON_JS)
+                        val clickResult = triggerHosterClick()
                         log("[$hostName] Clique $clickIndex/$CONSECUTIVE_CLICK_COUNT: $clickResult")
                         if (clickResult == "TURNSTILE_ALREADY_OPEN") {
                             turnstileAlreadyOpen = true
@@ -4179,13 +4338,14 @@ class FormiguinhaCatalogCrawler(
                 }
             }
 
+            var turnstileSeen = turnstileAlreadyOpen
             val outcome = if (outcomeDeferred.isCompleted) {
                 outcomeDeferred.await()
             } else {
                 var elapsedAfterClicks = 0L
-                var loggedModal = turnstileAlreadyOpen
                 var recoveryClicksDone = 0
                 while (elapsedAfterClicks < POST_CLICKS_WAIT_MS && !outcomeDeferred.isCompleted) {
+                    currentCoroutineContext().ensureActive()
                     delay(500L)
                     elapsedAfterClicks += 500L
                     if (elapsedAfterClicks % 2_500L == 0L) {
@@ -4196,8 +4356,8 @@ class FormiguinhaCatalogCrawler(
                                 break
                             }
                             probe == "TURNSTILE_OPEN" -> {
-                                if (!loggedModal) {
-                                    loggedModal = true
+                                if (!turnstileSeen) {
+                                    turnstileSeen = true
                                     log("[$hostName] Turnstile aberto; aguardando liberação do download...")
                                 }
                                 if (hostName.equals("Mocha", ignoreCase = true) &&
@@ -4217,8 +4377,11 @@ class FormiguinhaCatalogCrawler(
                             }
                             probe == "READY" && recoveryClicksDone < MAX_EXTRA_RECOVERY_CLICKS -> {
                                 recoveryClicksDone++
-                                val retryRes = evaluateJs(webView, CLICK_HOSTER_BUTTON_JS)
+                                val retryRes = triggerHosterClick()
                                 log("[$hostName] Clique extra ($recoveryClicksDone/$MAX_EXTRA_RECOVERY_CLICKS): $retryRes")
+                                if (retryRes == "TURNSTILE_ALREADY_OPEN") {
+                                    turnstileSeen = true
+                                }
                             }
                         }
                     }
@@ -4230,7 +4393,7 @@ class FormiguinhaCatalogCrawler(
                 null -> {
                     val diag = evaluateJs(webView, INSPECT_MOCHA_DOM_JS)
                     log("Falha em $hostName: Tempo esgotado aguardando .pkg. Diag=$diag")
-                    classifyTimeoutFailureFromDiag(hostName, diag, turnstileOpened = turnstileAlreadyOpen)
+                    classifyTimeoutFailureFromDiag(hostName, diag, turnstileOpened = turnstileSeen)
                 }
                 is WebViewOutcome.RateLimited -> {
                     log("[$hostName] Limite de taxa detectado na página: ${outcome.reason}")
@@ -4357,7 +4520,7 @@ class FormiguinhaCatalogCrawler(
                     isDialog: Boolean,
                     isUserGesture: Boolean,
                     resultMsg: Message?
-                ): Boolean = false
+                ): Boolean = handleSilentPopupWindow(webContext, resultMsg) { completeDownload(it) }
             }
 
             webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
@@ -4514,6 +4677,9 @@ class FormiguinhaCatalogCrawler(
             var loggedCountdown = false
             var lastAlertLogged = ""
             var clickedReadyOnce = false
+            var sawCountdown = false
+            var noWidgetElapsedMs = 0L
+            var reloadCount = 0
 
             while (elapsed < AKIRA_WAIT_TIMEOUT_MS && !outcomeDeferred.isCompleted) {
                 currentCoroutineContext().ensureActive()
@@ -4528,17 +4694,20 @@ class FormiguinhaCatalogCrawler(
                         break
                     }
                     probe.startsWith("READY_URL|") -> {
+                        noWidgetElapsedMs = 0L
                         val directHref = probe.removePrefix("READY_URL|").trim()
                         log("[Akirabox] Link download-ready capturado em a#download.")
                         completeDownload(directHref)
                         break
                     }
                     probe == "READY_CLICK" && !clickedReadyOnce -> {
+                        noWidgetElapsedMs = 0L
                         clickedReadyOnce = true
                         val clickRes = evaluateJs(webView, CLICK_AKIRA_DOWNLOAD_JS)
                         log("[Akirabox] Clique em a#download liberado: $clickRes")
                     }
                     probe.startsWith("ALERT|") -> {
+                        noWidgetElapsedMs = 0L
                         val alertMsg = probe.removePrefix("ALERT|").trim()
                         if (alertMsg != lastAlertLogged) {
                             lastAlertLogged = alertMsg
@@ -4555,6 +4724,7 @@ class FormiguinhaCatalogCrawler(
                         }
                     }
                     probe == "NEED_VERIFY" -> {
+                        noWidgetElapsedMs = 0L
                         if (!loggedVerify) {
                             loggedVerify = true
                             log("[Akirabox] #download-button focado; aguardando verificação Turnstile...")
@@ -4562,16 +4732,56 @@ class FormiguinhaCatalogCrawler(
                         if (elapsed == 8_000L || elapsed == 20_000L) {
                             val coords = evaluateJs(webView, GET_AKIRA_TURNSTILE_TAP_COORDS_JS)
                             if (coords.isNotBlank()) {
-                                log("[Akirabox] Toque auxiliar no widget Turnstile ($coords)...")
-                                dispatchNativeTapOnWebView(webView, coords)
+                                delay(100L)
+                                val settledCoords = evaluateJs(webView, GET_AKIRA_TURNSTILE_TAP_COORDS_JS).ifBlank { coords }
+                                log("[Akirabox] Toque auxiliar no widget Turnstile ($settledCoords)...")
+                                dispatchNativeTapOnWebView(webView, settledCoords)
+                                delay(450L)
+                                if (!outcomeDeferred.isCompleted && evaluateJs(webView, PROBE_AKIRA_JS) == "NEED_VERIFY") {
+                                    val retryCoords = evaluateJs(webView, GET_AKIRA_TURNSTILE_TAP_COORDS_JS).ifBlank { settledCoords }
+                                    log("[Akirabox] Segundo toque auxiliar no Turnstile ($retryCoords)...")
+                                    dispatchNativeTapOnWebView(webView, retryCoords)
+                                }
                             }
                         }
                     }
+                    probe == "NEED_VERIFY_NO_WIDGET" -> {
+                        if (!loggedVerify) {
+                            loggedVerify = true
+                            log("[Akirabox] Aguardando widget Turnstile montar...")
+                        }
+                        noWidgetElapsedMs += 500L
+                        if (reloadCount < 1 &&
+                            (noWidgetElapsedMs >= 10_000L || (sawCountdown && noWidgetElapsedMs >= 4_000L))
+                        ) {
+                            reloadCount++
+                            noWidgetElapsedMs = 0L
+                            sawCountdown = false
+                            loggedCountdown = false
+                            loggedVerify = false
+                            clickedReadyOnce = false
+                            log("[Akirabox] Widget Turnstile ausente/resetado; recarregando URL original...")
+                            pageLoading.set(true)
+                            webView.loadUrl(akiraUrl)
+                            var reloadWaitMs = 0L
+                            while (pageLoading.get() && reloadWaitMs < 15_000L && !outcomeDeferred.isCompleted) {
+                                currentCoroutineContext().ensureActive()
+                                delay(300L)
+                                reloadWaitMs += 300L
+                            }
+                            continue
+                        }
+                    }
                     probe == "COUNTDOWN" -> {
+                        sawCountdown = true
+                        noWidgetElapsedMs = 0L
                         if (!loggedCountdown) {
                             loggedCountdown = true
                             log("[Akirabox] Turnstile validado; gerando link de download...")
                         }
+                    }
+                    else -> {
+                        noWidgetElapsedMs = 0L
                     }
                 }
                 delay(500L)
@@ -4737,7 +4947,7 @@ class FormiguinhaCatalogCrawler(
                     isDialog: Boolean,
                     isUserGesture: Boolean,
                     resultMsg: Message?
-                ): Boolean = false
+                ): Boolean = handleSilentPopupWindow(webContext, resultMsg) { completeActive(it) }
             }
 
             webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
@@ -4936,17 +5146,50 @@ class FormiguinhaCatalogCrawler(
                 val entryDeferred = CompletableDeferred<WebViewOutcome>()
                 activeEntry = entry
                 activeDeferred = entryDeferred
+                var turnstileOpenedForEntry = false
                 val occIndex = occurrenceById[entry.id] ?: 0
+                val tapCoordsScript = buildGetFolderEntryTapCoordsJs(entry.fileName, occIndex)
                 val clickScript = buildClickFolderEntryJs(entry.fileName, occIndex)
+
+                suspend fun triggerFolderEntryClick(): String {
+                    val initialProbe = evaluateJs(webView, tapCoordsScript)
+                    if (initialProbe == "TURNSTILE_ALREADY_OPEN" ||
+                        initialProbe == "ENTRY_NOT_FOUND" ||
+                        initialProbe == "ENTRY_DISABLED"
+                    ) {
+                        return initialProbe
+                    }
+                    if (initialProbe.startsWith("TAP|")) {
+                        delay(120L)
+                        val settled = evaluateJs(webView, tapCoordsScript)
+                        if (settled == "TURNSTILE_ALREADY_OPEN" ||
+                            settled == "ENTRY_NOT_FOUND" ||
+                            settled == "ENTRY_DISABLED"
+                        ) {
+                            return settled
+                        }
+                        val target = if (settled.startsWith("TAP|")) settled else initialProbe
+                        val coords = target.removePrefix("TAP|").trim()
+                        if (coords.contains(',')) {
+                            dispatchNativeTapOnWebView(webView, coords)
+                            return "TAPPED_FOLDER_ENTRY_$coords"
+                        }
+                    }
+                    return evaluateJs(webView, clickScript)
+                }
 
                 if (idx == 0) {
                     log("[Mocha-Pasta] Aguardando ${INITIAL_PRE_CLICK_DELAY_MS / 1000}s antes do primeiro clique...")
                     delay(INITIAL_PRE_CLICK_DELAY_MS)
                     for (clickIdx in 1..CONSECUTIVE_CLICK_COUNT) {
                         if (entryDeferred.isCompleted) break
-                        val res = evaluateJs(webView, clickScript)
+                        val res = triggerFolderEntryClick()
                         log("[Mocha-Pasta] Clique $clickIdx/$CONSECUTIVE_CLICK_COUNT (${entry.fileName}): $res")
-                        if (res == "TURNSTILE_ALREADY_OPEN" || res == "ENTRY_NOT_FOUND") break
+                        if (res == "TURNSTILE_ALREADY_OPEN") {
+                            turnstileOpenedForEntry = true
+                            break
+                        }
+                        if (res == "ENTRY_NOT_FOUND") break
                         if (clickIdx < CONSECUTIVE_CLICK_COUNT) {
                             val early = withTimeoutOrNull(CONSECUTIVE_CLICK_INTERVAL_MS) { entryDeferred.await() }
                             if (early != null) break
@@ -4954,8 +5197,30 @@ class FormiguinhaCatalogCrawler(
                     }
                 } else {
                     delay(if (idx == 1) 800L else 400L)
-                    val res = evaluateJs(webView, clickScript)
-                    log("[Mocha-Pasta] Clique (${entry.fileName}): $res")
+                    val subsequentClicks = 2
+                    for (clickIdx in 1..subsequentClicks) {
+                        if (entryDeferred.isCompleted) break
+                        val res = triggerFolderEntryClick()
+                        log("[Mocha-Pasta] Clique $clickIdx/$subsequentClicks (${entry.fileName}): $res")
+                        if (res == "TURNSTILE_ALREADY_OPEN") {
+                            turnstileOpenedForEntry = true
+                            break
+                        }
+                        if (res == "ENTRY_NOT_FOUND") break
+                        if (clickIdx < subsequentClicks) {
+                            val early = withTimeoutOrNull(CONSECUTIVE_CLICK_INTERVAL_MS) { entryDeferred.await() }
+                            if (early != null) break
+                            val midProbe = evaluateJs(webView, PROBE_FOLDER_READY_JS)
+                            if (midProbe == "TURNSTILE_OPEN") {
+                                turnstileOpenedForEntry = true
+                                break
+                            }
+                            if (midProbe == "RATE_LIMITED") {
+                                entryDeferred.complete(WebViewOutcome.RateLimited("Slow down a little (pasta)"))
+                                break
+                            }
+                        }
+                    }
                 }
 
                 val outcome = if (entryDeferred.isCompleted) {
@@ -4963,7 +5228,7 @@ class FormiguinhaCatalogCrawler(
                 } else {
                     var elapsed = 0L
                     var recovery = 0
-                    var loggedModal = false
+                    var loggedModal = turnstileOpenedForEntry
                     while (elapsed < POST_CLICKS_WAIT_MS && !entryDeferred.isCompleted) {
                         currentCoroutineContext().ensureActive()
                         delay(500L)
@@ -4976,6 +5241,7 @@ class FormiguinhaCatalogCrawler(
                                     break
                                 }
                                 probe == "TURNSTILE_OPEN" -> {
+                                    turnstileOpenedForEntry = true
                                     if (!loggedModal) {
                                         loggedModal = true
                                         log("[Mocha-Pasta] Turnstile aberto para ${entry.fileName}...")
@@ -4989,6 +5255,7 @@ class FormiguinhaCatalogCrawler(
                                     }
                                 }
                                 probe == "TURNSTILE_ERR" -> {
+                                    turnstileOpenedForEntry = true
                                     log("[Mocha-Pasta] Erro no Turnstile para ${entry.fileName}.")
                                     break
                                 }
@@ -4996,8 +5263,11 @@ class FormiguinhaCatalogCrawler(
                                     (elapsed == 7_500L || elapsed == 15_000L) &&
                                     recovery < MAX_EXTRA_RECOVERY_CLICKS -> {
                                     recovery++
-                                    val retryRes = evaluateJs(webView, clickScript)
+                                    val retryRes = triggerFolderEntryClick()
                                     log("[Mocha-Pasta] Clique extra ($recovery/$MAX_EXTRA_RECOVERY_CLICKS): $retryRes")
+                                    if (retryRes == "TURNSTILE_ALREADY_OPEN") {
+                                        turnstileOpenedForEntry = true
+                                    }
                                 }
                             }
                         }
@@ -5054,12 +5324,46 @@ class FormiguinhaCatalogCrawler(
                         break
                     }
                     else -> {
-                        progress = recordFailure(
-                            progress,
-                            FailureCategory.REAL,
-                            "PASTA_TRAVADA",
-                            "[Mocha-Pasta] Timeout/falha em ${entry.fileName}; seguindo para o próximo."
+                        val diag = evaluateJs(webView, INSPECT_MOCHA_DOM_JS)
+                        log("[Mocha-Pasta] Timeout/falha em ${entry.fileName}. Diag=$diag")
+                        val classified = classifyTimeoutFailureFromDiag(
+                            "Mocha-Pasta",
+                            diag,
+                            turnstileOpened = turnstileOpenedForEntry
                         )
+                        when (classified) {
+                            is SingleCaptureAttempt.RateLimited -> {
+                                activateMochaCooldown(classified.reason)
+                                val remainingInFolder = pendingEntries.size - idx
+                                log("[BLOQUEIO-TEMP | RATE_LIMIT] [Mocha-Pasta] ${classified.reason} (${remainingInFolder} restante(s) pulado(s)).")
+                                progress = progress.copy(skippedItems = progress.skippedItems + remainingInFolder)
+                                onProgress(progress)
+                                break
+                            }
+                            is SingleCaptureAttempt.Failed -> {
+                                val reason = if (classified.reasonCode == "INTERACAO_BOTAO") {
+                                    "PASTA_TRAVADA"
+                                } else {
+                                    classified.reasonCode
+                                }
+                                progress = recordFailure(
+                                    progress,
+                                    classified.category,
+                                    reason,
+                                    classified.detail.ifBlank {
+                                        "[Mocha-Pasta] Timeout/falha em ${entry.fileName}; seguindo para o próximo."
+                                    }
+                                )
+                            }
+                            else -> {
+                                progress = recordFailure(
+                                    progress,
+                                    FailureCategory.REAL,
+                                    "PASTA_TRAVADA",
+                                    "[Mocha-Pasta] Timeout/falha em ${entry.fileName}; seguindo para o próximo."
+                                )
+                            }
+                        }
                     }
                 }
                 onProgress(progress)
@@ -5361,7 +5665,7 @@ class FormiguinhaCatalogCrawler(
                     isDialog: Boolean,
                     isUserGesture: Boolean,
                     resultMsg: Message?
-                ): Boolean = false
+                ): Boolean = handleSilentPopupWindow(webContext, resultMsg) { completeDownload(it) }
             }
 
             webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
@@ -5736,7 +6040,7 @@ class FormiguinhaCatalogCrawler(
                         isDialog: Boolean,
                         isUserGesture: Boolean,
                         resultMsg: Message?
-                    ): Boolean = false
+                    ): Boolean = handleSilentPopupWindow(webContext, resultMsg) { completeDownload(it) }
                 }
 
                 webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
@@ -5842,6 +6146,7 @@ class FormiguinhaCatalogCrawler(
                 var elapsed = 0L
                 var loggedVerify = false
                 var loggedGenerating = false
+                var captchaErrorRetries = 0
                 while (elapsed < AKIRA_WAIT_TIMEOUT_MS && !outcomeDeferred.isCompleted) {
                     currentCoroutineContext().ensureActive()
                     val probe = evaluateJs(webView, VikingFileResolver.PROBE_VIKING_JS)
@@ -5862,6 +6167,21 @@ class FormiguinhaCatalogCrawler(
                         }
                         probe.startsWith("CAPTCHA_ERROR|") -> {
                             val errTxt = probe.removePrefix("CAPTCHA_ERROR|").trim()
+                            if (captchaErrorRetries < 2) {
+                                captchaErrorRetries++
+                                log("[VikingFile] $errTxt — recarregando desafio Turnstile (tentativa $captchaErrorRetries/2)...")
+                                loggedVerify = false
+                                loggedGenerating = false
+                                pageLoading.set(true)
+                                webView.loadUrl(loadTargetUrl)
+                                var reloadWaitMs = 0L
+                                while (pageLoading.get() && reloadWaitMs < 12_000L && !outcomeDeferred.isCompleted) {
+                                    currentCoroutineContext().ensureActive()
+                                    delay(300L)
+                                    reloadWaitMs += 300L
+                                }
+                                continue
+                            }
                             outcomeDeferred.complete(WebViewOutcome.Unavailable(errTxt))
                             break
                         }
@@ -5879,8 +6199,19 @@ class FormiguinhaCatalogCrawler(
                             if (elapsed == 8_000L || elapsed == 20_000L) {
                                 val coords = evaluateJs(webView, GET_VIKING_TURNSTILE_TAP_COORDS_JS)
                                 if (coords.isNotBlank()) {
-                                    log("[VikingFile] Toque auxiliar no widget Turnstile ($coords)...")
-                                    dispatchNativeTapOnWebView(webView, coords)
+                                    delay(100L)
+                                    val settledCoords = evaluateJs(webView, GET_VIKING_TURNSTILE_TAP_COORDS_JS).ifBlank { coords }
+                                    log("[VikingFile] Toque auxiliar no widget Turnstile ($settledCoords)...")
+                                    dispatchNativeTapOnWebView(webView, settledCoords)
+                                    delay(450L)
+                                    if (!outcomeDeferred.isCompleted &&
+                                        evaluateJs(webView, VikingFileResolver.PROBE_VIKING_JS) == "NEED_VERIFY"
+                                    ) {
+                                        val retryCoords = evaluateJs(webView, GET_VIKING_TURNSTILE_TAP_COORDS_JS)
+                                            .ifBlank { settledCoords }
+                                        log("[VikingFile] Segundo toque auxiliar no Turnstile ($retryCoords)...")
+                                        dispatchNativeTapOnWebView(webView, retryCoords)
+                                    }
                                 }
                             }
                         }

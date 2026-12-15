@@ -152,20 +152,28 @@ class CatalogManager(
     ): OperationResult {
 
         val items = loadItemsInternal()
+        val incomingVariant = CatalogMetadataHelper.variantSignature(fileName, versionLabel)
 
-        val existing =
-            items.firstOrNull {
-                it.contentId.equals(
-                    remote.contentId,
-                    ignoreCase = true
-                ) &&
-                it.category.equals(
-                    remote.category,
-                    ignoreCase = true
-                ) &&
-                normalizeVersion(it.version) ==
-                normalizeVersion(remote.version)
+        val sameIdentityItems = items.filter {
+            it.contentId.equals(remote.contentId, ignoreCase = true) &&
+                it.category.equals(remote.category, ignoreCase = true) &&
+                normalizeVersion(it.version) == normalizeVersion(remote.version)
+        }
+
+        val existing = when {
+            sameIdentityItems.isEmpty() -> null
+            fileName.isNotBlank() -> {
+                val incomingBase = fileName.trim().removeSuffix(".pkg").removeSuffix(".PKG")
+                sameIdentityItems.firstOrNull { cand ->
+                    val candBase = cand.fileName.trim().removeSuffix(".pkg").removeSuffix(".PKG")
+                    candBase.isNotBlank() && candBase.equals(incomingBase, ignoreCase = true)
+                } ?: sameIdentityItems.firstOrNull { cand ->
+                    val candVar = CatalogMetadataHelper.variantSignature(cand.fileName, cand.versionLabel, cand.title)
+                    !CatalogMetadataHelper.areVariantsConflicting(candVar, incomingVariant)
+                }
             }
+            else -> sameIdentityItems.firstOrNull()
+        }
 
         if (existing != null) {
             val finalSourceUrl = if (sourceUrl.isNotBlank()) {
@@ -244,12 +252,19 @@ class CatalogManager(
 
         val newIndex = nextIndex()
         val itemType = classify(remote.category)
-        val formattedTitle =
+        val baseFormattedTitle =
             formatItemTitle(
                 remote.title,
                 itemType,
                 remote.version
             )
+        val formattedTitle = if (CatalogMetadataHelper.isOptionalFixName(fileName) &&
+            !baseFormattedTitle.contains("OptionalFix", ignoreCase = true)
+        ) {
+            "$baseFormattedTitle [OptionalFix]"
+        } else {
+            baseFormattedTitle
+        }
         val trimmedFileName = fileName.trim()
         val trimmedVersionLabel = versionLabel.trim()
         val resolvedRegion = CatalogMetadataHelper.resolveRegion(

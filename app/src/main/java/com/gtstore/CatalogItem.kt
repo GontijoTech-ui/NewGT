@@ -146,4 +146,66 @@ object CatalogMetadataHelper {
             else -> 5
         }
     }
+
+    fun isOptionalFixName(vararg sources: String): Boolean {
+        val combined = sources.joinToString(" ").lowercase()
+        return Regex("\\boptional[._\\s-]*fix\\b").containsMatchIn(combined) ||
+            Regex("\\bfix[._\\s-]*only\\b").containsMatchIn(combined)
+    }
+
+    fun extractFirmwareTagSignature(vararg sources: String): String {
+        val combined = sources.joinToString(" ")
+        if (combined.isBlank()) return ""
+        val tokens = linkedSetOf<String>()
+        val bracketMatches = Regex("\\[([^\\]]+)]").findAll(combined)
+        for (m in bracketMatches) {
+            val inside = m.groupValues[1].trim()
+            if (Regex("\\b(?:5\\.05|6\\.72|7\\.xx|7\\.02|7\\.55|8\\.xx|9\\.00|11\\.00)\\b", RegexOption.IGNORE_CASE).containsMatchIn(inside)) {
+                val cleaned = inside.lowercase()
+                    .replace(Regex("[^a-z0-9.+_-]+"), "-")
+                    .trim('-')
+                if (cleaned.isNotBlank()) tokens.add("fw:$cleaned")
+            }
+        }
+        if (tokens.isEmpty()) {
+            val inlineFw = Regex("(?:fix|backport|bp)[._\\s-]*(5\\.05|6\\.72|9\\.00|11\\.00)", RegexOption.IGNORE_CASE)
+                .findAll(combined)
+                .map { "fw:${it.groupValues[1].lowercase()}" }
+                .toList()
+            tokens.addAll(inlineFw)
+        }
+        return tokens.sorted().joinToString("|")
+    }
+
+    fun variantSignature(vararg sources: String): String {
+        val parts = linkedSetOf<String>()
+        if (isOptionalFixName(*sources)) {
+            parts.add("optional_fix")
+        }
+        val combinedLower = sources.joinToString(" ").lowercase()
+        if (Regex("\\bfree[._\\s-]*cam\\b").containsMatchIn(combinedLower)) {
+            parts.add("free_cam")
+        }
+        if (Regex("\\b60[._\\s-]*fps\\b").containsMatchIn(combinedLower)) {
+            parts.add("60fps")
+        }
+        val fw = extractFirmwareTagSignature(*sources)
+        if (fw.isNotBlank()) {
+            parts.add(fw)
+        }
+        return parts.joinToString("|")
+    }
+
+    fun areVariantsConflicting(existingVariant: String, incomingVariant: String): Boolean {
+        val aOpt = existingVariant.contains("optional_fix")
+        val bOpt = incomingVariant.contains("optional_fix")
+        if (aOpt != bOpt) return true
+        val aCam = existingVariant.contains("free_cam")
+        val bCam = incomingVariant.contains("free_cam")
+        if (aCam != bCam) return true
+        if (existingVariant.isNotBlank() && incomingVariant.isNotBlank() && existingVariant != incomingVariant) {
+            return true
+        }
+        return false
+    }
 }
