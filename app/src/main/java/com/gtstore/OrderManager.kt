@@ -1,17 +1,11 @@
 package com.gtstore
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.Base64
 import android.util.Log
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
-import java.io.ByteArrayOutputStream
-import java.util.Locale
 import java.util.UUID
-import com.google.android.gms.tasks.Tasks
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -102,78 +96,30 @@ object OrderManager {
     }
 
     /**
-     * Publica o catálogo atual no Firebase e aguarda a confirmação da gravação.
+     * Publica o catálogo atual no Cloudflare Worker (PUT /admin/catalog) com chave
+     * estável por pacote e purga o cache (/admin/purge-catalog) ao concluir.
      * Deve ser chamado fora da thread principal.
+     */
+    fun syncCatalogToWorker(
+        items: List<CatalogItem>,
+        catalogManager: CatalogManager,
+        context: android.content.Context = GTStoreApplication.context
+    ): WorkerCatalogSyncResult {
+        return WorkerAdminClient.publishCatalogAndPurge(
+            context = context,
+            items = items,
+            catalogManager = catalogManager
+        )
+    }
+
+    /**
+     * Alias de compatibilidade que redireciona a sincronização para o Worker.
      */
     fun syncCatalogToFirebase(
         items: List<CatalogItem>,
         catalogManager: CatalogManager
     ): Boolean {
-        return try {
-            val catalogMap = HashMap<String, Any>()
-
-            items.forEach { item ->
-                val key = item.catalogIndex.toString()
-                val iconBytes = catalogManager.getIcon(item)
-                val iconBase64 = if (iconBytes != null && iconBytes.isNotEmpty()) {
-                    try {
-                        val bmp = BitmapFactory.decodeByteArray(iconBytes, 0, iconBytes.size)
-                        if (bmp != null) {
-                            val targetW = 260
-                            val targetH = (bmp.height.toFloat() / bmp.width * targetW).toInt().coerceAtLeast(1)
-                            val scaled = Bitmap.createScaledBitmap(bmp, targetW, targetH, true)
-                            val stream = ByteArrayOutputStream()
-                            scaled.compress(Bitmap.CompressFormat.JPEG, 75, stream)
-                            "data:image/jpeg;base64," + Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
-                        } else {
-                            "data:image/png;base64," + Base64.encodeToString(iconBytes, Base64.NO_WRAP)
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Falha ao preparar ícone do item $key: ${e.message}")
-                        "data:image/png;base64," + Base64.encodeToString(iconBytes, Base64.NO_WRAP)
-                    }
-                } else {
-                    ""
-                }
-
-                val cusaRegex = Regex("CUSA\\d{5}", RegexOption.IGNORE_CASE)
-                val cusa = cusaRegex.find(item.contentId)?.value?.uppercase(Locale.ROOT)
-                    ?: cusaRegex.find(item.fileName)?.value?.uppercase(Locale.ROOT)
-                    ?: ""
-                val digest = if (item.digest.length == 64) {
-                    item.digest.uppercase(Locale.ROOT)
-                } else {
-                    "0".repeat(64)
-                }
-
-                catalogMap[key] = mapOf(
-                    "catalogIndex" to item.catalogIndex,
-                    "id" to item.catalogIndex,
-                    "index" to item.indexString,
-                    "title" to item.title.trim(),
-                    "contentId" to item.contentId.trim().uppercase(Locale.ROOT),
-                    "cusa" to cusa,
-                    "category" to item.category.trim().lowercase(Locale.ROOT),
-                    "type" to item.type.trim().uppercase(Locale.ROOT),
-                    "version" to item.version.ifBlank { "01.00" },
-                    "size" to item.size,
-                    "url" to item.url.trim(),
-                    "digest" to digest,
-                    "fileName" to item.fileName,
-                    "sourceUrl" to item.sourceUrl,
-                    "iconUrl" to iconBase64,
-                    "price" to 10.0
-                )
-            }
-
-            // Aguarda o Firebase confirmar a gravação antes de informar sucesso à interface.
-            Tasks.await(database.getReference("packages").setValue(catalogMap))
-            Log.i(TAG, "Catálogo sincronizado e confirmado no Firebase (${items.size} itens).")
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "Falha ao sincronizar catálogo com Firebase: ${e.message}", e)
-            false
-        }
+        return syncCatalogToWorker(items, catalogManager).success
     }
 
     fun addListener(listener: () -> Unit) {

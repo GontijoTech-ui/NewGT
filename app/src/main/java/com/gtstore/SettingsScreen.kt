@@ -27,6 +27,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +65,16 @@ fun SettingsScreen(
         mutableStateOf(prefs.getString("domain_exceptions", "") ?: "")
     }
     var message by remember { mutableStateOf("") }
+
+    var workerUrlInput by remember { mutableStateOf(AdminSecurityStore.getWorkerBaseUrl(context)) }
+    var adminKeyInput by remember { mutableStateOf(AdminSecurityStore.getAdminApiKey(context)) }
+    var cfAccessIdInput by remember { mutableStateOf(AdminSecurityStore.getCfAccessClientId(context)) }
+    var cfAccessSecretInput by remember { mutableStateOf(AdminSecurityStore.getCfAccessClientSecret(context)) }
+    var totpSecretInput by remember { mutableStateOf(AdminSecurityStore.getTotpSecret(context)) }
+    var adminPinInput by remember { mutableStateOf("") }
+    var showAdvancedSecurity by remember { mutableStateOf(false) }
+    var workerStatus by remember { mutableStateOf("") }
+    var workerBusy by remember { mutableStateOf(false) }
 
     var executandoBackup by remember { mutableStateOf(false) }
     var restaurandoIcones by remember { mutableStateOf(false) }
@@ -105,9 +119,232 @@ fun SettingsScreen(
             item {
                 GTStoreScreenHeader(
                     title = "CONFIGURAÇÕES",
-                    subtitle = "Domínios, backup ZIP e logs do sistema",
+                    subtitle = "Worker, segurança Admin, backup ZIP e logs",
                     onBack = onBack
                 )
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = CardBlack),
+                    border = BorderStroke(1.dp, BorderDark),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "WORKER CLOUDFLARE & CHAVE ADMIN",
+                            color = TextWhite,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Text(
+                            text = "Publicação do catálogo (PUT /admin/catalog), purge automático (/admin/purge-catalog) e gestão de licenças. A X-Admin-Key é armazenada exclusivamente em EncryptedSharedPreferences.",
+                            color = TextMuted,
+                            fontSize = 12.sp
+                        )
+
+                        OutlinedTextField(
+                            value = workerUrlInput,
+                            onValueChange = {
+                                workerUrlInput = it
+                                workerStatus = ""
+                            },
+                            label = { Text("URL Base do Worker", fontSize = 12.sp) },
+                            placeholder = { Text("https://api.gontijotech.com.br", fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("worker_url_input"),
+                            colors = gtStoreTextFieldColors()
+                        )
+
+                        OutlinedTextField(
+                            value = adminKeyInput,
+                            onValueChange = {
+                                adminKeyInput = it
+                                workerStatus = ""
+                            },
+                            label = { Text("X-Admin-Key (Keystore)", fontSize = 12.sp) },
+                            placeholder = { Text("Cole sua chave administrativa secreta", fontSize = 12.sp) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("worker_admin_key_input"),
+                            colors = gtStoreTextFieldColors()
+                        )
+
+                        OutlinedButton(
+                            onClick = { showAdvancedSecurity = !showAdvancedSecurity },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            border = BorderStroke(1.dp, BorderDark),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = if (showAdvancedSecurity) "OCULTAR CF ACCESS / 2FA / PIN" else "CLOUDFLARE ACCESS / 2FA / PIN (OPCIONAL)",
+                                color = TextMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        if (showAdvancedSecurity) {
+                            OutlinedTextField(
+                                value = cfAccessIdInput,
+                                onValueChange = { cfAccessIdInput = it },
+                                label = { Text("CF-Access-Client-Id (opcional)", fontSize = 12.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = gtStoreTextFieldColors()
+                            )
+
+                            OutlinedTextField(
+                                value = cfAccessSecretInput,
+                                onValueChange = { cfAccessSecretInput = it },
+                                label = { Text("CF-Access-Client-Secret (opcional)", fontSize = 12.sp) },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = gtStoreTextFieldColors()
+                            )
+
+                            OutlinedTextField(
+                                value = totpSecretInput,
+                                onValueChange = { totpSecretInput = it },
+                                label = { Text("Segredo 2FA TOTP Base32 (envia X-Admin-2FA)", fontSize = 12.sp) },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = gtStoreTextFieldColors()
+                            )
+
+                            OutlinedTextField(
+                                value = adminPinInput,
+                                onValueChange = { adminPinInput = it },
+                                label = {
+                                    Text(
+                                        if (AdminSecurityStore.hasAdminPin(context)) {
+                                            "Novo PIN Admin (deixe vazio p/ manter ou digite '0' p/ remover)"
+                                        } else {
+                                            "PIN Local do Admin (opcional)"
+                                        },
+                                        fontSize = 11.sp
+                                    )
+                                },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = gtStoreTextFieldColors()
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    val saveRes = AdminSecurityStore.saveWorkerCredentials(
+                                        context = context,
+                                        workerBaseUrl = workerUrlInput,
+                                        adminApiKey = adminKeyInput,
+                                        cfAccessClientId = cfAccessIdInput,
+                                        cfAccessClientSecret = cfAccessSecretInput,
+                                        totpSecret = totpSecretInput
+                                    )
+                                    if (saveRes.isFailure) {
+                                        workerStatus = "✕ " + (saveRes.exceptionOrNull()?.message ?: "Erro ao salvar.")
+                                        return@Button
+                                    }
+                                    if (adminPinInput.trim() == "0") {
+                                        AdminSecurityStore.setAdminPin(context, "")
+                                        adminPinInput = ""
+                                    } else if (adminPinInput.isNotBlank()) {
+                                        AdminSecurityStore.setAdminPin(context, adminPinInput)
+                                        adminPinInput = ""
+                                    }
+                                    workerUrlInput = AdminSecurityStore.getWorkerBaseUrl(context)
+                                    workerStatus = "✓ Credenciais salvas com criptografia (Keystore)."
+                                },
+                                enabled = !workerBusy,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("save_worker_credentials_button"),
+                                colors = ButtonDefaults.buttonColors(containerColor = RedAccent),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("SALVAR CHAVES", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            Button(
+                                onClick = {
+                                    workerBusy = true
+                                    workerStatus = "Testando autenticação no Worker..."
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) {
+                                            WorkerAdminClient.testAdminConnection(context)
+                                        }
+                                        workerBusy = false
+                                        workerStatus = if (res.first) "✓ ${res.second}" else "✕ ${res.second}"
+                                    }
+                                },
+                                enabled = !workerBusy,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("test_worker_connection_button"),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B)),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("TESTAR CONEXÃO", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                workerBusy = true
+                                workerStatus = "Publicando catálogo e purgando cache..."
+                                scope.launch {
+                                    val res = withContext(Dispatchers.IO) {
+                                        OrderManager.syncCatalogToWorker(catalogManager.getAll(), catalogManager, context)
+                                    }
+                                    workerBusy = false
+                                    workerStatus = (if (res.success) "✓ " else "✕ ") + res.message
+                                }
+                            },
+                            enabled = !workerBusy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("sync_worker_catalog_button"),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("SINCRONIZAR CATÁLOGO & PURGAR CACHE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        if (workerStatus.isNotBlank()) {
+                            Text(
+                                text = workerStatus,
+                                color = when {
+                                    workerStatus.startsWith("✓") -> GreenLed
+                                    workerStatus.startsWith("✕") -> RedLed
+                                    else -> Color(0xFF64B5F6)
+                                },
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
             }
 
             item {
@@ -247,27 +484,29 @@ fun SettingsScreen(
                                     executandoBackup = true
                                     statusBackup = "Restaurando backup..."
                                     scope.launch {
-                                        statusBackup = "Restaurando backup e preparando sincronização..."
+                                        statusBackup = "Restaurando backup e sincronizando com Worker..."
                                         val result = withContext(Dispatchers.IO) {
                                             val restoreMessage = catalogManager.importCatalogZipBackup()
                                             if (!restoreMessage.startsWith("Sucesso!")) {
-                                                return@withContext restoreMessage to false
+                                                return@withContext restoreMessage to null
                                             }
 
-                                            val synced = OrderManager.syncCatalogToFirebase(
+                                            val syncRes = OrderManager.syncCatalogToWorker(
                                                 catalogManager.getAll(),
-                                                catalogManager
+                                                catalogManager,
+                                                context
                                             )
-                                            restoreMessage to synced
+                                            restoreMessage to syncRes
                                         }
 
                                         executandoBackup = false
-                                        statusBackup = if (result.second) {
-                                            "✓ " + result.first + " Sincronização confirmada pelo Firebase."
+                                        val syncRes = result.second
+                                        statusBackup = if (syncRes?.success == true) {
+                                            "✓ ${result.first} ${syncRes.message}"
                                         } else if (result.first.startsWith("Sucesso!")) {
-                                            "⚠ " + result.first + " Restauração local concluída, mas o Firebase não confirmou a sincronização. Tente novamente."
+                                            "⚠ ${result.first} Restauração local concluída, mas o Worker não confirmou: ${syncRes?.message ?: ""}"
                                         } else {
-                                            "✕ " + result.first
+                                            "✕ ${result.first}"
                                         }
                                         Toast.makeText(context, statusBackup, Toast.LENGTH_LONG).show()
                                     }

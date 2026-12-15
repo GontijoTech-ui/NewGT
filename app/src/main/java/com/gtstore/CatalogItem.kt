@@ -19,7 +19,10 @@ data class CatalogItem(
     // Nome do arquivo descoberto durante a captura.
     val fileName: String = "",
 
-    val iconFile: String = ""
+    val iconFile: String = "",
+
+    // Timestamp (epoch ms) da última atualização do link de download.
+    val urlUpdatedAt: Long = 0L
 ) {
     val indexString: String
         get() = catalogIndex

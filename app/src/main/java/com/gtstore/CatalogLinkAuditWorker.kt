@@ -931,7 +931,7 @@ class CatalogLinkAuditWorker(
 
             if (updated > 0) {
                 runCatching {
-                    OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
+                    OrderManager.syncCatalogToWorker(catalogManager.getAll(), catalogManager, applicationContext)
                 }
             }
 

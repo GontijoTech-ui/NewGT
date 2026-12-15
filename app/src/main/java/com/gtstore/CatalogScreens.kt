@@ -141,9 +141,19 @@ fun CatalogManagerScreen(
                                 fileName = captureResult.fileName
                             )
                             if (opResult.success) {
-                                OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
+                                val syncRes = OrderManager.syncCatalogToWorker(catalogManager.getAll(), catalogManager, context)
+                                CatalogManager.OperationResult(
+                                    success = true,
+                                    message = if (syncRes.success) {
+                                        "${opResult.message} (${syncRes.message})"
+                                    } else {
+                                        "${opResult.message} (Aviso Worker: ${syncRes.message})"
+                                    },
+                                    item = opResult.item
+                                )
+                            } else {
+                                opResult
                             }
-                            opResult
                         } catch (e: Exception) {
                             CatalogManager.OperationResult(
                                 success = false,
@@ -248,9 +258,19 @@ fun CatalogManagerScreen(
                                             try {
                                                 val opResult = catalogManager.registerOrUpdate(normalizedUrl)
                                                 if (opResult.success) {
-                                                    OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
+                                                    val syncRes = OrderManager.syncCatalogToWorker(catalogManager.getAll(), catalogManager, context)
+                                                    CatalogManager.OperationResult(
+                                                        success = true,
+                                                        message = if (syncRes.success) {
+                                                            "${opResult.message} (${syncRes.message})"
+                                                        } else {
+                                                            "${opResult.message} (Aviso Worker: ${syncRes.message})"
+                                                        },
+                                                        item = opResult.item
+                                                    )
+                                                } else {
+                                                    opResult
                                                 }
-                                                opResult
                                             } catch (e: Exception) {
                                                 CatalogManager.OperationResult(
                                                     success = false,
@@ -314,11 +334,13 @@ fun CatalogManagerScreen(
                                 color = if (saving) {
                                     TextMuted
                                 } else if (message.contains("não confirmou", ignoreCase = true) ||
-                                    message.contains("falhou a sincronização", ignoreCase = true)) {
+                                    message.contains("Aviso Worker", ignoreCase = true) ||
+                                    message.contains("falhou", ignoreCase = true)) {
                                     Color(0xFFFFB74D)
                                 } else if (message.startsWith("URL atualizada") ||
+                                    message.startsWith("Link, página") ||
                                     message.startsWith("PKG reconhecido") ||
-                                    message.contains("Firebase sincronizado", ignoreCase = true)) {
+                                    message.contains("sincronizado no Worker", ignoreCase = true)) {
                                     GreenLed
                                 } else {
                                     TextMuted
@@ -631,9 +653,19 @@ fun RegisteredCatalogScreen(
                                 fileName = captureResult.fileName
                             )
                             if (opResult.success) {
-                                OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
+                                val syncRes = OrderManager.syncCatalogToWorker(catalogManager.getAll(), catalogManager, context)
+                                CatalogManager.OperationResult(
+                                    success = true,
+                                    message = if (syncRes.success) {
+                                        "${opResult.message} (Cache Cloudflare purgado)"
+                                    } else {
+                                        "${opResult.message} (Aviso Worker: ${syncRes.message})"
+                                    },
+                                    item = opResult.item
+                                )
+                            } else {
+                                opResult
                             }
-                            opResult
                         } catch (e: Exception) {
                             CatalogManager.OperationResult(
                                 success = false,
@@ -788,7 +820,7 @@ fun RegisteredCatalogScreen(
                                 val deleteResult = withContext(Dispatchers.IO) {
                                     val deletedLocal = catalogManager.deleteItem(item.catalogIndex)
                                     val synced = if (deletedLocal) {
-                                        OrderManager.syncCatalogToFirebase(catalogManager.getAll(), catalogManager)
+                                        OrderManager.syncCatalogToWorker(catalogManager.getAll(), catalogManager, context).success
                                     } else {
                                         false
                                     }

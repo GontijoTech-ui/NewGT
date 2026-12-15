@@ -181,6 +181,8 @@ class CatalogManager(
             AppLogger.log("[CatalogManager] -> Nova página de origem: \"$finalSourceUrl\"")
             AppLogger.log("[CatalogManager] -> Novo link direto: \"${remote.url}\"")
 
+            val urlChanged = !existing.url.equals(remote.url, ignoreCase = false)
+            val nowMs = System.currentTimeMillis()
             val updated =
                 existing.copy(
                     url = remote.url,
@@ -189,7 +191,8 @@ class CatalogManager(
                     size = remote.size,
                     digest = remote.digest,
                     digestMatches = remote.digestMatches,
-                    iconFile = iconName
+                    iconFile = iconName,
+                    urlUpdatedAt = if (urlChanged || existing.urlUpdatedAt <= 0L) nowMs else existing.urlUpdatedAt
                 )
 
             val updatedItems =
@@ -240,7 +243,8 @@ class CatalogManager(
                 url = remote.url,
                 sourceUrl = sourceUrl.trim(),
                 fileName = fileName.trim(),
-                iconFile = iconFileName(newIndex)
+                iconFile = iconFileName(newIndex),
+                urlUpdatedAt = System.currentTimeMillis()
             )
 
         saveIcon(newIndex, remote.icon)
@@ -337,9 +341,14 @@ class CatalogManager(
                 return "Formato de arquivo JSON inválido."
             }
 
+            val maxImportedIdx = (0 until itemsArray.length()).maxOfOrNull { i ->
+                itemsArray.optJSONObject(i)?.optInt("catalogIndex", 0) ?: 0
+            } ?: 0
+            val safeNextIdx = maxOf(nextIdx, maxImportedIdx + 1)
+
             prefs.edit()
                 .putString(KEY_ITEMS, itemsArray.toString())
-                .putInt(KEY_NEXT_INDEX, nextIdx)
+                .putInt(KEY_NEXT_INDEX, safeNextIdx)
                 .apply()
 
             memoryCache = null
@@ -482,9 +491,14 @@ class CatalogManager(
                 WebActionRecorder.getAllRecipes(context).size
             }
 
+            val maxImportedIdx = (0 until itemsArray.length()).maxOfOrNull { i ->
+                itemsArray.optJSONObject(i)?.optInt("catalogIndex", 0) ?: 0
+            } ?: 0
+            val safeNextIdx = maxOf(nextIdx, maxImportedIdx + 1)
+
             prefs.edit()
                 .putString(KEY_ITEMS, itemsArray.toString())
-                .putInt(KEY_NEXT_INDEX, nextIdx)
+                .putInt(KEY_NEXT_INDEX, safeNextIdx)
                 .apply()
 
             memoryCache = null
@@ -694,7 +708,8 @@ class CatalogManager(
                             url = item.optString("url"),
                             sourceUrl = item.optString("sourceUrl"),
                             fileName = item.optString("fileName"),
-                            iconFile = item.optString("iconFile")
+                            iconFile = item.optString("iconFile"),
+                            urlUpdatedAt = item.optLong("urlUpdatedAt", 0L)
                         )
                     )
                 }
@@ -722,6 +737,7 @@ class CatalogManager(
                     .put("sourceUrl", item.sourceUrl)
                     .put("fileName", item.fileName)
                     .put("iconFile", item.iconFile)
+                    .put("urlUpdatedAt", item.urlUpdatedAt)
             )
         }
         prefs.edit().putString(KEY_ITEMS, array.toString()).apply()

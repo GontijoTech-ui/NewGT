@@ -16,6 +16,8 @@ local.properties
 *.aab
 *.ap_
 
-# Generated debug keystores (CI generates or decodes these on demand)
+# Generated debug keystores & release keystores
 debug.keystore
 debug.keystore.base64
+*.jks
+*.keystore

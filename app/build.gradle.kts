@@ -27,11 +27,32 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+
+        val releaseStorePath = System.getenv("GTSTORE_RELEASE_STORE_FILE")
+        if (!releaseStorePath.isNullOrBlank() && file(releaseStorePath).exists()) {
+            create("release") {
+                storeFile = file(releaseStorePath)
+                storePassword = System.getenv("GTSTORE_RELEASE_STORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("GTSTORE_RELEASE_KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("GTSTORE_RELEASE_KEY_PASSWORD") ?: ""
+            }
+        }
     }
 
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("debugConfig")
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            signingConfigs.findByName("release")?.let {
+                signingConfig = it
+            }
         }
     }
 
@@ -78,6 +99,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
 
     implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Agendamento persistente das verificações do agente (intervalo configurado: 10h)
     implementation("androidx.work:work-runtime-ktx:2.10.1")

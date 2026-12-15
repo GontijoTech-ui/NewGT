@@ -44,8 +44,8 @@ class MainActivity : ComponentActivity() {
             try {
                 val catManager = CatalogManager(applicationContext)
                 val localItems = catManager.getAll()
-                if (localItems.isNotEmpty()) {
-                    OrderManager.syncCatalogToFirebase(localItems, catManager)
+                if (localItems.isNotEmpty() && AdminSecurityStore.isWorkerConfigured(applicationContext)) {
+                    OrderManager.syncCatalogToWorker(localItems, catManager, applicationContext)
                 }
             } catch (_: Exception) {
             }
