@@ -1,0 +1,21 @@
+# Gradle
+.gradle/
+build/
+app/build/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.cxx/
+.externalNativeBuild/
+local.properties
+
+# Build outputs
+*.apk
+*.aab
+*.ap_
+
+# Generated debug keystores (CI generates or decodes these on demand)
+debug.keystore
+debug.keystore.base64
