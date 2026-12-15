@@ -1,6 +1,7 @@
 package com.gtstore
 
 import android.util.Log
+import com.google.firebase.FirebaseApp
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
@@ -32,7 +33,7 @@ data class Order(
 
 /**
  * Gestor thread-safe que sincroniza em tempo real com o Firebase Realtime Database
- * e atende às requisições do HttpServer e do MainActivity.
+ * (quando configurado via google-services.json) e atende às requisições locais.
  */
 object OrderManager {
     private const val TAG = "OrderManager"
@@ -42,13 +43,26 @@ object OrderManager {
     private val database: FirebaseDatabase by lazy { FirebaseDatabase.getInstance() }
     private val ordersRef by lazy { database.getReference("orders") }
 
+    @Volatile
     private var isListening = false
 
+    private fun isFirebaseConfigured(): Boolean {
+        return try {
+            FirebaseApp.getApps(GTStoreApplication.context).isNotEmpty()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /**
-     * Inicia a escuta em tempo real dos pedidos na nuvem Firebase.
+     * Inicia a escuta em tempo real dos pedidos na nuvem Firebase, quando configurada.
      */
     fun startListening() {
         if (isListening) return
+        if (!isFirebaseConfigured()) {
+            Log.i(TAG, "Firebase não configurado; operando em modo local.")
+            return
+        }
         isListening = true
 
         try {
@@ -91,6 +105,7 @@ object OrderManager {
                 }
             })
         } catch (e: Exception) {
+            isListening = false
             Log.e(TAG, "Erro ao iniciar escuta do Firebase: ${e.message}")
         }
     }
@@ -148,17 +163,19 @@ object OrderManager {
         orders[id] = order
         notifyListeners()
 
-        try {
-            val payload = mapOf(
-                "consoleId" to "PS4",
-                "ps4Ip" to targetIp,
-                "status" to "pending",
-                "createdAt" to order.timestamp,
-                "items" to items
-            )
-            ordersRef.child(id).setValue(payload)
-        } catch (e: Exception) {
-            Log.w(TAG, "Não foi possível gravar pedido local no Firebase: ${e.message}")
+        if (isFirebaseConfigured()) {
+            try {
+                val payload = mapOf(
+                    "consoleId" to "PS4",
+                    "ps4Ip" to targetIp,
+                    "status" to "pending",
+                    "createdAt" to order.timestamp,
+                    "items" to items
+                )
+                ordersRef.child(id).setValue(payload)
+            } catch (e: Exception) {
+                Log.w(TAG, "Não foi possível gravar pedido local no Firebase: ${e.message}")
+            }
         }
 
         return order
@@ -172,20 +189,22 @@ object OrderManager {
         orders[id] = order
         notifyListeners()
 
-        val statusStr = when (status) {
-            OrderStatus.APPROVED -> "approved"
-            OrderStatus.REJECTED -> "rejected"
-            OrderStatus.PENDING -> "pending"
-        }
+        if (isFirebaseConfigured()) {
+            val statusStr = when (status) {
+                OrderStatus.APPROVED -> "approved"
+                OrderStatus.REJECTED -> "rejected"
+                OrderStatus.PENDING -> "pending"
+            }
 
-        try {
-            val updates = mapOf(
-                "status" to statusStr,
-                "approvedAt" to System.currentTimeMillis()
-            )
-            ordersRef.child(id).updateChildren(updates)
-        } catch (e: Exception) {
-            Log.w(TAG, "Não foi possível atualizar status no Firebase: ${e.message}")
+            try {
+                val updates = mapOf(
+                    "status" to statusStr,
+                    "approvedAt" to System.currentTimeMillis()
+                )
+                ordersRef.child(id).updateChildren(updates)
+            } catch (e: Exception) {
+                Log.w(TAG, "Não foi possível atualizar status no Firebase: ${e.message}")
+            }
         }
 
         return true
