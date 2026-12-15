@@ -248,6 +248,7 @@ class FormiguinhaCatalogCrawler(
         private const val CONSECUTIVE_CLICK_COUNT = 3
         private const val CONSECUTIVE_CLICK_INTERVAL_MS = 1_500L
         private const val POST_CLICKS_WAIT_MS = 22_000L
+        private const val FOLDER_POST_CLICKS_WAIT_MS = 35_000L
         private const val MAX_EXTRA_RECOVERY_CLICKS = 2
         private const val AKIRA_WAIT_TIMEOUT_MS = 45_000L
         private const val MOCHA_RATE_LIMIT_COOLDOWN_MS = 60L * 60_000L
@@ -2272,7 +2273,17 @@ class FormiguinhaCatalogCrawler(
                 }
 
                 val sameKindCount = kindCounts[file.kind] ?: 1
-                if (skipAlreadyCataloged && isFileAlreadyCataloged(post.title, downloadPageUrl, file, sameKindCount, versionCusa, versionRegion)) {
+                if (skipAlreadyCataloged && isFileAlreadyCataloged(
+                        postTitle = post.title,
+                        originUrl = downloadPageUrl,
+                        file = file,
+                        sameKindCount = sameKindCount,
+                        versionCusa = versionCusa,
+                        versionRegion = versionRegion,
+                        versionLabel = versionLabel,
+                        allBlockFiles = orderedFiles
+                    )
+                ) {
                     log("Já catalogado [$versionRegion]: ${file.name}. Pulando.")
                     if (file.kind == FileKind.GAME) baseSucceeded = true
                     progress = progress.copy(skippedItems = progress.skippedItems + 1)
@@ -3406,16 +3417,42 @@ class FormiguinhaCatalogCrawler(
         return true
     }
 
+    private fun extractPkgFilenameHint(file: DownloadFileEntry): String {
+        for (hoster in file.preferredHosters()) {
+            val rawUrl = hoster.url.trim()
+            if (rawUrl.isBlank()) continue
+            val lastSeg = runCatching {
+                val path = Uri.parse(rawUrl).lastPathSegment
+                    ?: rawUrl.substringBefore('?').substringBefore('#').substringAfterLast('/')
+                Uri.decode(path)
+            }.getOrDefault("").trim()
+            if (lastSeg.endsWith(".pkg", ignoreCase = true) && lastSeg.length > 5) {
+                return lastSeg
+            }
+        }
+        return ""
+    }
+
     private fun isFileAlreadyCataloged(
         postTitle: String,
         originUrl: String,
         file: DownloadFileEntry,
         sameKindCount: Int = 1,
         versionCusa: String = "",
-        versionRegion: String = ""
+        versionRegion: String = "",
+        versionLabel: String = "",
+        allBlockFiles: List<DownloadFileEntry> = emptyList()
     ): Boolean {
         val cleanTitle = CatalogMetadataHelper.cleanGameName(postTitle)
-        val expectedVariant = CatalogMetadataHelper.variantSignature(file.name, file.note)
+        val urlHint = extractPkgFilenameHint(file)
+        val expectedVariant = CatalogMetadataHelper.variantSignature(
+            file.name,
+            file.note,
+            versionLabel,
+            urlHint
+        )
+        val expectedVer = extractNormalizedVersionTag("${file.name} ${file.note} $urlHint")
+
         val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
         val matchingItems = items.filter { item ->
             val sameSource = item.sourceUrl.isNotBlank() && isSameSuperPsxUrl(item.sourceUrl, originUrl)
@@ -3426,24 +3463,55 @@ class FormiguinhaCatalogCrawler(
                 return@filter false
             }
             val itemVariant = CatalogMetadataHelper.variantSignature(item.fileName, item.versionLabel, item.title)
-            !CatalogMetadataHelper.areVariantsConflicting(itemVariant, expectedVariant)
+            !CatalogMetadataHelper.areVariantsConflicting(itemVariant, expectedVariant, strictFirmware = false)
         }
         if (matchingItems.isEmpty()) return false
-        if (sameKindCount <= 1) return true
 
-        val expectedVer = extractNormalizedVersionTag("${file.name} ${file.note}")
-        if (!expectedVer.isNullOrBlank()) {
-            return matchingItems.any { item ->
-                val itemVer = extractNormalizedVersionTag("${item.version} ${item.fileName} ${item.title}")
-                if (itemVer != expectedVer) return@any false
-                if (expectedVariant.isNotBlank()) {
-                    val itemVariant = CatalogMetadataHelper.variantSignature(item.fileName, item.versionLabel, item.title)
-                    if (itemVariant.isNotBlank() && itemVariant != expectedVariant) return@any false
-                }
-                true
+        if (urlHint.isNotBlank()) {
+            val exactMatch = matchingItems.any { item ->
+                item.fileName.isNotBlank() &&
+                    stripPkgExt(item.fileName).equals(stripPkgExt(urlHint), ignoreCase = true)
             }
+            if (exactMatch) return true
+            if (matchingItems.all { it.fileName.isNotBlank() }) return false
         }
-        return matchingItems.size >= sameKindCount
+
+        val matchingByVer = if (file.kind == FileKind.UPDATE && !expectedVer.isNullOrBlank()) {
+            val filtered = matchingItems.filter { item ->
+                val itemVer = extractNormalizedVersionTag("${item.version} ${item.fileName} ${item.title}")
+                itemVer == expectedVer
+            }
+            if (filtered.isEmpty()) return false
+            filtered
+        } else {
+            matchingItems
+        }
+
+        val sameGroupCount = if (allBlockFiles.isNotEmpty()) {
+            allBlockFiles.count { candidate ->
+                if (candidate.kind != file.kind) return@count false
+                val candHint = extractPkgFilenameHint(candidate)
+                val candVar = CatalogMetadataHelper.variantSignature(
+                    candidate.name,
+                    candidate.note,
+                    versionLabel,
+                    candHint
+                )
+                if (CatalogMetadataHelper.areVariantsConflicting(candVar, expectedVariant, strictFirmware = false)) {
+                    return@count false
+                }
+                if (file.kind == FileKind.UPDATE && !expectedVer.isNullOrBlank()) {
+                    val candVer = extractNormalizedVersionTag("${candidate.name} ${candidate.note} $candHint")
+                    candVer == expectedVer
+                } else {
+                    true
+                }
+            }.coerceAtLeast(1)
+        } else {
+            sameKindCount.coerceAtLeast(1)
+        }
+
+        return matchingByVer.size >= sameGroupCount
     }
 
     private fun isAkiraFolderEntryAlreadyCataloged(
@@ -4041,11 +4109,35 @@ class FormiguinhaCatalogCrawler(
     private fun handleSilentPopupWindow(
         webContext: Context,
         resultMsg: Message?,
-        onUrlCaptured: (String) -> Unit
+        originHost: String = "",
+        targetHost: String = "",
+        onUrlCaptured: (String, String?) -> Unit
     ): Boolean {
         val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
         val popup = WebView(webContext)
         popup.settings.javaScriptEnabled = false
+        val destroyed = AtomicBoolean(false)
+
+        fun destroyPopupSoon() {
+            if (!destroyed.compareAndSet(false, true)) return
+            popup.post { runCatching { popup.stopLoading(); popup.destroy() } }
+        }
+
+        popup.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+            val safeUrl = url.orEmpty().trim()
+            if (safeUrl.isNotBlank() && (
+                    isNonPkgDownload(safeUrl, contentDisposition) ||
+                        looksLikePkgUrl(safeUrl, contentDisposition) ||
+                        safeUrl.contains("/download", ignoreCase = true) ||
+                        safeUrl.contains("fetchio", ignoreCase = true) ||
+                        mimeType.orEmpty().contains("octet-stream", ignoreCase = true)
+                    )
+            ) {
+                onUrlCaptured(safeUrl, contentDisposition)
+            }
+            destroyPopupSoon()
+        }
+
         popup.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
@@ -4053,21 +4145,30 @@ class FormiguinhaCatalogCrawler(
             ): Boolean {
                 val url = request?.url?.toString()?.trim().orEmpty()
                 if (url.isNotBlank() && (isNonPkgDownload(url) || looksLikePkgUrl(url))) {
-                    onUrlCaptured(url)
+                    onUrlCaptured(url, null)
+                    destroyPopupSoon()
+                    return true
                 }
-                popup.post { runCatching { popup.stopLoading(); popup.destroy() } }
+                if (url.isNotBlank() && isDomainPermitted(url, originHost, targetHost)) {
+                    return false
+                }
+                destroyPopupSoon()
                 return true
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 val safeUrl = url.orEmpty().trim()
                 if (safeUrl.isNotBlank() && (isNonPkgDownload(safeUrl) || looksLikePkgUrl(safeUrl))) {
-                    onUrlCaptured(safeUrl)
+                    onUrlCaptured(safeUrl, null)
+                    destroyPopupSoon()
+                    return
                 }
-                popup.post { runCatching { popup.stopLoading(); popup.destroy() } }
+                if (safeUrl.isNotBlank() && !isDomainPermitted(safeUrl, originHost, targetHost)) {
+                    destroyPopupSoon()
+                }
             }
         }
-        popup.postDelayed({ runCatching { popup.stopLoading(); popup.destroy() } }, 1_500L)
+        popup.postDelayed({ destroyPopupSoon() }, 12_000L)
         transport.webView = popup
         resultMsg.sendToTarget()
         return true
@@ -4128,7 +4229,12 @@ class FormiguinhaCatalogCrawler(
                     isDialog: Boolean,
                     isUserGesture: Boolean,
                     resultMsg: Message?
-                ): Boolean = handleSilentPopupWindow(webContext, resultMsg) { completeDownload(it) }
+                ): Boolean = handleSilentPopupWindow(
+                    webContext = webContext,
+                    resultMsg = resultMsg,
+                    originHost = originHost,
+                    targetHost = targetHost
+                ) { url, disp -> completeDownload(url, disp) }
             }
 
             webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
@@ -4520,7 +4626,12 @@ class FormiguinhaCatalogCrawler(
                     isDialog: Boolean,
                     isUserGesture: Boolean,
                     resultMsg: Message?
-                ): Boolean = handleSilentPopupWindow(webContext, resultMsg) { completeDownload(it) }
+                ): Boolean = handleSilentPopupWindow(
+                    webContext = webContext,
+                    resultMsg = resultMsg,
+                    originHost = originHost,
+                    targetHost = targetHost
+                ) { url, disp -> completeDownload(url, disp) }
             }
 
             webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
@@ -4895,35 +5006,46 @@ class FormiguinhaCatalogCrawler(
             return runCatching { Uri.decode(cleanPath) }.getOrDefault(cleanPath).trim()
         }
 
+        val lateRawByEntryId = LinkedHashMap<String, Triple<MochaFolderEntry, String, String?>>()
+        val succeededEntryIds = HashSet<String>()
+        val failedEntryCategories = HashMap<String, FailureCategory>()
+
         fun completeActive(url: String, contentDisposition: String? = null) {
-            val def = activeDeferred ?: return
-            if (def.isCompleted) return
             val clean = url.trim()
             if (!clean.startsWith("http://", ignoreCase = true) &&
                 !clean.startsWith("https://", ignoreCase = true)
             ) return
             if (clean.contains("probe=1", ignoreCase = true)) return
+            val def = activeDeferred
             if (isNonPkgDownload(clean, contentDisposition)) {
                 val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
-                def.complete(WebViewOutcome.NonPkg(hint))
+                if (def != null && !def.isCompleted) {
+                    def.complete(WebViewOutcome.NonPkg(hint))
+                }
                 return
             }
             val expected = activeEntry
-            if (expected != null) {
-                val candidateFile = extractCandidateFilename(clean, contentDisposition)
-                val candidateAlnum = alnumFolderFileKey(candidateFile)
-                val expectedAlnum = alnumFolderFileKey(expected.fileName)
-                if (candidateFile.endsWith(".pkg", ignoreCase = true) &&
-                    candidateAlnum.isNotBlank() &&
-                    expectedAlnum.isNotBlank() &&
-                    candidateAlnum != expectedAlnum &&
-                    allPkgEntries.any { alnumFolderFileKey(it.fileName) == candidateAlnum }
-                ) {
-                    log("[Mocha-Pasta] Ignorando download atrasado de outro arquivo ($candidateFile) enquanto aguarda ${expected.fileName}.")
+            val candidateFile = extractCandidateFilename(clean, contentDisposition)
+            val candidateAlnum = alnumFolderFileKey(candidateFile)
+            val expectedAlnum = expected?.let { alnumFolderFileKey(it.fileName) }.orEmpty()
+            if (candidateFile.endsWith(".pkg", ignoreCase = true) &&
+                candidateAlnum.isNotBlank() &&
+                (expected == null || (expectedAlnum.isNotBlank() && candidateAlnum != expectedAlnum))
+            ) {
+                val matchedOther = pendingEntries.firstOrNull { alnumFolderFileKey(it.fileName) == candidateAlnum }
+                if (matchedOther != null && matchedOther.id !in succeededEntryIds) {
+                    lateRawByEntryId[matchedOther.id] = Triple(matchedOther, clean, contentDisposition)
+                    log("[Mocha-Pasta] Download atrasado capturado em segundo plano para ${matchedOther.fileName}; reservado para registro.")
+                    return
+                }
+                if (expected != null && allPkgEntries.any { alnumFolderFileKey(it.fileName) == candidateAlnum }) {
+                    log("[Mocha-Pasta] Ignorando download duplicado de outro arquivo ($candidateFile) enquanto aguarda ${expected.fileName}.")
                     return
                 }
             }
-            def.complete(WebViewOutcome.Captured(clean, contentDisposition))
+            if (def != null && !def.isCompleted) {
+                def.complete(WebViewOutcome.Captured(clean, contentDisposition))
+            }
         }
 
         try {
@@ -4947,7 +5069,12 @@ class FormiguinhaCatalogCrawler(
                     isDialog: Boolean,
                     isUserGesture: Boolean,
                     resultMsg: Message?
-                ): Boolean = handleSilentPopupWindow(webContext, resultMsg) { completeActive(it) }
+                ): Boolean = handleSilentPopupWindow(
+                    webContext = webContext,
+                    resultMsg = resultMsg,
+                    originHost = originHost,
+                    targetHost = targetHost
+                ) { url, disp -> completeActive(url, disp) }
             }
 
             webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
@@ -5137,6 +5264,46 @@ class FormiguinhaCatalogCrawler(
 
             for ((idx, entry) in pendingEntries.withIndex()) {
                 currentCoroutineContext().ensureActive()
+
+                val preCaptured = lateRawByEntryId.remove(entry.id)
+                if (preCaptured != null) {
+                    val (_, preUrl, preDisp) = preCaptured
+                    log("[Mocha-Pasta] (${idx + 1}/${pendingEntries.size}) ${entry.fileName}: usando download já capturado em segundo plano!")
+                    runCatching { CookieManager.getInstance().flush() }
+                    val resolvedUrl = resolveDirectRedirectUrl(preUrl, currentPageUrl)
+                    val dispName = extractFilenameFromDisposition(preDisp)
+                    val finalName = dispName.takeIf { it.isNotBlank() }
+                        ?: entry.fileName.takeIf { it.isNotBlank() }
+                        ?: URLUtil.guessFileName(resolvedUrl, preDisp, null).trim().ifBlank { "download.pkg" }
+                    if (hasNonPkgExtension(finalName) || hasNonPkgExtension(resolvedUrl)) {
+                        log("[Mocha-Pasta] Ignorado (não é PKG): $finalName")
+                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                    } else {
+                        val ok = onEntryCaptured(
+                            entry,
+                            CapturedDownload(
+                                directUrl = resolvedUrl,
+                                fileName = finalName,
+                                hostUsed = "Mocha"
+                            )
+                        )
+                        if (ok) {
+                            succeededEntryIds.add(entry.id)
+                            progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
+                        } else {
+                            failedEntryCategories[entry.id] = FailureCategory.REAL
+                            progress = recordFailure(
+                                progress,
+                                FailureCategory.REAL,
+                                "PKG_REDE_OU_SFO",
+                                "[Mocha-Pasta] Falha ao registrar ${finalName}."
+                            )
+                        }
+                    }
+                    onProgress(progress)
+                    continue
+                }
+
                 progress = progress.copy(
                     currentStageLabel = "${file.kind.label} (${idx + 1}/${pendingEntries.size}): ${entry.fileName}"
                 )
@@ -5229,7 +5396,7 @@ class FormiguinhaCatalogCrawler(
                     var elapsed = 0L
                     var recovery = 0
                     var loggedModal = turnstileOpenedForEntry
-                    while (elapsed < POST_CLICKS_WAIT_MS && !entryDeferred.isCompleted) {
+                    while (elapsed < FOLDER_POST_CLICKS_WAIT_MS && !entryDeferred.isCompleted) {
                         currentCoroutineContext().ensureActive()
                         delay(500L)
                         elapsed += 500L
@@ -5264,7 +5431,11 @@ class FormiguinhaCatalogCrawler(
                                     recovery < MAX_EXTRA_RECOVERY_CLICKS -> {
                                     recovery++
                                     val retryRes = triggerFolderEntryClick()
-                                    log("[Mocha-Pasta] Clique extra ($recovery/$MAX_EXTRA_RECOVERY_CLICKS): $retryRes")
+                                    if (retryRes == "ENTRY_DISABLED") {
+                                        log("[Mocha-Pasta] Botão em processamento (disabled) para ${entry.fileName}; aguardando resposta...")
+                                    } else {
+                                        log("[Mocha-Pasta] Clique extra ($recovery/$MAX_EXTRA_RECOVERY_CLICKS): $retryRes")
+                                    }
                                     if (retryRes == "TURNSTILE_ALREADY_OPEN") {
                                         turnstileOpenedForEntry = true
                                     }
@@ -5272,7 +5443,16 @@ class FormiguinhaCatalogCrawler(
                             }
                         }
                     }
-                    if (entryDeferred.isCompleted) entryDeferred.await() else null
+                    if (entryDeferred.isCompleted) {
+                        entryDeferred.await()
+                    } else {
+                        val lateForCurrent = lateRawByEntryId.remove(entry.id)
+                        if (lateForCurrent != null) {
+                            WebViewOutcome.Captured(lateForCurrent.second, lateForCurrent.third)
+                        } else {
+                            null
+                        }
+                    }
                 }
 
                 activeDeferred = null
@@ -5299,10 +5479,12 @@ class FormiguinhaCatalogCrawler(
                                     hostUsed = "Mocha"
                                 )
                             )
-                            progress = if (ok) {
-                                progress.copy(capturedPkgs = progress.capturedPkgs + 1)
+                            if (ok) {
+                                succeededEntryIds.add(entry.id)
+                                progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
                             } else {
-                                recordFailure(
+                                failedEntryCategories[entry.id] = FailureCategory.REAL
+                                progress = recordFailure(
                                     progress,
                                     FailureCategory.REAL,
                                     "PKG_REDE_OU_SFO",
@@ -5346,6 +5528,7 @@ class FormiguinhaCatalogCrawler(
                                 } else {
                                     classified.reasonCode
                                 }
+                                failedEntryCategories[entry.id] = classified.category
                                 progress = recordFailure(
                                     progress,
                                     classified.category,
@@ -5356,6 +5539,7 @@ class FormiguinhaCatalogCrawler(
                                 )
                             }
                             else -> {
+                                failedEntryCategories[entry.id] = FailureCategory.REAL
                                 progress = recordFailure(
                                     progress,
                                     FailureCategory.REAL,
@@ -5368,6 +5552,57 @@ class FormiguinhaCatalogCrawler(
                 }
                 onProgress(progress)
                 delay(400L)
+            }
+
+            if (failedEntryCategories.isNotEmpty() && lateRawByEntryId.isEmpty()) {
+                delay(1_200L)
+            }
+            if (lateRawByEntryId.isNotEmpty()) {
+                for ((lateEntry, lateUrl, lateDisp) in lateRawByEntryId.values.toList()) {
+                    if (lateEntry.id in succeededEntryIds) continue
+                    currentCoroutineContext().ensureActive()
+                    runCatching { CookieManager.getInstance().flush() }
+                    val resolvedUrl = resolveDirectRedirectUrl(lateUrl, currentPageUrl)
+                    val dispName = extractFilenameFromDisposition(lateDisp)
+                    val finalName = dispName.takeIf { it.isNotBlank() }
+                        ?: lateEntry.fileName.takeIf { it.isNotBlank() }
+                        ?: URLUtil.guessFileName(resolvedUrl, lateDisp, null).trim().ifBlank { "download.pkg" }
+                    if (hasNonPkgExtension(finalName) || hasNonPkgExtension(resolvedUrl)) {
+                        continue
+                    }
+                    val ok = onEntryCaptured(
+                        lateEntry,
+                        CapturedDownload(
+                            directUrl = resolvedUrl,
+                            fileName = finalName,
+                            hostUsed = "Mocha"
+                        )
+                    )
+                    if (ok) {
+                        succeededEntryIds.add(lateEntry.id)
+                        val priorCat = failedEntryCategories.remove(lateEntry.id)
+                        progress = when (priorCat) {
+                            FailureCategory.INEVITABLE -> progress.copy(
+                                capturedPkgs = progress.capturedPkgs + 1,
+                                failedItems = (progress.failedItems - 1).coerceAtLeast(0),
+                                inevitableFailures = (progress.inevitableFailures - 1).coerceAtLeast(0)
+                            )
+                            FailureCategory.TEMPORARY_BLOCK -> progress.copy(
+                                capturedPkgs = progress.capturedPkgs + 1,
+                                failedItems = (progress.failedItems - 1).coerceAtLeast(0),
+                                temporaryBlockFailures = (progress.temporaryBlockFailures - 1).coerceAtLeast(0)
+                            )
+                            FailureCategory.REAL -> progress.copy(
+                                capturedPkgs = progress.capturedPkgs + 1,
+                                failedItems = (progress.failedItems - 1).coerceAtLeast(0),
+                                realFailures = (progress.realFailures - 1).coerceAtLeast(0)
+                            )
+                            null -> progress.copy(capturedPkgs = progress.capturedPkgs + 1)
+                        }
+                        log("[Mocha-Pasta] Download atrasado de ${lateEntry.fileName} recuperado e catalogado com sucesso!")
+                        onProgress(progress)
+                    }
+                }
             }
             progress
         } catch (e: CancellationException) {
@@ -5665,7 +5900,12 @@ class FormiguinhaCatalogCrawler(
                     isDialog: Boolean,
                     isUserGesture: Boolean,
                     resultMsg: Message?
-                ): Boolean = handleSilentPopupWindow(webContext, resultMsg) { completeDownload(it) }
+                ): Boolean = handleSilentPopupWindow(
+                    webContext = webContext,
+                    resultMsg = resultMsg,
+                    originHost = originHost,
+                    targetHost = targetHost
+                ) { url, disp -> completeDownload(url, disp) }
             }
 
             webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
@@ -6040,7 +6280,12 @@ class FormiguinhaCatalogCrawler(
                         isDialog: Boolean,
                         isUserGesture: Boolean,
                         resultMsg: Message?
-                    ): Boolean = handleSilentPopupWindow(webContext, resultMsg) { completeDownload(it) }
+                    ): Boolean = handleSilentPopupWindow(
+                        webContext = webContext,
+                        resultMsg = resultMsg,
+                        originHost = "",
+                        targetHost = targetHost
+                    ) { url, disp -> completeDownload(url, disp) }
                 }
 
                 webView.setDownloadListener { url, _, contentDisposition, mimeType, _ ->

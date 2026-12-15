@@ -1,0 +1,934 @@
+[2026-12-15 18:02:36.910] [CatalogManager] Catálogo zerado para captação limpa: 14 item(ns) e 12 capa(s) removidos; índice reiniciado para 000001 e checkpoint limpo.
+[2026-12-15 18:02:37.842] [WorkerAdmin] Catálogo sincronizado no Worker (0 pacotes) e cache Cloudflare purgado.
+[2026-12-15 19:11:18.386] === INÍCIO DA SESSÃO DO APP ===
+[2026-12-15 19:11:29.532] [CatalogManager] Catálogo zerado para captação limpa: 0 item(ns) e 0 capa(s) removidos; índice reiniciado para 000001 e checkpoint limpo.
+[2026-12-15 19:11:31.524] [WorkerAdmin] Catálogo sincronizado no Worker (0 pacotes) e cache Cloudflare purgado.
+[2026-12-15 19:11:40.334] [Agent] Iniciando varredura Formiguinha pela URL manual: https://www.superpsx.com/category/ps4/?pc_archive_sort=view (pág=1)
+[2026-12-15 19:11:40.541] [Agent] ========== Página 1: https://www.superpsx.com/category/ps4/?pc_archive_sort=view ==========
+[2026-12-15 19:11:41.951] [Agent] Página 1: 20 post(s) encontrado(s). Próxima página: https://www.superpsx.com/category/ps4/page/2/?pc_archive_sort=view
+[2026-12-15 19:11:41.971] [Agent] ---- [1/20] GTA 5 PS4 ----
+[2026-12-15 19:11:41.988] [Agent] Abrindo post: https://www.superpsx.com/g2013ps/
+[2026-12-15 19:11:42.889] [Agent] Inspecionando página de links: https://superpsx.com/dll-ps4gtav/
+[2026-12-15 19:11:44.258] [Agent] Versões detectadas (3) para 'GTA 5': USA: CUSA00419 – USA | USA: CUSA00419 – USA (Modded) | EUR: CUSA00411 – EUR
+[2026-12-15 19:11:44.274] [Agent] Versão (1/3) [USA]: CUSA00419 – USA | Origem: https://superpsx.com/dll-ps4gtav/
+[2026-12-15 19:11:44.288] [Agent] Ordem de captura [USA] (2): GAME BASE: Game -> UPDATE: Update v1.57
+[2026-12-15 19:11:44.305] [Agent] Processando [USA | GAME BASE] Game...
+[2026-12-15 19:11:47.258] [Agent] Resolvendo Filekeeper (https://filekeeper.net/tg76n0hp4gtj/%5BSuperPSX%5D-Grand.Theft.Auto.V-CUSA00419-USA-Game-PS4-CyB1K.pkg) com origem=https://superpsx.com/dll-ps4gtav/...
+[2026-12-15 19:11:51.257] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Grand.Theft.Auto.V-CUSA00419-USA-Game-PS4-CyB1K.pkg
+[2026-12-15 19:11:51.284] --------------------------------------------------
+[2026-12-15 19:11:51.284] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:11:51.284] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4gtav/"
+[2026-12-15 19:11:51.284] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje3EWARxJfoJXmBKU_Rbm-fypFr2ZsVFfzAY73n7zJlKp8fus0jPe4-sREUGDiE4c4RLHRosl1EGUTeweruwYmxhiwu_Evc2ApleYHztj9nhaIRPE9F7FmACrT7YsiR5hSKwI_F3v146JPDctC-ZSZkl3q8UQ0_Dc0OHcJcRpwx-ZwRbc2gnnhEJ66cj2QaQ96WPbwFgGlwtUHe0Paw8l2rYheIUtNawxn_AgGTcAYe6HKHOa1pGTwniVNT4F2nkh9KtJMrFxnhKIi-x4aiZm2tbOu2i6jleUr7_VQP6To_wubipDU3Agr3arL2Esa3Cqk6JhOxkQXyjVrDxiz55darHbTxzmVHAG_7kcwNF-4DMFTqecuWvyYgrcruTDHPIo3zggHldbIuNLZkaPbxup-4Oe--JF1gI-o1CWxlm2C5DWWdn5UWTuv3_XyQkjQPLt2kTYrZHFRKFl_ZpboFnogNOHPQgmr4mtTu7L92hl1x3acrHIAx1pg7B0M3KhFdGBA_HvfhXwaK6lIljmEy4bLPCa4cF2CzgKu3BiRNIR_LMg5-XIG7wYNeVfIZ0H3Vr3X8?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487909&im=all&sig2=wNbKrMu6tSj_UAuU7Z5XwzHqUjx0mWrb57lh1yRrqo8"
+[2026-12-15 19:11:51.284] [CatalogManager] fileName: "[SuperPSX]-Grand.Theft.Auto.V-CUSA00419-USA-Game-PS4-CyB1K.pkg"
+[2026-12-15 19:11:51.284] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:11:51.285] --------------------------------------------------
+[2026-12-15 19:11:51.285] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:11:51.285] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje3EWARxJfoJXmBKU_Rbm-fypFr2ZsVFfzAY73n7zJlKp8fus0jPe4-sREUGDiE4c4RLHRosl1EGUTeweruwYmxhiwu_Evc2ApleYHztj9nhaIRPE9F7FmACrT7YsiR5hSKwI_F3v146JPDctC-ZSZkl3q8UQ0_Dc0OHcJcRpwx-ZwRbc2gnnhEJ66cj2QaQ96WPbwFgGlwtUHe0Paw8l2rYheIUtNawxn_AgGTcAYe6HKHOa1pGTwniVNT4F2nkh9KtJMrFxnhKIi-x4aiZm2tbOu2i6jleUr7_VQP6To_wubipDU3Agr3arL2Esa3Cqk6JhOxkQXyjVrDxiz55darHbTxzmVHAG_7kcwNF-4DMFTqecuWvyYgrcruTDHPIo3zggHldbIuNLZkaPbxup-4Oe--JF1gI-o1CWxlm2C5DWWdn5UWTuv3_XyQkjQPLt2kTYrZHFRKFl_ZpboFnogNOHPQgmr4mtTu7L92hl1x3acrHIAx1pg7B0M3KhFdGBA_HvfhXwaK6lIljmEy4bLPCa4cF2CzgKu3BiRNIR_LMg5-XIG7wYNeVfIZ0H3Vr3X8?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487909&im=all&sig2=wNbKrMu6tSj_UAuU7Z5XwzHqUjx0mWrb57lh1yRrqo8
+[2026-12-15 19:11:51.285] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:11:51.285] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:11:52.096] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:11:52.097] [RemotePkgReader] Header Content-Range: bytes 0-0/44755845120
+[2026-12-15 19:11:52.098] [RemotePkgReader] Tamanho obtido: 44755845120 bytes
+[2026-12-15 19:11:52.099] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:11:53.670] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:11:53.671] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:11:53.672] [RemotePkgReader] Entradas na tabela: 26
+[2026-12-15 19:11:53.673] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:11:54.307] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:11:56.064] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:11:57.205] [RemotePkgReader] SUCESSO! PKG: Grand Theft Auto V [UP1004-CUSA00419_00-GTAVDIGITALDOWNL] v01.00
+[2026-12-15 19:11:57.206] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:11:57.209] [CatalogManager] Criando novo registro: Grand Theft Auto V (Novo Índice: 1 | Jogo=GTA 5 | Região=USA)
+[2026-12-15 19:11:57.212] [Agent] SUCESSO [USA | GAME BASE] [SuperPSX]-Grand.Theft.Auto.V-CUSA00419-USA-Game-PS4-CyB1K.pkg: PKG reconhecido como [GAME] e adicionado com o índice 000001.
+[2026-12-15 19:11:57.236] [Agent] Processando [USA | UPDATE] Update v1.57...
+[2026-12-15 19:11:59.474] [Agent] Resolvendo Filekeeper (https://filekeeper.net/g0h21uosy2f3) com origem=https://superpsx.com/dll-ps4gtav/...
+[2026-12-15 19:12:01.295] [Agent] [Filekeeper] Capturado via HTTP direto: [SPSX]-Grand.Theft.Auto.V-CUSA00419-USA-UPDATE-v1.57-7.50+.pkg
+[2026-12-15 19:12:01.318] --------------------------------------------------
+[2026-12-15 19:12:01.318] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:12:01.318] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4gtav/"
+[2026-12-15 19:12:01.318] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/Y8__5FYN4-GzdBz0Ki7gTOibg7vcDmBFe84YlvFZCPBVNZIsAIWyDqGsbTI_7qm7sVwBoWNC6f5fu61nEPkaVwZYtJ2hzlKIV3IbCn1DvYx80UGaEUhUT-YM47G9Ki2xlGtU0EvbiWM3oqgf8HDLaWpmwiGZwsOGB7yl9JXsynspwJzXJXWXOpW2enQzohj1QrY-c3DN2VH2yZlOgycdHDe3wGmz9pqrpLgWOz8_fRxdwZJIAwwnCOiPxZeC-PGI_T0m-3Nm7vUTpnOx6Y89a1mm_dYsHYY6RcWSIzp2K7CTz-9wHPX5bVUspPcOycFOTO4tII-uzYj3xuxeL92N0IzN089du5J8ee4zss6xwRt-qTwA_7PiXyf3uSh6amZ9dso_KIqIiBhOAHbvCRP-C8Dn2s2X6nmLnA-M9Q5bSMlc_LcvsOxsx8XvCHKuzTAw5qoi2AxCa8nZh6Nc9cI8GhuxHx1JQpzKmNNEQHY_dk6tTW4eie08B3rjcRrx7wo9TSd6VSXrGSI1FjIDBtRI7bAaBKVrOkuqjzHz4l_aC8ZCGLAOEqLewUP5uU7RHRmOUV3hLzLyH3cgaW2FsdrennVFJ_DKiVrSfWkzzGEV84Hlrw-671j0mU999dk7uF_EAnwOwwrntzwjjYHb4ApboYR6p-zTgNv9_06RpfiCKHo?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487920&im=all&sig2=tD_fY1eTRekUMYNM-ay0-JM8nFjflSLeMeDTWj5IEus"
+[2026-12-15 19:12:01.318] [CatalogManager] fileName: "[SPSX]-Grand.Theft.Auto.V-CUSA00419-USA-UPDATE-v1.57-7.50+.pkg"
+[2026-12-15 19:12:01.318] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:12:01.318] --------------------------------------------------
+[2026-12-15 19:12:01.318] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:12:01.318] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/Y8__5FYN4-GzdBz0Ki7gTOibg7vcDmBFe84YlvFZCPBVNZIsAIWyDqGsbTI_7qm7sVwBoWNC6f5fu61nEPkaVwZYtJ2hzlKIV3IbCn1DvYx80UGaEUhUT-YM47G9Ki2xlGtU0EvbiWM3oqgf8HDLaWpmwiGZwsOGB7yl9JXsynspwJzXJXWXOpW2enQzohj1QrY-c3DN2VH2yZlOgycdHDe3wGmz9pqrpLgWOz8_fRxdwZJIAwwnCOiPxZeC-PGI_T0m-3Nm7vUTpnOx6Y89a1mm_dYsHYY6RcWSIzp2K7CTz-9wHPX5bVUspPcOycFOTO4tII-uzYj3xuxeL92N0IzN089du5J8ee4zss6xwRt-qTwA_7PiXyf3uSh6amZ9dso_KIqIiBhOAHbvCRP-C8Dn2s2X6nmLnA-M9Q5bSMlc_LcvsOxsx8XvCHKuzTAw5qoi2AxCa8nZh6Nc9cI8GhuxHx1JQpzKmNNEQHY_dk6tTW4eie08B3rjcRrx7wo9TSd6VSXrGSI1FjIDBtRI7bAaBKVrOkuqjzHz4l_aC8ZCGLAOEqLewUP5uU7RHRmOUV3hLzLyH3cgaW2FsdrennVFJ_DKiVrSfWkzzGEV84Hlrw-671j0mU999dk7uF_EAnwOwwrntzwjjYHb4ApboYR6p-zTgNv9_06RpfiCKHo?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487920&im=all&sig2=tD_fY1eTRekUMYNM-ay0-JM8nFjflSLeMeDTWj5IEus
+[2026-12-15 19:12:01.319] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:12:01.319] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:02.193] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:12:02.194] [RemotePkgReader] Header Content-Range: bytes 0-0/52751826944
+[2026-12-15 19:12:02.195] [RemotePkgReader] Tamanho obtido: 52751826944 bytes
+[2026-12-15 19:12:02.196] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:03.145] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:12:03.146] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:12:03.146] [RemotePkgReader] Entradas na tabela: 16
+[2026-12-15 19:12:03.147] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:03.825] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:04.466] [RemotePkgReader] SUCESSO! PKG: Grand Theft Auto V [UP1004-CUSA00419_00-GTAVDIGITALDOWNL] v01.57
+[2026-12-15 19:12:04.467] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:12:04.470] [CatalogManager] Criando novo registro: Grand Theft Auto V [UPDATE v01.57] (Novo Índice: 2 | Jogo=GTA 5 | Região=USA)
+[2026-12-15 19:12:04.472] [Agent] SUCESSO [USA | UPDATE] [SPSX]-Grand.Theft.Auto.V-CUSA00419-USA-UPDATE-v1.57-7.50+.pkg: PKG reconhecido como [UPDATE] e adicionado com o índice 000002.
+[2026-12-15 19:12:04.494] [Agent] Versão (2/3) [USA]: CUSA00419 – USA (Modded) | Origem: https://superpsx.com/dll-ps4gtav/
+[2026-12-15 19:12:04.510] [Agent] Ordem de captura [USA] (2): GAME BASE: Game -> UPDATE: Update v1.56
+[2026-12-15 19:12:04.525] [Agent] Já catalogado [USA]: Game. Pulando.
+[2026-12-15 19:12:04.540] [Agent] Já catalogado [USA]: Update v1.56. Pulando.
+[2026-12-15 19:12:04.555] [Agent] Versão (3/3) [EUR]: CUSA00411 – EUR | Origem: https://superpsx.com/dll-ps4gtav/
+[2026-12-15 19:12:04.570] [Agent] Ordem de captura [EUR] (3): GAME BASE: Game -> UPDATE: Update v1.57 -> DLC: DLC
+[2026-12-15 19:12:04.585] [Agent] Processando [EUR | GAME BASE] Game...
+[2026-12-15 19:12:05.810] [Agent] Resolvendo Filekeeper (https://filekeeper.net/4g4nob5dtgb5/%5BSuperPSX%5D-Grand.Theft.Auto.V_CUSA00411_v1.00_%5B5.05%5D_OPOISSO893.pkg) com origem=https://superpsx.com/dll-ps4gtav/...
+[2026-12-15 19:12:07.738] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Grand.Theft.Auto.V_CUSA00411_v1.00_[5.05]_OPOISSO893.pkg
+[2026-12-15 19:12:07.764] --------------------------------------------------
+[2026-12-15 19:12:07.764] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:12:07.764] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4gtav/"
+[2026-12-15 19:12:07.764] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje3ehIMRCbvHMk6w9ZPHbSDSp5Q3HCp6audWJIAeXXWQvxMh8cFEFJcVPfZ9t7UJSpt0M9S6J3kv4HYXo-8TWRoDFsaKRbLd48X5VkUYSusvw1YZ3twYt-RcFX79vAx75QANVUF6-atxlZ5pdjA4pQvXje8qduoYz0OyIW0WcnFg7giBUNoa4cJowOrgTtuvbq8Vxh5AiTG5CUgE8LT0ThiC7ZpKPx_MQkRQ4JC8RyTyliMd7qXVBao5OBc5LBYjaKBrJWEkxjeaUCrRsbw9t14Pu9I6peoleZH6Lc3SPwxEyi7bfzWfM1urIVVXpQxokmT3CkvXqPNQsFnLJM5UcQ_ytJWdoxXAlVeO4z7uq044HKKLuxb1E35cuzePKv_pRvcfM7D1Gs5kFV8NLxXtVM0S9yx9GZaahaigmhFZzs0OohdtyHouSopXHh-r6r5ihAt0WvQYAilCvwfqHDZCDDn7BYORFn7wCYyMwieTSKak4icpcq1WbOZPhzDxKan5ltry3PweZNdKoqwoMB8r5ytsEzyO3TGboiSFbKu8wnuawU0oN-C7Cyv3Knrx9w4Zy6s?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487927&im=all&sig2=LPuwZqyz03y-jI6Bx7uHoEvrkq2G_obXqzcdzoWTzaQ"
+[2026-12-15 19:12:07.764] [CatalogManager] fileName: "[SuperPSX]-Grand.Theft.Auto.V_CUSA00411_v1.00_[5.05]_OPOISSO893.pkg"
+[2026-12-15 19:12:07.764] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:12:07.765] --------------------------------------------------
+[2026-12-15 19:12:07.765] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:12:07.765] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje3ehIMRCbvHMk6w9ZPHbSDSp5Q3HCp6audWJIAeXXWQvxMh8cFEFJcVPfZ9t7UJSpt0M9S6J3kv4HYXo-8TWRoDFsaKRbLd48X5VkUYSusvw1YZ3twYt-RcFX79vAx75QANVUF6-atxlZ5pdjA4pQvXje8qduoYz0OyIW0WcnFg7giBUNoa4cJowOrgTtuvbq8Vxh5AiTG5CUgE8LT0ThiC7ZpKPx_MQkRQ4JC8RyTyliMd7qXVBao5OBc5LBYjaKBrJWEkxjeaUCrRsbw9t14Pu9I6peoleZH6Lc3SPwxEyi7bfzWfM1urIVVXpQxokmT3CkvXqPNQsFnLJM5UcQ_ytJWdoxXAlVeO4z7uq044HKKLuxb1E35cuzePKv_pRvcfM7D1Gs5kFV8NLxXtVM0S9yx9GZaahaigmhFZzs0OohdtyHouSopXHh-r6r5ihAt0WvQYAilCvwfqHDZCDDn7BYORFn7wCYyMwieTSKak4icpcq1WbOZPhzDxKan5ltry3PweZNdKoqwoMB8r5ytsEzyO3TGboiSFbKu8wnuawU0oN-C7Cyv3Knrx9w4Zy6s?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487927&im=all&sig2=LPuwZqyz03y-jI6Bx7uHoEvrkq2G_obXqzcdzoWTzaQ
+[2026-12-15 19:12:07.765] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:12:07.765] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:08.615] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:12:08.617] [RemotePkgReader] Header Content-Range: bytes 0-0/44755910656
+[2026-12-15 19:12:08.617] [RemotePkgReader] Tamanho obtido: 44755910656 bytes
+[2026-12-15 19:12:08.619] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:10.164] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:12:10.166] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:12:10.166] [RemotePkgReader] Entradas na tabela: 26
+[2026-12-15 19:12:10.167] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:10.992] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:11.669] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:13.073] [RemotePkgReader] SUCESSO! PKG: Grand Theft Auto V [EP1004-CUSA00411_00-GTAVDIGITALDOWNL] v01.00
+[2026-12-15 19:12:13.074] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:12:13.076] [CatalogManager] Criando novo registro: Grand Theft Auto V (Novo Índice: 3 | Jogo=GTA 5 | Região=EUR)
+[2026-12-15 19:12:13.079] [Agent] SUCESSO [EUR | GAME BASE] [SuperPSX]-Grand.Theft.Auto.V_CUSA00411_v1.00_[5.05]_OPOISSO893.pkg: PKG reconhecido como [GAME] e adicionado com o índice 000003.
+[2026-12-15 19:12:13.102] [Agent] Processando [EUR | UPDATE] Update v1.57...
+[2026-12-15 19:12:14.268] [Agent] Resolvendo Filekeeper (https://filekeeper.net/tac1m4dx04yk/%5BSuperPSX%5D-Grand.Theft.Auto.V-CUSA0041-EUR-Update_1.57-PS4-Opoisso893.pkg) com origem=https://superpsx.com/dll-ps4gtav/...
+[2026-12-15 19:12:16.898] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Grand.Theft.Auto.V-CUSA0041-EUR-Update 1.57-PS4-Opoisso893.pkg
+[2026-12-15 19:12:16.923] --------------------------------------------------
+[2026-12-15 19:12:16.923] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:12:16.925] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4gtav/"
+[2026-12-15 19:12:16.926] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje0VcSQFAnbWbOjMnb5hmohpweOMXpzdbko3bN8I4cmS3neqZ4_Ge7MHuJSoT5kvQIrx-zLwJCWkz6mJ32fViQUhPLCY6J-sWkjv0skthrLR0fbJdWlW5ikMZkI_I_u9mLOjuf5SawM1Qzu4evVXbQMKnxAxmDXFn_5V-gNIwfkrTrEnT8C5gKM7qnIJBJAsSM2dCaHy56Xis762tKnDdwQWGXnnFWMwHho1z0ktWGAqjMwNpAHoQgBPaFAOmKTUE-NUI5HZURo7M6eE6Bm_m87CeN5TzCcpo_Hg3HW48bn21y7HvjJBxqm-iNGWJg7bVm0m1B1RIkb67dJhk5TSY0N3V5LKO4sI-Z2EXlmCKs1f917NRDp56iTLfdqKSvntAXZIuRX1IipBe4VLpX_dsqGJLyAm-dEO8N7jMoUAxGEvMTAElcYOtQKJQE1bY2EzYhJdHqGeqVVh3ukCXZF3tHLrtuwPoVmyBvV_NqxSgedlumhAefIxJBS7OVYLe3XtjZPkeBivUdmm6J3ffueZFb4p02IIVDaVn7rssxRQtM39ySFCIBCxTfZN93AR-G1ssjk?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487935&im=all&sig2=u8zGSV_udaGdkc5S-q9Uy4ZpL11NOJsWELu_mGlPhGY"
+[2026-12-15 19:12:16.926] [CatalogManager] fileName: "[SuperPSX]-Grand.Theft.Auto.V-CUSA0041-EUR-Update 1.57-PS4-Opoisso893.pkg"
+[2026-12-15 19:12:16.926] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:12:16.926] --------------------------------------------------
+[2026-12-15 19:12:16.926] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:12:16.927] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje0VcSQFAnbWbOjMnb5hmohpweOMXpzdbko3bN8I4cmS3neqZ4_Ge7MHuJSoT5kvQIrx-zLwJCWkz6mJ32fViQUhPLCY6J-sWkjv0skthrLR0fbJdWlW5ikMZkI_I_u9mLOjuf5SawM1Qzu4evVXbQMKnxAxmDXFn_5V-gNIwfkrTrEnT8C5gKM7qnIJBJAsSM2dCaHy56Xis762tKnDdwQWGXnnFWMwHho1z0ktWGAqjMwNpAHoQgBPaFAOmKTUE-NUI5HZURo7M6eE6Bm_m87CeN5TzCcpo_Hg3HW48bn21y7HvjJBxqm-iNGWJg7bVm0m1B1RIkb67dJhk5TSY0N3V5LKO4sI-Z2EXlmCKs1f917NRDp56iTLfdqKSvntAXZIuRX1IipBe4VLpX_dsqGJLyAm-dEO8N7jMoUAxGEvMTAElcYOtQKJQE1bY2EzYhJdHqGeqVVh3ukCXZF3tHLrtuwPoVmyBvV_NqxSgedlumhAefIxJBS7OVYLe3XtjZPkeBivUdmm6J3ffueZFb4p02IIVDaVn7rssxRQtM39ySFCIBCxTfZN93AR-G1ssjk?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487935&im=all&sig2=u8zGSV_udaGdkc5S-q9Uy4ZpL11NOJsWELu_mGlPhGY
+[2026-12-15 19:12:16.927] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:12:16.927] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:17.936] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:12:17.937] [RemotePkgReader] Header Content-Range: bytes 0-0/52751958016
+[2026-12-15 19:12:17.938] [RemotePkgReader] Tamanho obtido: 52751958016 bytes
+[2026-12-15 19:12:17.940] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:19.495] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:12:19.496] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:12:19.497] [RemotePkgReader] Entradas na tabela: 18
+[2026-12-15 19:12:19.498] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:20.139] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:20.864] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:21.860] [RemotePkgReader] SUCESSO! PKG: Grand Theft Auto V [EP1004-CUSA00411_00-GTAVDIGITALDOWNL] v01.57
+[2026-12-15 19:12:21.861] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:12:21.863] [CatalogManager] Criando novo registro: Grand Theft Auto V [UPDATE v01.57] (Novo Índice: 4 | Jogo=GTA 5 | Região=EUR)
+[2026-12-15 19:12:21.866] [Agent] SUCESSO [EUR | UPDATE] [SuperPSX]-Grand.Theft.Auto.V-CUSA0041-EUR-Update 1.57-PS4-Opoisso893.pkg: PKG reconhecido como [UPDATE] e adicionado com o índice 000004.
+[2026-12-15 19:12:21.892] [Agent] Processando [EUR | DLC] DLC...
+[2026-12-15 19:12:23.059] [Agent] Resolvendo Filekeeper (https://filekeeper.net/xvownb26kd7e/%5BSuperPSX%5D-Grand.Theft.Auto.V_CUSA00411_DLC_PS4.pkg) com origem=https://superpsx.com/dll-ps4gtav/...
+[2026-12-15 19:12:24.859] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Grand.Theft.Auto.V_CUSA00411_DLC_PS4.pkg
+[2026-12-15 19:12:24.878] --------------------------------------------------
+[2026-12-15 19:12:24.879] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:12:24.879] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4gtav/"
+[2026-12-15 19:12:24.879] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje059cdKL6P1RvTr8B59WCPG4aFpbZbvCjgbpMMk3paFVvVNGACRjS6dcoMGdFOVMZMidnWAZUMoTr8A1o91vFTGBOtubIibhWmQ1dcLocZpcOyviHmUpJe0PU495CDIxTBf5ZBLmSePGflJTo3rcFoupa7SejiIBGNG9VR3N1ORbNRUvV1f36PT5PhZgIDOSqWFefGk6eQVIrxM6_NWOv0y0uj7mWjWe4lAUr03S8235jfNcD4bIDp3lQJ_dbGNata7q7NM29OidErtXCGx1MjwZn8YILSrgf-U-Zdyi87ULTJ98PH6kGE3qoRIiWANSOrbFqHIXjGxcO7oKnvqjabGgDitrgD7IcDJy06Tpv9u1FIm7dRo4KrU_36CR8FF5EihI_pS5Wh3yn3_T22vEURLKwtNpE2ldTKgmN4YpcneLuJx7KMtgHHEvsoOBqOv0JibjN7I4IDbM4MyAmJ7yxTQdM12TDocFLN42gWb5_9DXzR2Jd-j-dxNzlVyNWYDTSu7YrV_XiK77j0CKZ8sE58c1XruGaltc_tf7stA4jRqSg?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487944&im=all&sig2=Gpl401DZd-dm7IWNJvsVos1PcDU8sI_qu5cpqEoLHBk"
+[2026-12-15 19:12:24.879] [CatalogManager] fileName: "[SuperPSX]-Grand.Theft.Auto.V_CUSA00411_DLC_PS4.pkg"
+[2026-12-15 19:12:24.879] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:12:24.879] --------------------------------------------------
+[2026-12-15 19:12:24.879] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:12:24.879] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje059cdKL6P1RvTr8B59WCPG4aFpbZbvCjgbpMMk3paFVvVNGACRjS6dcoMGdFOVMZMidnWAZUMoTr8A1o91vFTGBOtubIibhWmQ1dcLocZpcOyviHmUpJe0PU495CDIxTBf5ZBLmSePGflJTo3rcFoupa7SejiIBGNG9VR3N1ORbNRUvV1f36PT5PhZgIDOSqWFefGk6eQVIrxM6_NWOv0y0uj7mWjWe4lAUr03S8235jfNcD4bIDp3lQJ_dbGNata7q7NM29OidErtXCGx1MjwZn8YILSrgf-U-Zdyi87ULTJ98PH6kGE3qoRIiWANSOrbFqHIXjGxcO7oKnvqjabGgDitrgD7IcDJy06Tpv9u1FIm7dRo4KrU_36CR8FF5EihI_pS5Wh3yn3_T22vEURLKwtNpE2ldTKgmN4YpcneLuJx7KMtgHHEvsoOBqOv0JibjN7I4IDbM4MyAmJ7yxTQdM12TDocFLN42gWb5_9DXzR2Jd-j-dxNzlVyNWYDTSu7YrV_XiK77j0CKZ8sE58c1XruGaltc_tf7stA4jRqSg?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487944&im=all&sig2=Gpl401DZd-dm7IWNJvsVos1PcDU8sI_qu5cpqEoLHBk
+[2026-12-15 19:12:24.879] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:12:24.880] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:25.512] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:12:25.513] [RemotePkgReader] Header Content-Range: bytes 0-0/1638400
+[2026-12-15 19:12:25.514] [RemotePkgReader] Tamanho obtido: 1638400 bytes
+[2026-12-15 19:12:25.515] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:26.176] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:12:26.177] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:12:26.177] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-15 19:12:26.178] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:26.623] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:27.057] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:27.919] [RemotePkgReader] SUCESSO! PKG: GTA V: Pre-order Cash Bonus [EP1004-CUSA00411_00-GTAPREORDERBONUS] v01.00
+[2026-12-15 19:12:27.919] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:12:27.920] [CatalogManager] Criando novo registro: GTA V: Pre-order Cash Bonus [DLC] (Novo Índice: 5 | Jogo=GTA 5 | Região=EUR)
+[2026-12-15 19:12:27.923] [Agent] SUCESSO [EUR | DLC] [SuperPSX]-Grand.Theft.Auto.V_CUSA00411_DLC_PS4.pkg: PKG reconhecido como [DLC] e adicionado com o índice 000005.
+[2026-12-15 19:12:27.945] [Agent] ---- [2/20] Bloodborne PS4 ----
+[2026-12-15 19:12:27.959] [Agent] Abrindo post: https://www.superpsx.com/bloodborne-ps4-iso/
+[2026-12-15 19:12:29.102] [Agent] Inspecionando página de links: https://superpsx.com/dll-ps4bb/
+[2026-12-15 19:12:29.969] [Agent] Versões detectadas (2) para 'Bloodborne': USA: CUSA00900 – USA | EUR: CUSA03173 – EUR
+[2026-12-15 19:12:29.985] [Agent] Versão (1/2) [USA]: CUSA00900 – USA | Origem: https://superpsx.com/dll-ps4bb/
+[2026-12-15 19:12:30.003] [Agent] Ordem de captura [USA] (6): GAME BASE: Game -> UPDATE: Update v1.09 -> UPDATE: Update v1.09 -> UPDATE: Update v1.09 -> UPDATE: Update v1.09 + Free Cam + 30fps frame pacing fix -> DLC: DLC
+[2026-12-15 19:12:30.019] [Agent] Processando [USA | GAME BASE] Game...
+[2026-12-15 19:12:31.496] [Agent] Resolvendo Filekeeper (https://filekeeper.net/z913zo0sxl2n/%5BSPSX%5D-Bloodborne.Complete.Edition-CUSA00900-USA-Game-PS4.pkg) com origem=https://superpsx.com/dll-ps4bb/...
+[2026-12-15 19:12:33.497] [Agent] [Filekeeper] Capturado via HTTP direto: [SPSX]-Bloodborne.Complete.Edition-CUSA00900-USA-Game-PS4.pkg
+[2026-12-15 19:12:33.521] --------------------------------------------------
+[2026-12-15 19:12:33.521] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:12:33.521] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4bb/"
+[2026-12-15 19:12:33.521] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje3UwIqJj5O1ncE_YwxfUYdY2grF4ZXRdy1m4A17xuBgGEHP3Zr4ExK_KSxEVz8raNOJKbMIoAAeaEeZy9_D7EugefzfMhvx9iqJYGeI8jlu8V0Omva42mtWCjgggXgUm5czsNtCn1CYNHtKGXosevtaJcKe3JIiKLNFb41Our6kLa_SbTRsDPCKHRyz7chvO0pIljXC9ddLtJVclmP7ygdPqSxqg17_bNkSg3e_WBL90hMDEIP5ws12UYKUpmCWw2QROH5rWRMn0nxZ2xRRyTo30EX950TjxWSeGpN4krQVPDG_Ep6flJ1Snnz7ultbZDlB3aKNoXqWEFwG730kwaEG_jDgFFB-ZLT6oOKfn_EaPJdnkcHfONBJEtLCDgY3o4xb4y4ujBg3d157j-gjyRqJ35ZSxxs3VoYMyuXdu0MP7CF6pSwMvPnCdYkMcAwa_x4TlRdkZwhmVhwD0CeOX8OMUUuA91mMwTf1FjEtZIQhDQAJq1cs3nvLvBWEZEArDEqohKA2odH8lTWNT564BLn5SVkUhPlb2HN8AmZgx3qam4ucArQQVy8nnT86HBut7_c?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487952&im=all&sig2=5PuypsdIjTvhR-dA4Q5pl_YDlAUFRx7pzZ6XSnom2iw"
+[2026-12-15 19:12:33.521] [CatalogManager] fileName: "[SPSX]-Bloodborne.Complete.Edition-CUSA00900-USA-Game-PS4.pkg"
+[2026-12-15 19:12:33.521] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:12:33.522] --------------------------------------------------
+[2026-12-15 19:12:33.522] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:12:33.522] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje3UwIqJj5O1ncE_YwxfUYdY2grF4ZXRdy1m4A17xuBgGEHP3Zr4ExK_KSxEVz8raNOJKbMIoAAeaEeZy9_D7EugefzfMhvx9iqJYGeI8jlu8V0Omva42mtWCjgggXgUm5czsNtCn1CYNHtKGXosevtaJcKe3JIiKLNFb41Our6kLa_SbTRsDPCKHRyz7chvO0pIljXC9ddLtJVclmP7ygdPqSxqg17_bNkSg3e_WBL90hMDEIP5ws12UYKUpmCWw2QROH5rWRMn0nxZ2xRRyTo30EX950TjxWSeGpN4krQVPDG_Ep6flJ1Snnz7ultbZDlB3aKNoXqWEFwG730kwaEG_jDgFFB-ZLT6oOKfn_EaPJdnkcHfONBJEtLCDgY3o4xb4y4ujBg3d157j-gjyRqJ35ZSxxs3VoYMyuXdu0MP7CF6pSwMvPnCdYkMcAwa_x4TlRdkZwhmVhwD0CeOX8OMUUuA91mMwTf1FjEtZIQhDQAJq1cs3nvLvBWEZEArDEqohKA2odH8lTWNT564BLn5SVkUhPlb2HN8AmZgx3qam4ucArQQVy8nnT86HBut7_c?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487952&im=all&sig2=5PuypsdIjTvhR-dA4Q5pl_YDlAUFRx7pzZ6XSnom2iw
+[2026-12-15 19:12:33.522] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:12:33.522] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:35.047] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:12:35.047] [RemotePkgReader] Header Content-Range: bytes 0-0/26368475136
+[2026-12-15 19:12:35.048] [RemotePkgReader] Tamanho obtido: 26368475136 bytes
+[2026-12-15 19:12:35.048] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:35.856] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:12:35.857] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:12:35.857] [RemotePkgReader] Entradas na tabela: 24
+[2026-12-15 19:12:35.858] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:37.278] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:37.991] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:40.069] [RemotePkgReader] SUCESSO! PKG: Bloodborne™ [UP9000-CUSA00900_00-BLOODBORNE000000] v01.00
+[2026-12-15 19:12:40.070] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:12:40.072] [CatalogManager] Criando novo registro: Bloodborne™ (Novo Índice: 6 | Jogo=Bloodborne | Região=USA)
+[2026-12-15 19:12:40.076] [Agent] SUCESSO [USA | GAME BASE] [SPSX]-Bloodborne.Complete.Edition-CUSA00900-USA-Game-PS4.pkg: PKG reconhecido como [GAME] e adicionado com o índice 000006.
+[2026-12-15 19:12:40.102] [Agent] Processando [USA | UPDATE] Update v1.09...
+[2026-12-15 19:12:41.513] [Agent] Resolvendo Filekeeper (https://filekeeper.net/v12kfs1dpfuv/%5BSPSX%5D-Bloodborne.Complete.Edition-CUSA00900-USA-Update-v1.09-PS4.pkg) com origem=https://superpsx.com/dll-ps4bb/...
+[2026-12-15 19:12:44.739] [Agent] [Filekeeper] Capturado via HTTP direto: [SPSX]-Bloodborne.Complete.Edition-CUSA00900-USA-Update-v1.09-PS4.pkg
+[2026-12-15 19:12:44.760] --------------------------------------------------
+[2026-12-15 19:12:44.760] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:12:44.760] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4bb/"
+[2026-12-15 19:12:44.761] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje17c09Q66hskFH9bdV1UaYVlYTX2RVIaxlJ9SBnoRR9hQN8QnfETyj1g8GiQ_6pxeBXbEobQLNRHRs9KDnfWGWP7v1t4VAcOOHFeEPhj7ttC9JntxEXlsQGGhmcWCjFCJuahL0j7j2cMtpOnWlCayKPL6_9onWmbUCmnw4mwLHYULSyyL0S8wKJ6bYh_tTq9F2IZzGPjfkRxhJIqwXLx6jH0JF2pLjNCX_aGAeKGGHAL2CANW-DPm47cIyRQeaAh4rk-2l3uWQjgTuClf4d7ynACgmycsj2FDctlRABz9myrYCfOSg60CmGwVoNDjhuPvOPzFtrYS1q688qDJOm5bxpKIqwOIVHTUQPZUfegnsPkGSm7uoCMg1b-Jhyeww35AwjAho3gc8wtCfxV8aE2OrzZcEmY1CKFJcehwl3k5vjJlhoM1cD1BYgOF2cn_hT8sIWacFNczU8oC1f20Vo5K_K367bUonH79XVOFDQ-nvWaiIQNzOhtSG0zspxsYTgYYew7hmHhTVPAM-Ol97DqvMljjT1V3xenSn-pVKwlMiyM_xRKyxxpulSnJ2KM5Cl95w?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487963&im=all&sig2=RLgzqA9_iD8JYclJ2BjnMvVZWlEPS5caP1YvRG_hTUA"
+[2026-12-15 19:12:44.761] [CatalogManager] fileName: "[SPSX]-Bloodborne.Complete.Edition-CUSA00900-USA-Update-v1.09-PS4.pkg"
+[2026-12-15 19:12:44.761] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:12:44.761] --------------------------------------------------
+[2026-12-15 19:12:44.761] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:12:44.761] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje17c09Q66hskFH9bdV1UaYVlYTX2RVIaxlJ9SBnoRR9hQN8QnfETyj1g8GiQ_6pxeBXbEobQLNRHRs9KDnfWGWP7v1t4VAcOOHFeEPhj7ttC9JntxEXlsQGGhmcWCjFCJuahL0j7j2cMtpOnWlCayKPL6_9onWmbUCmnw4mwLHYULSyyL0S8wKJ6bYh_tTq9F2IZzGPjfkRxhJIqwXLx6jH0JF2pLjNCX_aGAeKGGHAL2CANW-DPm47cIyRQeaAh4rk-2l3uWQjgTuClf4d7ynACgmycsj2FDctlRABz9myrYCfOSg60CmGwVoNDjhuPvOPzFtrYS1q688qDJOm5bxpKIqwOIVHTUQPZUfegnsPkGSm7uoCMg1b-Jhyeww35AwjAho3gc8wtCfxV8aE2OrzZcEmY1CKFJcehwl3k5vjJlhoM1cD1BYgOF2cn_hT8sIWacFNczU8oC1f20Vo5K_K367bUonH79XVOFDQ-nvWaiIQNzOhtSG0zspxsYTgYYew7hmHhTVPAM-Ol97DqvMljjT1V3xenSn-pVKwlMiyM_xRKyxxpulSnJ2KM5Cl95w?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487963&im=all&sig2=RLgzqA9_iD8JYclJ2BjnMvVZWlEPS5caP1YvRG_hTUA
+[2026-12-15 19:12:44.761] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:12:44.761] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:46.256] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:12:46.257] [RemotePkgReader] Header Content-Range: bytes 0-0/8620670976
+[2026-12-15 19:12:46.257] [RemotePkgReader] Tamanho obtido: 8620670976 bytes
+[2026-12-15 19:12:46.259] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:47.143] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:12:47.144] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:12:47.145] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-15 19:12:47.146] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:47.836] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:48.547] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:49.470] [RemotePkgReader] SUCESSO! PKG: Bloodborne™ [UP9000-CUSA00900_00-BLOODBORNE000000] v01.09
+[2026-12-15 19:12:49.471] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:12:49.474] [CatalogManager] Criando novo registro: Bloodborne™ [UPDATE v01.09] (Novo Índice: 7 | Jogo=Bloodborne | Região=USA)
+[2026-12-15 19:12:49.477] [Agent] SUCESSO [USA | UPDATE] [SPSX]-Bloodborne.Complete.Edition-CUSA00900-USA-Update-v1.09-PS4.pkg: PKG reconhecido como [UPDATE] e adicionado com o índice 000007.
+[2026-12-15 19:12:49.504] [Agent] Já catalogado [USA]: Update v1.09. Pulando.
+[2026-12-15 19:12:49.522] [Agent] Já catalogado [USA]: Update v1.09. Pulando.
+[2026-12-15 19:12:49.538] [Agent] Processando [USA | UPDATE] Update v1.09 + Free Cam + 30fps frame pacing fix...
+[2026-12-15 19:12:50.743] [Agent] Resolvendo Filekeeper (https://filekeeper.net/a44yddivhzrx/%5BSPSX%5D-Bloodborne.C.E-CUSA00900-USA-v1.09-30fps-Frame-Pacing-Fix-PS4.pkg) com origem=https://superpsx.com/dll-ps4bb/...
+[2026-12-15 19:12:53.061] [Agent] [Filekeeper] Capturado via HTTP direto: [SPSX]-Bloodborne.C.E-CUSA00900-USA-v1.09-30fps-Frame-Pacing-Fix-PS4.pkg
+[2026-12-15 19:12:53.090] --------------------------------------------------
+[2026-12-15 19:12:53.091] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:12:53.091] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4bb/"
+[2026-12-15 19:12:53.091] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje10mpuw9qjwW4ds-VsSv5R8F9dwaJvTDE2IxDK83rizcC3ZIWmFLPQuXZ3kliHwQlQEu4NEAC5PK7Ta3dROrn9r1nILTQcs210dGuo9tt7GvQ_t9yo0FUz_W0ibExfd_fdAdtGPrX7C1TQ0kv2z3yIUP7eXYBN94GSdc7dFcIKBiULqgw_6dM2hYBGrN3Qkp9iiXizdmsYFtHPtehecHtLatjEPn4cUwWC5IXZ_kyFx3Y_fXSf-M6FSTIeXMRDdv25oL1uJP4z4rnC3K0CoUa-RDC9DPZ4ar5vdO9nS-1bVTBga3vug13WMNNyrWBwR9Ll1YVLAdR550EMmuh03yAg60TgtTSRVVWgW8sfopdpqmnY7fX4Qs7nUlD1ihJCBbbwmdwL_rARHCBugz-ur9Qj6erSENX-gPzcZAfnXgUcpBYDbRbb2E1bSi73xnBOtZGyzYueuWSthJ2tHhJhyFqp_q5UHKXEhyEtWpH17vKu2YBlh19cYJO-khbwRiIeMvR4YRNQvWhpK12WZjq-3FXEi8qQ-Atau8tkhH0Nk28ZsY3g5ptfXmFmqE75Y8A7fmd4?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487972&im=all&sig2=bOM8fMDli_iXhy0Dg7ECa62jGS8qJFLcHTvPWrn0AaA"
+[2026-12-15 19:12:53.091] [CatalogManager] fileName: "[SPSX]-Bloodborne.C.E-CUSA00900-USA-v1.09-30fps-Frame-Pacing-Fix-PS4.pkg"
+[2026-12-15 19:12:53.091] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:12:53.092] --------------------------------------------------
+[2026-12-15 19:12:53.092] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:12:53.092] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje10mpuw9qjwW4ds-VsSv5R8F9dwaJvTDE2IxDK83rizcC3ZIWmFLPQuXZ3kliHwQlQEu4NEAC5PK7Ta3dROrn9r1nILTQcs210dGuo9tt7GvQ_t9yo0FUz_W0ibExfd_fdAdtGPrX7C1TQ0kv2z3yIUP7eXYBN94GSdc7dFcIKBiULqgw_6dM2hYBGrN3Qkp9iiXizdmsYFtHPtehecHtLatjEPn4cUwWC5IXZ_kyFx3Y_fXSf-M6FSTIeXMRDdv25oL1uJP4z4rnC3K0CoUa-RDC9DPZ4ar5vdO9nS-1bVTBga3vug13WMNNyrWBwR9Ll1YVLAdR550EMmuh03yAg60TgtTSRVVWgW8sfopdpqmnY7fX4Qs7nUlD1ihJCBbbwmdwL_rARHCBugz-ur9Qj6erSENX-gPzcZAfnXgUcpBYDbRbb2E1bSi73xnBOtZGyzYueuWSthJ2tHhJhyFqp_q5UHKXEhyEtWpH17vKu2YBlh19cYJO-khbwRiIeMvR4YRNQvWhpK12WZjq-3FXEi8qQ-Atau8tkhH0Nk28ZsY3g5ptfXmFmqE75Y8A7fmd4?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487972&im=all&sig2=bOM8fMDli_iXhy0Dg7ECa62jGS8qJFLcHTvPWrn0AaA
+[2026-12-15 19:12:53.092] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:12:53.092] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:53.854] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:12:53.854] [RemotePkgReader] Header Content-Range: bytes 0-0/8690139136
+[2026-12-15 19:12:53.855] [RemotePkgReader] Tamanho obtido: 8690139136 bytes
+[2026-12-15 19:12:53.855] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:54.665] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:12:54.668] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:12:54.668] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-15 19:12:54.669] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:56.001] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:56.929] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:12:58.922] [RemotePkgReader] SUCESSO! PKG: Bloodborne™ [UP9000-CUSA00900_00-BLOODBORNE000000] v01.09
+[2026-12-15 19:12:58.923] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:12:58.926] [CatalogManager] Atualizando item: Bloodborne™ [UPDATE v01.09] (Índice: 000007)
+[2026-12-15 19:12:58.926] [CatalogManager] -> Nova página de origem: "https://superpsx.com/dll-ps4bb/"
+[2026-12-15 19:12:58.926] [CatalogManager] -> Novo link direto: "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje10mpuw9qjwW4ds-VsSv5R8F9dwaJvTDE2IxDK83rizcC3ZIWmFLPQuXZ3kliHwQlQEu4NEAC5PK7Ta3dROrn9r1nILTQcs210dGuo9tt7GvQ_t9yo0FUz_W0ibExfd_fdAdtGPrX7C1TQ0kv2z3yIUP7eXYBN94GSdc7dFcIKBiULqgw_6dM2hYBGrN3Qkp9iiXizdmsYFtHPtehecHtLatjEPn4cUwWC5IXZ_kyFx3Y_fXSf-M6FSTIeXMRDdv25oL1uJP4z4rnC3K0CoUa-RDC9DPZ4ar5vdO9nS-1bVTBga3vug13WMNNyrWBwR9Ll1YVLAdR550EMmuh03yAg60TgtTSRVVWgW8sfopdpqmnY7fX4Qs7nUlD1ihJCBbbwmdwL_rARHCBugz-ur9Qj6erSENX-gPzcZAfnXgUcpBYDbRbb2E1bSi73xnBOtZGyzYueuWSthJ2tHhJhyFqp_q5UHKXEhyEtWpH17vKu2YBlh19cYJO-khbwRiIeMvR4YRNQvWhpK12WZjq-3FXEi8qQ-Atau8tkhH0Nk28ZsY3g5ptfXmFmqE75Y8A7fmd4?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797487972&im=all&sig2=bOM8fMDli_iXhy0Dg7ECa62jGS8qJFLcHTvPWrn0AaA"
+[2026-12-15 19:12:58.930] [CatalogManager] Capa regravada fisicamente com sucesso para índice 000007
+[2026-12-15 19:12:58.930] [Agent] SUCESSO [USA | UPDATE] [SPSX]-Bloodborne.C.E-CUSA00900-USA-v1.09-30fps-Frame-Pacing-Fix-PS4.pkg: Link, página de origem e capa atualizados com sucesso para [UPDATE] Bloodborne™ [UPDATE v01.09].
+[2026-12-15 19:12:58.952] [Agent] Processando [USA | DLC] DLC...
+[2026-12-15 19:13:00.489] [Agent] [Filekeeper] Bypass rápido: 'Bloodborne.DLC-CUSA00900.rar' não é .pkg. Ignorando.
+[2026-12-15 19:13:02.614] [Agent] [VikingFile] Indisponível (arquivo não encontrado (exist=false)) para DLC. Pulando VikingFile.
+[2026-12-15 19:13:04.417] [Agent] [Mocha] Pasta detectada: 'Bloodborne.DLC-CUSA00900' (3 arquivo(s), 3 PKG(s), 0 não-PKG ignorado(s)).
+[2026-12-15 19:13:04.516] [Agent] [Mocha-Pasta] Abrindo pasta (https://mocha.my/share/Kr7DphKwO8CydneIF0D9rKN39Db2Ilmz) com origem=https://superpsx.com/dll-ps4bb/...
+[2026-12-15 19:13:05.751] [Agent] [Mocha-Pasta] (1/3) UP9000-CUSA00900_00-SPDLCMESSENGER00-A0000-V0100.pkg...
+[2026-12-15 19:13:05.767] [Agent] [Mocha-Pasta] Aguardando 5s antes do primeiro clique...
+[2026-12-15 19:13:10.917] [Agent] [Mocha-Pasta] Clique 1/3 (UP9000-CUSA00900_00-SPDLCMESSENGER00-A0000-V0100.pkg): TAPPED_FOLDER_ENTRY_899,1170
+[2026-12-15 19:13:12.574] [Agent] [Mocha-Pasta] Clique 2/3 (UP9000-CUSA00900_00-SPDLCMESSENGER00-A0000-V0100.pkg): TAPPED_FOLDER_ENTRY_899,1170
+[2026-12-15 19:13:14.227] [Agent] [Mocha-Pasta] Clique 3/3 (UP9000-CUSA00900_00-SPDLCMESSENGER00-A0000-V0100.pkg): TAPPED_FOLDER_ENTRY_899,1170
+[2026-12-15 19:13:19.259] --------------------------------------------------
+[2026-12-15 19:13:19.259] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:13:19.259] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4bb/"
+[2026-12-15 19:13:19.260] [CatalogManager] directUrl (Download PKG): "https://stor3.zeppla.online/oBVfCKN23h5g9IWphbzG5/UP9000-CUSA00900_00-SPDLCMESSENGER00-A0000-V0100.pkg?token=sdvwO7VA9CmOpfiPKMSUpnQEpZ-Z2Oxa_dqK6zaqL-U&expires=1797459198"
+[2026-12-15 19:13:19.260] [CatalogManager] fileName: "UP9000-CUSA00900_00-SPDLCMESSENGER00-A0000-V0100.pkg"
+[2026-12-15 19:13:19.260] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:13:19.260] --------------------------------------------------
+[2026-12-15 19:13:19.260] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:13:19.260] [RemotePkgReader] URL Alvo: https://stor3.zeppla.online/oBVfCKN23h5g9IWphbzG5/UP9000-CUSA00900_00-SPDLCMESSENGER00-A0000-V0100.pkg?token=sdvwO7VA9CmOpfiPKMSUpnQEpZ-Z2Oxa_dqK6zaqL-U&expires=1797459198
+[2026-12-15 19:13:19.260] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:13:19.260] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:21.025] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-15 19:13:21.025] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-15 19:13:21.026] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-15 19:13:21.026] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:22.226] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:13:22.227] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:13:22.227] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-15 19:13:22.229] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:22.587] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:22.905] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:24.937] [RemotePkgReader] SUCESSO! PKG: Bloodborne  Messenger Yharnam Hat DLC [UP9000-CUSA00900_00-SPDLCMESSENGER00] v01.00
+[2026-12-15 19:13:24.939] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:13:24.942] [CatalogManager] Criando novo registro: Bloodborne  Messenger Yharnam Hat DLC (Novo Índice: 8 | Jogo=Bloodborne | Região=USA)
+[2026-12-15 19:13:24.947] [Agent] SUCESSO [USA | DLC] UP9000-CUSA00900_00-SPDLCMESSENGER00-A0000-V0100.pkg: PKG reconhecido como [DLC] e adicionado com o índice 000008.
+[2026-12-15 19:13:25.537] [Agent] [Mocha-Pasta] (2/3) UP9000-CUSA00900_00-SPDLCMESSENGER01-A0000-V0100.pkg...
+[2026-12-15 19:13:26.492] [Agent] [Mocha-Pasta] Clique 1/2 (UP9000-CUSA00900_00-SPDLCMESSENGER01-A0000-V0100.pkg): TAPPED_FOLDER_ENTRY_899,1170
+[2026-12-15 19:13:28.274] [Agent] [Mocha-Pasta] Clique 2/2 (UP9000-CUSA00900_00-SPDLCMESSENGER01-A0000-V0100.pkg): TAPPED_FOLDER_ENTRY_899,1170
+[2026-12-15 19:13:30.469] --------------------------------------------------
+[2026-12-15 19:13:30.471] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:13:30.471] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4bb/"
+[2026-12-15 19:13:30.471] [CatalogManager] directUrl (Download PKG): "https://stor3.zeppla.online/ZLE0R-Hy90YDs-U7ftoyD/UP9000-CUSA00900_00-SPDLCMESSENGER01-A0000-V0100.pkg?token=QB8w2FRhxme7QtMKYocwWllfT4s2c0jxtPBEc02uMEM&expires=1797459210"
+[2026-12-15 19:13:30.472] [CatalogManager] fileName: "UP9000-CUSA00900_00-SPDLCMESSENGER01-A0000-V0100.pkg"
+[2026-12-15 19:13:30.472] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:13:30.473] --------------------------------------------------
+[2026-12-15 19:13:30.473] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:13:30.473] [RemotePkgReader] URL Alvo: https://stor3.zeppla.online/ZLE0R-Hy90YDs-U7ftoyD/UP9000-CUSA00900_00-SPDLCMESSENGER01-A0000-V0100.pkg?token=QB8w2FRhxme7QtMKYocwWllfT4s2c0jxtPBEc02uMEM&expires=1797459210
+[2026-12-15 19:13:30.473] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:13:30.474] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:31.015] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-15 19:13:31.017] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-15 19:13:31.018] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-15 19:13:31.019] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:32.186] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:13:32.187] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:13:32.188] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-15 19:13:32.190] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:32.548] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:32.928] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:34.235] [RemotePkgReader] SUCESSO! PKG: Bloodborne  Messenger Top Hat DLC [UP9000-CUSA00900_00-SPDLCMESSENGER01] v01.00
+[2026-12-15 19:13:34.237] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:13:34.239] [CatalogManager] Criando novo registro: Bloodborne  Messenger Top Hat DLC (Novo Índice: 9 | Jogo=Bloodborne | Região=USA)
+[2026-12-15 19:13:34.246] [Agent] SUCESSO [USA | DLC] UP9000-CUSA00900_00-SPDLCMESSENGER01-A0000-V0100.pkg: PKG reconhecido como [DLC] e adicionado com o índice 000009.
+[2026-12-15 19:13:34.669] [Agent] [Mocha-Pasta] (3/3) UP9000-CUSA00900_00-SPEXPANSIONDLC03-A0000-V0100.pkg...
+[2026-12-15 19:13:35.222] [Agent] [Mocha-Pasta] Clique 1/2 (UP9000-CUSA00900_00-SPEXPANSIONDLC03-A0000-V0100.pkg): TAPPED_FOLDER_ENTRY_899,1200
+[2026-12-15 19:13:35.962] --------------------------------------------------
+[2026-12-15 19:13:35.962] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:13:35.962] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4bb/"
+[2026-12-15 19:13:35.962] [CatalogManager] directUrl (Download PKG): "https://stor3.zeppla.online/QHVvNzXuQqFnxM1yVJ15I/UP9000-CUSA00900_00-SPEXPANSIONDLC03-A0000-V0100.pkg?token=X2Zmfw61Ko_04tS9oT2nDGhHR8edvsu3QrBv-QKOMPY&expires=1797459215"
+[2026-12-15 19:13:35.963] [CatalogManager] fileName: "UP9000-CUSA00900_00-SPEXPANSIONDLC03-A0000-V0100.pkg"
+[2026-12-15 19:13:35.963] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:13:35.963] --------------------------------------------------
+[2026-12-15 19:13:35.963] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:13:35.963] [RemotePkgReader] URL Alvo: https://stor3.zeppla.online/QHVvNzXuQqFnxM1yVJ15I/UP9000-CUSA00900_00-SPEXPANSIONDLC03-A0000-V0100.pkg?token=X2Zmfw61Ko_04tS9oT2nDGhHR8edvsu3QrBv-QKOMPY&expires=1797459215
+[2026-12-15 19:13:35.963] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:13:35.964] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:36.542] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-15 19:13:36.543] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-15 19:13:36.544] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-15 19:13:36.545] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:37.155] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:13:37.156] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:13:37.156] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-15 19:13:37.157] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:37.465] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:37.868] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:39.118] [RemotePkgReader] SUCESSO! PKG: Bloodborne The Old Hunters [UP9000-CUSA00900_00-SPEXPANSIONDLC03] v01.00
+[2026-12-15 19:13:39.121] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:13:39.123] [CatalogManager] Criando novo registro: Bloodborne The Old Hunters [DLC] (Novo Índice: 10 | Jogo=Bloodborne | Região=USA)
+[2026-12-15 19:13:39.127] [Agent] SUCESSO [USA | DLC] UP9000-CUSA00900_00-SPEXPANSIONDLC03-A0000-V0100.pkg: PKG reconhecido como [DLC] e adicionado com o índice 000010.
+[2026-12-15 19:13:39.562] [Agent] Versão (2/2) [EUR]: CUSA03173 – EUR | Origem: https://superpsx.com/dll-ps4bb/
+[2026-12-15 19:13:39.587] [Agent] Ordem de captura [EUR] (5): GAME BASE: Game -> UPDATE: Update 1.09 -> UPDATE: Update 1.09 -> UPDATE: Update 1.09 -> DLC: DLC
+[2026-12-15 19:13:39.604] [Agent] Processando [EUR | GAME BASE] Game...
+[2026-12-15 19:13:40.566] [Agent] Resolvendo Filekeeper (https://filekeeper.net/flwvtcc8h3v3/%5BSuperPSX.com%5D-Bloodborne.GOTY-CUSA03173-EUR-Game-PRELUDE.pkg) com origem=https://superpsx.com/dll-ps4bb/...
+[2026-12-15 19:13:42.673] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX.com]-Bloodborne.GOTY-CUSA03173-EUR-Game-PRELUDE.pkg
+[2026-12-15 19:13:42.694] --------------------------------------------------
+[2026-12-15 19:13:42.694] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:13:42.695] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4bb/"
+[2026-12-15 19:13:42.695] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje0QvYSFG2HRZ59pc9QVvxl-P2EA7u9EQt2B_JayD7NCCwHwZovHy94TeFIJLczOmvHZMDa_OTzsJWwxEqESSwqU12YYyHSg20GdNcrxDnOoGdnmtNDRvS0ACP2fRC9DeJM-LGyDsbUGlUM8b94JfDGyOxbjfN97okZ1TGb93T-5KN2WTWFkh8ID-5bGI743DKL9POlDVMbS2rFIP15WZbzHKJEpGOvwqw_qJw2cMUPKo51XzYE6Iua06A1ncLzfp_pwUT2vjQC_Yu3SCOxEiGLvNGZT4aQ69Abe0XIgOaj9XmfKFgcmOQN3nAhMCG6aMJl-hgCojstmvAorAdCPxQBTNxQENcNdz9dIUsW2rnVSQTRTmhc1otkazgzcP2acrOB4HHs1fBBTKqsbZ0yLIXPv5Sy-09qns2ZmgA70fVUgWp1YpEtH3Za-nCL_IrXxi3Oz4n06RsVvaSJPxc14KwN6gM6mF98m_ef_6Nb1VoKZm5DYy084a7UtthGUWaUQ5CxpcvkLZhzeQ7wcIeIYlS1jPT8FEyIndH--8pjuTszyXDyx0X8wA2impdXlBzEiAwA?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488021&im=all&sig2=Dm8cupgX1TdTh9XWd-4UpTHoXIUmW6BJxtr1Fr8wWCk"
+[2026-12-15 19:13:42.695] [CatalogManager] fileName: "[SuperPSX.com]-Bloodborne.GOTY-CUSA03173-EUR-Game-PRELUDE.pkg"
+[2026-12-15 19:13:42.695] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:13:42.695] --------------------------------------------------
+[2026-12-15 19:13:42.695] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:13:42.695] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje0QvYSFG2HRZ59pc9QVvxl-P2EA7u9EQt2B_JayD7NCCwHwZovHy94TeFIJLczOmvHZMDa_OTzsJWwxEqESSwqU12YYyHSg20GdNcrxDnOoGdnmtNDRvS0ACP2fRC9DeJM-LGyDsbUGlUM8b94JfDGyOxbjfN97okZ1TGb93T-5KN2WTWFkh8ID-5bGI743DKL9POlDVMbS2rFIP15WZbzHKJEpGOvwqw_qJw2cMUPKo51XzYE6Iua06A1ncLzfp_pwUT2vjQC_Yu3SCOxEiGLvNGZT4aQ69Abe0XIgOaj9XmfKFgcmOQN3nAhMCG6aMJl-hgCojstmvAorAdCPxQBTNxQENcNdz9dIUsW2rnVSQTRTmhc1otkazgzcP2acrOB4HHs1fBBTKqsbZ0yLIXPv5Sy-09qns2ZmgA70fVUgWp1YpEtH3Za-nCL_IrXxi3Oz4n06RsVvaSJPxc14KwN6gM6mF98m_ef_6Nb1VoKZm5DYy084a7UtthGUWaUQ5CxpcvkLZhzeQ7wcIeIYlS1jPT8FEyIndH--8pjuTszyXDyx0X8wA2impdXlBzEiAwA?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488021&im=all&sig2=Dm8cupgX1TdTh9XWd-4UpTHoXIUmW6BJxtr1Fr8wWCk
+[2026-12-15 19:13:42.695] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:13:42.696] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:43.743] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:13:43.744] [RemotePkgReader] Header Content-Range: bytes 0-0/31351111680
+[2026-12-15 19:13:43.745] [RemotePkgReader] Tamanho obtido: 31351111680 bytes
+[2026-12-15 19:13:43.746] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:45.238] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:13:45.239] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:13:45.239] [RemotePkgReader] Entradas na tabela: 23
+[2026-12-15 19:13:45.240] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:45.857] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:46.692] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:48.815] [RemotePkgReader] SUCESSO! PKG: Bloodborne™ [EP9000-CUSA03173_00-BLOODBORNE0000EU] v01.00
+[2026-12-15 19:13:48.817] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:13:48.819] [CatalogManager] Criando novo registro: Bloodborne™ (Novo Índice: 11 | Jogo=Bloodborne | Região=EUR)
+[2026-12-15 19:13:48.821] [Agent] SUCESSO [EUR | GAME BASE] [SuperPSX.com]-Bloodborne.GOTY-CUSA03173-EUR-Game-PRELUDE.pkg: PKG reconhecido como [GAME] e adicionado com o índice 000011.
+[2026-12-15 19:13:48.844] [Agent] Processando [EUR | UPDATE] Update 1.09...
+[2026-12-15 19:13:50.072] [Agent] Resolvendo Filekeeper (https://filekeeper.net/htwlg2hrq0hi/%5BSuperPSX.com%5D-Bloodborne.GOTY-CUSA03173-EUR-Update-v1.09-PRELUDE.pkg) com origem=https://superpsx.com/dll-ps4bb/...
+[2026-12-15 19:13:51.736] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX.com]-Bloodborne.GOTY-CUSA03173-EUR-Update-v1.09-PRELUDE.pkg
+[2026-12-15 19:13:51.759] --------------------------------------------------
+[2026-12-15 19:13:51.759] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:13:51.759] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4bb/"
+[2026-12-15 19:13:51.759] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje0CbOMbyAc8oRFpE9bmFhxGAGRHOuqGqPlWSVI2PzaUSiXFe5CtvIl6q3Typ43n6MvXofBvgPcaMEde7NcJIyHUqPo9X5w4Fj9f8UwIyoVov8ZpBcznO47mbAutfn40M-kH_ZSPkdFe4dYAAjMs62XtmH2GVa90ZUJzdxZ7iDNBIBJsRfPLSfEj-WCMIgctypTbG3mn8en3RZIfl4uN9b3RLdGoCso3iJptQsLxwIr5LrgE2cmY0PZ4RlNb3uFH2iuGZQNhBdCMIeXIE1f1VtV279PE5ldCjWzFZRCJgetLqFdBM-TE06Lu4U-N9nXgde1_NoWNd8nNGVHh6v-zO9tYaqpMuvr9yr6UIWZy8uc2StqPDsO90UxnBE55SPYL3Jo2xXJ_5Z3TKM6zziWcZmuA5FTDBEL8sJy6WBm-4EdUpIP476SY41KDa3x9P8lrX-v5c4bvehX_fMwoywt3SAcpW-L6NEkqyYicLQ9Ubr3c9dqCKvw9VxjLw_jkBmvEbEeXRYExXVbD8WU4TjyXUQar6kNwQ3ZwIbWQRDydGFdqSjMpAkwXl3iXy8Lwt3sXO8c?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488031&im=all&sig2=5SY3XLXPbjkYLPjhbOGM2kpAOXf7xKl_46_KDNU7Slc"
+[2026-12-15 19:13:51.760] [CatalogManager] fileName: "[SuperPSX.com]-Bloodborne.GOTY-CUSA03173-EUR-Update-v1.09-PRELUDE.pkg"
+[2026-12-15 19:13:51.760] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:13:51.760] --------------------------------------------------
+[2026-12-15 19:13:51.760] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:13:51.760] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje0CbOMbyAc8oRFpE9bmFhxGAGRHOuqGqPlWSVI2PzaUSiXFe5CtvIl6q3Typ43n6MvXofBvgPcaMEde7NcJIyHUqPo9X5w4Fj9f8UwIyoVov8ZpBcznO47mbAutfn40M-kH_ZSPkdFe4dYAAjMs62XtmH2GVa90ZUJzdxZ7iDNBIBJsRfPLSfEj-WCMIgctypTbG3mn8en3RZIfl4uN9b3RLdGoCso3iJptQsLxwIr5LrgE2cmY0PZ4RlNb3uFH2iuGZQNhBdCMIeXIE1f1VtV279PE5ldCjWzFZRCJgetLqFdBM-TE06Lu4U-N9nXgde1_NoWNd8nNGVHh6v-zO9tYaqpMuvr9yr6UIWZy8uc2StqPDsO90UxnBE55SPYL3Jo2xXJ_5Z3TKM6zziWcZmuA5FTDBEL8sJy6WBm-4EdUpIP476SY41KDa3x9P8lrX-v5c4bvehX_fMwoywt3SAcpW-L6NEkqyYicLQ9Ubr3c9dqCKvw9VxjLw_jkBmvEbEeXRYExXVbD8WU4TjyXUQar6kNwQ3ZwIbWQRDydGFdqSjMpAkwXl3iXy8Lwt3sXO8c?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488031&im=all&sig2=5SY3XLXPbjkYLPjhbOGM2kpAOXf7xKl_46_KDNU7Slc
+[2026-12-15 19:13:51.760] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:13:51.760] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:52.424] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:13:52.425] [RemotePkgReader] Header Content-Range: bytes 0-0/181338112
+[2026-12-15 19:13:52.426] [RemotePkgReader] Tamanho obtido: 181338112 bytes
+[2026-12-15 19:13:52.427] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:53.056] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:13:53.057] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:13:53.057] [RemotePkgReader] Entradas na tabela: 37
+[2026-12-15 19:13:53.059] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:53.507] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:53.947] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:54.777] [RemotePkgReader] SUCESSO! PKG: Bloodborne™ [EP9000-CUSA03173_00-BLOODBORNE0000EU] v01.09
+[2026-12-15 19:13:54.778] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:13:54.781] [CatalogManager] Criando novo registro: Bloodborne™ [UPDATE v01.09] (Novo Índice: 12 | Jogo=Bloodborne | Região=EUR)
+[2026-12-15 19:13:54.785] [Agent] SUCESSO [EUR | UPDATE] [SuperPSX.com]-Bloodborne.GOTY-CUSA03173-EUR-Update-v1.09-PRELUDE.pkg: PKG reconhecido como [UPDATE] e adicionado com o índice 000012.
+[2026-12-15 19:13:54.808] [Agent] Já catalogado [EUR]: Update 1.09. Pulando.
+[2026-12-15 19:13:54.826] [Agent] Já catalogado [EUR]: Update 1.09. Pulando.
+[2026-12-15 19:13:54.842] [Agent] Processando [EUR | DLC] DLC...
+[2026-12-15 19:13:56.334] [Agent] Resolvendo Filekeeper (https://filekeeper.net/9dtsmgostzjh/%5BSuperPSX.com%5D-Bloodborne.GOTY-CUSA03173-EUR-DLC-PS4.pkg) com origem=https://superpsx.com/dll-ps4bb/...
+[2026-12-15 19:13:57.984] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX.com]-Bloodborne.GOTY-CUSA03173-EUR-DLC-PS4.pkg
+[2026-12-15 19:13:58.008] --------------------------------------------------
+[2026-12-15 19:13:58.008] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:13:58.008] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4bb/"
+[2026-12-15 19:13:58.008] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje1h6ffgUU-JwAVATAKDQo__j7hNB67Ql86SmVciGO-tXh1uuEwIs1nbfwGNloFsaFlLL7AnK0j9hebTBt5AJMfyyF2xIXuPTbeXlQ7k0I9W_C1cYSMZjIYTTxJ36OdBtpZrDqY2R3kjasQAwyu80JRrl5G2o7cBOmmS9ARnBnBLIW08lKeA1RcQVGq2VU8-beYvN_rVmDUsUOCev7i4DImA53i9a34v0E-8GKyMfvwixMwVHbnFDkng19N1CePuViZZAJHux2I0Fjr1C7rJokPspJy9uKLfBumHQjLrh95NaSF9I0JQHBJOhhzGlx8yUGeKbicrYp8Od12wapPa9lvS0fbpVeYMRlUW2rlkl6F0io1xiqVSZcf8CSeKHu6Ep7ruPvlbNjhjh6zDbBiyVSUkNnNj0cJ2uiEflE1ZNoliEY47UZ0Ke9XzcvhuHZ-mRNyNXwRx9htFBAqhGpqtmZG958qksX2c1v5ZakMVYQgkb16_9UxZqizmjbSIQ3Wb07tcT78GCxtPDfs-TfTy7km3CJcsFJDu9ENsvh5mKkIyQQ?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488037&im=all&sig2=d-if3FYSco55is-VneMj3QGghetQPZbeuYt_eycKpMY"
+[2026-12-15 19:13:58.008] [CatalogManager] fileName: "[SuperPSX.com]-Bloodborne.GOTY-CUSA03173-EUR-DLC-PS4.pkg"
+[2026-12-15 19:13:58.008] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:13:58.009] --------------------------------------------------
+[2026-12-15 19:13:58.009] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:13:58.009] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje1h6ffgUU-JwAVATAKDQo__j7hNB67Ql86SmVciGO-tXh1uuEwIs1nbfwGNloFsaFlLL7AnK0j9hebTBt5AJMfyyF2xIXuPTbeXlQ7k0I9W_C1cYSMZjIYTTxJ36OdBtpZrDqY2R3kjasQAwyu80JRrl5G2o7cBOmmS9ARnBnBLIW08lKeA1RcQVGq2VU8-beYvN_rVmDUsUOCev7i4DImA53i9a34v0E-8GKyMfvwixMwVHbnFDkng19N1CePuViZZAJHux2I0Fjr1C7rJokPspJy9uKLfBumHQjLrh95NaSF9I0JQHBJOhhzGlx8yUGeKbicrYp8Od12wapPa9lvS0fbpVeYMRlUW2rlkl6F0io1xiqVSZcf8CSeKHu6Ep7ruPvlbNjhjh6zDbBiyVSUkNnNj0cJ2uiEflE1ZNoliEY47UZ0Ke9XzcvhuHZ-mRNyNXwRx9htFBAqhGpqtmZG958qksX2c1v5ZakMVYQgkb16_9UxZqizmjbSIQ3Wb07tcT78GCxtPDfs-TfTy7km3CJcsFJDu9ENsvh5mKkIyQQ?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488037&im=all&sig2=d-if3FYSco55is-VneMj3QGghetQPZbeuYt_eycKpMY
+[2026-12-15 19:13:58.009] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:13:58.009] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:58.624] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:13:58.625] [RemotePkgReader] Header Content-Range: bytes 0-0/131072
+[2026-12-15 19:13:58.626] [RemotePkgReader] Tamanho obtido: 131072 bytes
+[2026-12-15 19:13:58.628] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:59.264] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:13:59.265] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:13:59.266] [RemotePkgReader] Entradas na tabela: 10
+[2026-12-15 19:13:59.267] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:13:59.745] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:00.223] [RemotePkgReader] SUCESSO! PKG: Bloodborne The Old Hunters [UP9000-CUSA00900_00-SPEXPANSIONDLC03] v01.00
+[2026-12-15 19:14:00.224] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:14:00.226] [CatalogManager] Atualizando item: Bloodborne The Old Hunters [DLC] (Índice: 000010)
+[2026-12-15 19:14:00.227] [CatalogManager] -> Nova página de origem: "https://superpsx.com/dll-ps4bb/"
+[2026-12-15 19:14:00.227] [CatalogManager] -> Novo link direto: "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje1h6ffgUU-JwAVATAKDQo__j7hNB67Ql86SmVciGO-tXh1uuEwIs1nbfwGNloFsaFlLL7AnK0j9hebTBt5AJMfyyF2xIXuPTbeXlQ7k0I9W_C1cYSMZjIYTTxJ36OdBtpZrDqY2R3kjasQAwyu80JRrl5G2o7cBOmmS9ARnBnBLIW08lKeA1RcQVGq2VU8-beYvN_rVmDUsUOCev7i4DImA53i9a34v0E-8GKyMfvwixMwVHbnFDkng19N1CePuViZZAJHux2I0Fjr1C7rJokPspJy9uKLfBumHQjLrh95NaSF9I0JQHBJOhhzGlx8yUGeKbicrYp8Od12wapPa9lvS0fbpVeYMRlUW2rlkl6F0io1xiqVSZcf8CSeKHu6Ep7ruPvlbNjhjh6zDbBiyVSUkNnNj0cJ2uiEflE1ZNoliEY47UZ0Ke9XzcvhuHZ-mRNyNXwRx9htFBAqhGpqtmZG958qksX2c1v5ZakMVYQgkb16_9UxZqizmjbSIQ3Wb07tcT78GCxtPDfs-TfTy7km3CJcsFJDu9ENsvh5mKkIyQQ?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488037&im=all&sig2=d-if3FYSco55is-VneMj3QGghetQPZbeuYt_eycKpMY"
+[2026-12-15 19:14:00.228] [Agent] SUCESSO [EUR | DLC] [SuperPSX.com]-Bloodborne.GOTY-CUSA03173-EUR-DLC-PS4.pkg: Link, página de origem e capa atualizados com sucesso para [DLC] Bloodborne The Old Hunters [DLC].
+[2026-12-15 19:14:00.250] [Agent] ---- [3/20] Ghost of Tsushima Directors Cut PS4 ----
+[2026-12-15 19:14:00.265] [Agent] Abrindo post: https://www.superpsx.com/2020got/
+[2026-12-15 19:14:01.578] [Agent] Inspecionando página de links: https://superpsx.com/dll-gotdcps4/
+[2026-12-15 19:14:02.823] [Agent] Versões detectadas (2) para 'Ghost of Tsushima Directors Cut': USA: CUSA11456 – USA (v2.18) | EUR: CUSA13323 – EUR (v2.24)
+[2026-12-15 19:14:02.840] [Agent] Versão (1/2) [USA]: CUSA11456 – USA (v2.18) | Origem: https://superpsx.com/dll-gotdcps4/
+[2026-12-15 19:14:02.858] [Agent] Ordem de captura [USA] (3): GAME BASE: Game -> UPDATE: Update 2.18 -> DLC: DLC
+[2026-12-15 19:14:02.874] [Agent] Processando [USA | GAME BASE] Game...
+[2026-12-15 19:14:05.277] [Agent] Resolvendo Akirabox (https://akirabox.com/RMKGJk5J1m1o/file) com origem=https://superpsx.com/dll-gotdcps4/...
+[2026-12-15 19:14:05.611] [Agent] [Akirabox] Aguardando widget Turnstile montar...
+[2026-12-15 19:14:07.660] [Agent] [Akirabox] Turnstile validado; gerando link de download...
+[2026-12-15 19:14:08.183] [Agent] [Akirabox] Link download-ready capturado em a#download.
+[2026-12-15 19:14:08.205] --------------------------------------------------
+[2026-12-15 19:14:08.205] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:14:08.205] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-gotdcps4/"
+[2026-12-15 19:14:08.206] [CatalogManager] directUrl (Download PKG): "https://akirabox.com/download/e1.aKkn8pK-DPu_c7ZsS2yoCJSGFCf2U1I9--iPGIy21WNsWkQUJ86t3pNY1ZzBwt7wjpIEZuUSH-iYEtUackfBW7rJ5j_djtSF7PBwNrn4n0Hp0nuDBgzCREi0Eg2KKmZYW62BtAJ6On5aqKJV0c2JxMpn0RjpAY6CPqcHwvQt39-T4nTF0Xu9xBUdHVbhhsjK8IgPh4WNcQcNihmbqjPT-LeH3ZoyO5eUIanXYzTOTKH99F6mZ5n6NOOJ8ofJxG57qAC3z1Zn6T3RkVP9rUNWTmcPxp07j_T5dPrb1flcJrj0CMrF7Uuh-lpxweXxRSwYJs7-dY9QC6Q0fPXj9AR2YrvtjrZ5Yk41dxOop4B6FE0KBRFOUPoSRX_-nKB-Y77YI8sv7k4cw3F2hZZVBg_iy7MYBe1o5nPtGTqdfReYzBrJiBPH2E_Ljt6sGj50cip82XFU8JLeXmFe1feaUsE/%5BSuperPSX.com%5D-Ghost.of.Tsushima.Directors.Cut-CUSA11456-USA-Game-%28v2.18%29-CyB1K.pkg"
+[2026-12-15 19:14:08.206] [CatalogManager] fileName: "[SuperPSX.com]-Ghost.of.Tsushima.Directors.Cut-CUSA11456-USA-Game-(v2.18)-CyB1K.pkg"
+[2026-12-15 19:14:08.206] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:14:08.206] --------------------------------------------------
+[2026-12-15 19:14:08.206] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:14:08.206] [RemotePkgReader] URL Alvo: https://akirabox.com/download/e1.aKkn8pK-DPu_c7ZsS2yoCJSGFCf2U1I9--iPGIy21WNsWkQUJ86t3pNY1ZzBwt7wjpIEZuUSH-iYEtUackfBW7rJ5j_djtSF7PBwNrn4n0Hp0nuDBgzCREi0Eg2KKmZYW62BtAJ6On5aqKJV0c2JxMpn0RjpAY6CPqcHwvQt39-T4nTF0Xu9xBUdHVbhhsjK8IgPh4WNcQcNihmbqjPT-LeH3ZoyO5eUIanXYzTOTKH99F6mZ5n6NOOJ8ofJxG57qAC3z1Zn6T3RkVP9rUNWTmcPxp07j_T5dPrb1flcJrj0CMrF7Uuh-lpxweXxRSwYJs7-dY9QC6Q0fPXj9AR2YrvtjrZ5Yk41dxOop4B6FE0KBRFOUPoSRX_-nKB-Y77YI8sv7k4cw3F2hZZVBg_iy7MYBe1o5nPtGTqdfReYzBrJiBPH2E_Ljt6sGj50cip82XFU8JLeXmFe1feaUsE/%5BSuperPSX.com%5D-Ghost.of.Tsushima.Directors.Cut-CUSA11456-USA-Game-%28v2.18%29-CyB1K.pkg
+[2026-12-15 19:14:08.206] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:14:08.207] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:09.543] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-15 19:14:09.544] [RemotePkgReader] Header Content-Range: bytes 0-0/44048515072
+[2026-12-15 19:14:09.544] [RemotePkgReader] Tamanho obtido: 44048515072 bytes
+[2026-12-15 19:14:09.546] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:10.303] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:14:10.304] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:14:10.305] [RemotePkgReader] Entradas na tabela: 33
+[2026-12-15 19:14:10.306] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:10.786] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:11.267] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:12.054] [RemotePkgReader] SUCESSO! PKG: Ghost of Tsushima [UP9000-CUSA11456_00-GHOSTSHIP0000000] v01.00
+[2026-12-15 19:14:12.054] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:14:12.055] [CatalogManager] Criando novo registro: Ghost of Tsushima (Novo Índice: 13 | Jogo=Ghost of Tsushima Directors Cut | Região=USA)
+[2026-12-15 19:14:12.057] [Agent] SUCESSO [USA | GAME BASE] [SuperPSX.com]-Ghost.of.Tsushima.Directors.Cut-CUSA11456-USA-Game-(v2.18)-CyB1K.pkg: PKG reconhecido como [GAME] e adicionado com o índice 000013.
+[2026-12-15 19:14:12.078] [Agent] Processando [USA | UPDATE] Update 2.18...
+[2026-12-15 19:14:12.628] [Agent] Resolvendo Akirabox (https://akirabox.com/EL73gjB6Wm9B/file) com origem=https://superpsx.com/dll-gotdcps4/...
+[2026-12-15 19:14:13.040] [Agent] [Akirabox] Aguardando widget Turnstile montar...
+[2026-12-15 19:14:15.682] [Agent] [Akirabox] Turnstile validado; gerando link de download...
+[2026-12-15 19:14:16.203] [Agent] [Akirabox] Link download-ready capturado em a#download.
+[2026-12-15 19:14:16.237] --------------------------------------------------
+[2026-12-15 19:14:16.237] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:14:16.237] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-gotdcps4/"
+[2026-12-15 19:14:16.237] [CatalogManager] directUrl (Download PKG): "https://akirabox.com/download/e1.9s28qU3Qj2025VlRfxWMxH6CMJ-LPmPcpBKFUsRxzr2QlgijD3ffcCSIFMCBsHpPwTWoefCa4D8olNY4un-7k9npMKvKFkb8zRZVaeMlvELX53LBK7fr_LXUySTVFbs24ppBwqnFDRyD6AdF279lEVdQfw8oAiiS3qQ4ZSJehCk3JsFkiM9-q0_GuzvD2VP680Z94Hv21RUU8iwwIOL8otY9BassDFiDRGTzNVZneXhQUISWoI2-JyyqUSk3PldltEL_mdI8l1uLjxLnEwJiqXqYnSMv6PVFU33Nw18mgitznaa6jXPhA52Jj6YyaVRF5HzJSR-PYMWanxOMazTiD6uG2pxyuSwxorXgx9xmqtmXbSYKZQKtJzZGE74bro5bzPUGmZC9jZV3sDQp-gGT3JhejAV1_JL_wVuJk_0PA-Fz4zP09j5ULYu4zVpGCp99LCr4hxp9RIQGbfmDnLHPKON4n6Gl2Q/%5BSuperPSX.com%5D-Ghost.of.Tsushima.DC-CUSA11456-USA-v2.18-%5BFix.5.05-6.72-7.02-7.55%5D-CyB1K.pkg"
+[2026-12-15 19:14:16.237] [CatalogManager] fileName: "[SuperPSX.com]-Ghost.of.Tsushima.DC-CUSA11456-USA-v2.18-[Fix.5.05-6.72-7.02-7.55]-CyB1K.pkg"
+[2026-12-15 19:14:16.237] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:14:16.237] --------------------------------------------------
+[2026-12-15 19:14:16.237] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:14:16.238] [RemotePkgReader] URL Alvo: https://akirabox.com/download/e1.9s28qU3Qj2025VlRfxWMxH6CMJ-LPmPcpBKFUsRxzr2QlgijD3ffcCSIFMCBsHpPwTWoefCa4D8olNY4un-7k9npMKvKFkb8zRZVaeMlvELX53LBK7fr_LXUySTVFbs24ppBwqnFDRyD6AdF279lEVdQfw8oAiiS3qQ4ZSJehCk3JsFkiM9-q0_GuzvD2VP680Z94Hv21RUU8iwwIOL8otY9BassDFiDRGTzNVZneXhQUISWoI2-JyyqUSk3PldltEL_mdI8l1uLjxLnEwJiqXqYnSMv6PVFU33Nw18mgitznaa6jXPhA52Jj6YyaVRF5HzJSR-PYMWanxOMazTiD6uG2pxyuSwxorXgx9xmqtmXbSYKZQKtJzZGE74bro5bzPUGmZC9jZV3sDQp-gGT3JhejAV1_JL_wVuJk_0PA-Fz4zP09j5ULYu4zVpGCp99LCr4hxp9RIQGbfmDnLHPKON4n6Gl2Q/%5BSuperPSX.com%5D-Ghost.of.Tsushima.DC-CUSA11456-USA-v2.18-%5BFix.5.05-6.72-7.02-7.55%5D-CyB1K.pkg
+[2026-12-15 19:14:16.238] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:14:16.241] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:16.534] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-15 19:14:16.535] [RemotePkgReader] Header Content-Range: bytes 0-0/54525952
+[2026-12-15 19:14:16.536] [RemotePkgReader] Tamanho obtido: 54525952 bytes
+[2026-12-15 19:14:16.537] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:17.595] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:14:17.597] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:14:17.597] [RemotePkgReader] Entradas na tabela: 32
+[2026-12-15 19:14:17.599] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:17.935] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:18.264] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:18.915] [RemotePkgReader] SUCESSO! PKG: Ghost of Tsushima [UP9000-CUSA11456_00-GHOSTSHIP0000000] v02.18
+[2026-12-15 19:14:18.915] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:14:18.916] [CatalogManager] Criando novo registro: Ghost of Tsushima [UPDATE v02.18] (Novo Índice: 14 | Jogo=Ghost of Tsushima Directors Cut | Região=USA)
+[2026-12-15 19:14:18.917] [Agent] SUCESSO [USA | UPDATE] [SuperPSX.com]-Ghost.of.Tsushima.DC-CUSA11456-USA-v2.18-[Fix.5.05-6.72-7.02-7.55]-CyB1K.pkg: PKG reconhecido como [UPDATE] e adicionado com o índice 000014.
+[2026-12-15 19:14:18.936] [Agent] Processando [USA | DLC] DLC...
+[2026-12-15 19:14:19.476] [Agent] Resolvendo Akirabox (https://akirabox.com/2WVGrQK1Mzkx/file) com origem=https://superpsx.com/dll-gotdcps4/...
+[2026-12-15 19:14:19.808] [Agent] [Akirabox] Aguardando widget Turnstile montar...
+[2026-12-15 19:14:22.993] [Agent] [Akirabox] Turnstile validado; gerando link de download...
+[2026-12-15 19:14:23.512] [Agent] [Akirabox] Link download-ready capturado em a#download.
+[2026-12-15 19:14:23.539] --------------------------------------------------
+[2026-12-15 19:14:23.540] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:14:23.541] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-gotdcps4/"
+[2026-12-15 19:14:23.544] [CatalogManager] directUrl (Download PKG): "https://akirabox.com/download/e1.hMuYPsNOhubTp4LIJZfN0BzTnLag0aCUYrh7nED0bfPKsWIIUDyaG7Wm6DSIwzOxXu28tCGjZdf3PRDR3Tz5te3D-DYiW0DnWQEfmDlMyFNXk49sQXqZz69DOTJ8OzgNLvYXeP7WvOXR8629yg5-0xguCysvhbxsTOrxKoPlC0y1k7sP_StnTC6a-elC3ROyqrflvL0xPvLP3-bdZLmAP0iLMUB-EGi7jZ14N7E38UY2EA2e6rZIzAGnBH5Xd5RVg63rMQ5pq84PH6jZOGGcKyu5aPPSf98Zl3WAIx5N_Oi8o2X1e5NkZX7J_Eq3sj98j6WLKbqWeDCtfiLEVeNk-IPzT5Ly5qbCV8EuLohG8tWJMnZA3wEKMtfzfnOzcvMDrXaWvducKKA7IrzqeonhO3XYdpFOfgUD4xsg0kihctFzm0XWqAxe0LLuSmKjQ5gZJ1WLSuDXPtD-H8iqwYIwmFPmpM_FAAE/%5BSuperPSX.com%5D-Ghost.of.Tsushima.Directors.Cut-CUSA11456-USA-DLC-%28Directors+Cut%29-CyB1K.pkg"
+[2026-12-15 19:14:23.544] [CatalogManager] fileName: "[SuperPSX.com]-Ghost.of.Tsushima.Directors.Cut-CUSA11456-USA-DLC-(Directors+Cut)-CyB1K.pkg"
+[2026-12-15 19:14:23.544] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:14:23.544] --------------------------------------------------
+[2026-12-15 19:14:23.544] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:14:23.544] [RemotePkgReader] URL Alvo: https://akirabox.com/download/e1.hMuYPsNOhubTp4LIJZfN0BzTnLag0aCUYrh7nED0bfPKsWIIUDyaG7Wm6DSIwzOxXu28tCGjZdf3PRDR3Tz5te3D-DYiW0DnWQEfmDlMyFNXk49sQXqZz69DOTJ8OzgNLvYXeP7WvOXR8629yg5-0xguCysvhbxsTOrxKoPlC0y1k7sP_StnTC6a-elC3ROyqrflvL0xPvLP3-bdZLmAP0iLMUB-EGi7jZ14N7E38UY2EA2e6rZIzAGnBH5Xd5RVg63rMQ5pq84PH6jZOGGcKyu5aPPSf98Zl3WAIx5N_Oi8o2X1e5NkZX7J_Eq3sj98j6WLKbqWeDCtfiLEVeNk-IPzT5Ly5qbCV8EuLohG8tWJMnZA3wEKMtfzfnOzcvMDrXaWvducKKA7IrzqeonhO3XYdpFOfgUD4xsg0kihctFzm0XWqAxe0LLuSmKjQ5gZJ1WLSuDXPtD-H8iqwYIwmFPmpM_FAAE/%5BSuperPSX.com%5D-Ghost.of.Tsushima.Directors.Cut-CUSA11456-USA-DLC-%28Directors+Cut%29-CyB1K.pkg
+[2026-12-15 19:14:23.544] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:14:23.545] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:23.847] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-15 19:14:23.849] [RemotePkgReader] Header Content-Range: bytes 0-0/1048576
+[2026-12-15 19:14:23.850] [RemotePkgReader] Tamanho obtido: 1048576 bytes
+[2026-12-15 19:14:23.851] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:24.375] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:14:24.377] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:14:24.377] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-15 19:14:24.379] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:24.695] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:25.009] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:25.669] [RemotePkgReader] SUCESSO! PKG: Ghost of Tsushima - Director's Cut [UP9000-CUSA11456_00-GHOSTDIRECTORCUT] v01.00
+[2026-12-15 19:14:25.671] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:14:25.674] [CatalogManager] Criando novo registro: Ghost of Tsushima - Director's Cut [DLC] (Novo Índice: 15 | Jogo=Ghost of Tsushima Directors Cut | Região=USA)
+[2026-12-15 19:14:25.678] [Agent] SUCESSO [USA | DLC] [SuperPSX.com]-Ghost.of.Tsushima.Directors.Cut-CUSA11456-USA-DLC-(Directors+Cut)-CyB1K.pkg: PKG reconhecido como [DLC] e adicionado com o índice 000015.
+[2026-12-15 19:14:25.704] [Agent] Versão (2/2) [EUR]: CUSA13323 – EUR (v2.24) | Origem: https://superpsx.com/dll-gotdcps4/
+[2026-12-15 19:14:25.720] [Agent] Ordem de captura [EUR] (3): GAME BASE: Game v2.24_[9.00-11.00] -> UPDATE: Update v2.24 [5.05-6.72-7.xx-8.xx] -> DLC: All New DLCs
+[2026-12-15 19:14:25.736] [Agent] Processando [EUR | GAME BASE] Game v2.24_[9.00-11.00]...
+[2026-12-15 19:14:26.378] [Agent] [Filekeeper] Pasta detectada: '[SuperPSX]-Ghost.of.Tsushima_CUSA13323_FULLGAME_v2.24_[9.00-11.00]_OPOISSO893' (2 arquivo(s), 2 PKG(s), 0 não-PKG ignorado(s)).
+[2026-12-15 19:14:26.395] [Agent] [Filekeeper-Pasta] (1/2) Resolvendo [SuperPSX]-Ghost.of.Tsushima_CUSA13323_FULLGAME_v2.24_[9.00-11.00]_OPOISSO893.pkg...
+[2026-12-15 19:14:28.705] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Ghost.of.Tsushima_CUSA13323_FULLGAME_v2.24_[9.00-11.00]_OPOISSO893.pkg
+[2026-12-15 19:14:28.729] --------------------------------------------------
+[2026-12-15 19:14:28.730] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:14:28.730] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-gotdcps4/"
+[2026-12-15 19:14:28.730] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje2wDWDCyQ4-J4okpQmZ8D6l5X9zEyx34I9kIFD8a6KM_mycDIR4r3VQ14L137znnuCFL03hEetlgBtAyz4KR8XG95E_8CmCByHAMtzBQdV5vXqvFXCbAjOi-gqt8lACpYIflt4ln9tpYW5pdq23BICQ9wDJcN0xLHvnGtta-NFP9XkC7AULSpGqIn8TSr84LGJ1_rp-RR1-xoldWAcZHryh3doZ5Jclcp93g6j3JmraLXcCMRRuIkUGjkMgODBmUYQKmte5QgMAWsrtJcRT6-907eZut40Ccd4OJT4eJtB3X05G24xRpZuHW76EElCLvHFX2Blk_1rGCVi6Pa3Z0FhHIe-6vz-ZzeqiiThj8wlFIiXqFwQIeWtJisFw4-hp_GAJYBDP-jsQoEnKDlWQUdw43w0UFor4kDWXQ8KQdEX80JYnlgBx6vcowAOeBJnzZKJ8PK67vOcLCu4YvcL85MhGBQJMQrcCeOE9cIND2u2Oc2nVXuXWYOZPPtckxBIjStuXVWj1rB3wuPsBo_7bFEpEv1ukTTYlpCa7NET8Y7Gu5e5_Oy8I_5-BuZ_MZQHlxJI5w9xx-qIMYnEHKBqMthym?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488067&im=all&sig2=nGhIfpDYnjoGge9GUEjXOQwZ4-cx9LQzCVqynQHk7yE"
+[2026-12-15 19:14:28.730] [CatalogManager] fileName: "[SuperPSX]-Ghost.of.Tsushima_CUSA13323_FULLGAME_v2.24_[9.00-11.00]_OPOISSO893.pkg"
+[2026-12-15 19:14:28.730] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:14:28.730] --------------------------------------------------
+[2026-12-15 19:14:28.730] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:14:28.730] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje2wDWDCyQ4-J4okpQmZ8D6l5X9zEyx34I9kIFD8a6KM_mycDIR4r3VQ14L137znnuCFL03hEetlgBtAyz4KR8XG95E_8CmCByHAMtzBQdV5vXqvFXCbAjOi-gqt8lACpYIflt4ln9tpYW5pdq23BICQ9wDJcN0xLHvnGtta-NFP9XkC7AULSpGqIn8TSr84LGJ1_rp-RR1-xoldWAcZHryh3doZ5Jclcp93g6j3JmraLXcCMRRuIkUGjkMgODBmUYQKmte5QgMAWsrtJcRT6-907eZut40Ccd4OJT4eJtB3X05G24xRpZuHW76EElCLvHFX2Blk_1rGCVi6Pa3Z0FhHIe-6vz-ZzeqiiThj8wlFIiXqFwQIeWtJisFw4-hp_GAJYBDP-jsQoEnKDlWQUdw43w0UFor4kDWXQ8KQdEX80JYnlgBx6vcowAOeBJnzZKJ8PK67vOcLCu4YvcL85MhGBQJMQrcCeOE9cIND2u2Oc2nVXuXWYOZPPtckxBIjStuXVWj1rB3wuPsBo_7bFEpEv1ukTTYlpCa7NET8Y7Gu5e5_Oy8I_5-BuZ_MZQHlxJI5w9xx-qIMYnEHKBqMthym?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488067&im=all&sig2=nGhIfpDYnjoGge9GUEjXOQwZ4-cx9LQzCVqynQHk7yE
+[2026-12-15 19:14:28.730] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:14:28.731] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:29.583] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:14:29.584] [RemotePkgReader] Header Content-Range: bytes 0-0/48654057472
+[2026-12-15 19:14:29.585] [RemotePkgReader] Tamanho obtido: 48654057472 bytes
+[2026-12-15 19:14:29.588] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:30.425] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:14:30.427] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:14:30.427] [RemotePkgReader] Entradas na tabela: 48
+[2026-12-15 19:14:30.429] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:31.812] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:33.197] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:34.405] [RemotePkgReader] SUCESSO! PKG: Ghost of Tsushima [EP9000-CUSA13323_00-GHOSTSHIP0000000] v01.00
+[2026-12-15 19:14:34.407] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:14:34.410] [CatalogManager] Criando novo registro: Ghost of Tsushima (Novo Índice: 16 | Jogo=Ghost of Tsushima Directors Cut | Região=EUR)
+[2026-12-15 19:14:34.414] [Agent] SUCESSO [EUR | GAME BASE] [SuperPSX]-Ghost.of.Tsushima_CUSA13323_FULLGAME_v2.24_[9.00-11.00]_OPOISSO893.pkg: PKG reconhecido como [GAME] e adicionado com o índice 000016.
+[2026-12-15 19:14:34.435] [Agent] [Filekeeper-Pasta] (2/2) Resolvendo [SuperPSX]-Ghost.of.Tsushima_CUSA13323_OptionalFix_v2.24_[9.00-11.00]_OPOISSO893.pkg...
+[2026-12-15 19:14:36.366] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Ghost.of.Tsushima_CUSA13323_OptionalFix_v2.24_[9.00-11.00]_OPOISSO893.pkg
+[2026-12-15 19:14:36.395] --------------------------------------------------
+[2026-12-15 19:14:36.395] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:14:36.395] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-gotdcps4/"
+[2026-12-15 19:14:36.395] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje3zsY1M1LbTWBOU6fhrwjELzt2QXNeRvV-LkVbEWYFfQ_1tMP8mnhJwOqd5H8F1fas0PQcuCQu8xfG84ISiYBQiosBM1IfwRRtk0uUtJNlIlRbvJW0B3C2s33kIPPHDM3bfl2dFtqvutTCr9LLzgrurUfeI6SE4-IwHipI58HFJVIZVYkdWcLxG-Liwaq3NLFwUTyB2IUj-zSpcFxnb8YzW5FQJh80d-D6q7gpjUJegyXfshUbG_8UOIIpb64GbaaxI-CGg5xsK4xHCe3XqCZeRLWorNU232EBxbOcoJ1D5JEYLuVmj_MwD5X3qgMFiJ5-kqHJXRyALWpSFaVLyy_JBSrkOEUda14lF1NP2vPWzw-NF29Wnrj2Lv0u1OD04CCrOC07KQAEFLrnN-dm1J9BwhBiVjXEGk85LUzs4GpqZE__2X2x731FK9Z67tH6wofsheyR3USUi48quQcxNWKAtXh8oI9MP_gAvaumj_X1Cy5cxrP3IQNdplxNiy4lNuKwIhtnD0FytThePTk0lhTjxDodTPzd436MQamSIixWR-MWNVLDoQnCvCa2N8LIMtxe41jyjmzV9yzxDaissUZdx?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488075&im=all&sig2=rCxDOIX7o_I1UKWh84VgLgZytYcRiBLFPIb3MkQR2s4"
+[2026-12-15 19:14:36.395] [CatalogManager] fileName: "[SuperPSX]-Ghost.of.Tsushima_CUSA13323_OptionalFix_v2.24_[9.00-11.00]_OPOISSO893.pkg"
+[2026-12-15 19:14:36.395] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:14:36.395] --------------------------------------------------
+[2026-12-15 19:14:36.395] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:14:36.396] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje3zsY1M1LbTWBOU6fhrwjELzt2QXNeRvV-LkVbEWYFfQ_1tMP8mnhJwOqd5H8F1fas0PQcuCQu8xfG84ISiYBQiosBM1IfwRRtk0uUtJNlIlRbvJW0B3C2s33kIPPHDM3bfl2dFtqvutTCr9LLzgrurUfeI6SE4-IwHipI58HFJVIZVYkdWcLxG-Liwaq3NLFwUTyB2IUj-zSpcFxnb8YzW5FQJh80d-D6q7gpjUJegyXfshUbG_8UOIIpb64GbaaxI-CGg5xsK4xHCe3XqCZeRLWorNU232EBxbOcoJ1D5JEYLuVmj_MwD5X3qgMFiJ5-kqHJXRyALWpSFaVLyy_JBSrkOEUda14lF1NP2vPWzw-NF29Wnrj2Lv0u1OD04CCrOC07KQAEFLrnN-dm1J9BwhBiVjXEGk85LUzs4GpqZE__2X2x731FK9Z67tH6wofsheyR3USUi48quQcxNWKAtXh8oI9MP_gAvaumj_X1Cy5cxrP3IQNdplxNiy4lNuKwIhtnD0FytThePTk0lhTjxDodTPzd436MQamSIixWR-MWNVLDoQnCvCa2N8LIMtxe41jyjmzV9yzxDaissUZdx?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488075&im=all&sig2=rCxDOIX7o_I1UKWh84VgLgZytYcRiBLFPIb3MkQR2s4
+[2026-12-15 19:14:36.396] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:14:36.396] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:37.062] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:14:37.063] [RemotePkgReader] Header Content-Range: bytes 0-0/42663936
+[2026-12-15 19:14:37.064] [RemotePkgReader] Tamanho obtido: 42663936 bytes
+[2026-12-15 19:14:37.066] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:37.705] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:14:37.706] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:14:37.706] [RemotePkgReader] Entradas na tabela: 39
+[2026-12-15 19:14:37.708] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:38.136] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:38.586] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:39.435] [RemotePkgReader] SUCESSO! PKG: Ghost of Tsushima [EP9000-CUSA13323_00-GHOSTSHIP0000000] v02.24
+[2026-12-15 19:14:39.436] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:14:39.439] [CatalogManager] Criando novo registro: Ghost of Tsushima [UPDATE v02.24] (Novo Índice: 17 | Jogo=Ghost of Tsushima Directors Cut | Região=EUR)
+[2026-12-15 19:14:39.442] [Agent] SUCESSO [EUR | GAME BASE] [SuperPSX]-Ghost.of.Tsushima_CUSA13323_OptionalFix_v2.24_[9.00-11.00]_OPOISSO893.pkg: PKG reconhecido como [UPDATE] e adicionado com o índice 000017.
+[2026-12-15 19:14:39.467] [Agent] Processando [EUR | UPDATE] Update v2.24 [5.05-6.72-7.xx-8.xx]...
+[2026-12-15 19:14:40.685] [Agent] Resolvendo Filekeeper (https://filekeeper.net/is1d24xvrytb/%5BSuperPSX%5D-Ghost.of.Tsushima_CUSA13323_BACKPORT_v2.24_%5B5.05-6.72-7.xx-8.xx%5D.pkg) com origem=https://superpsx.com/dll-gotdcps4/...
+[2026-12-15 19:14:42.586] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Ghost.of.Tsushima_CUSA13323_BACKPORT_v2.24_[5.05-6.72-7.xx-8.xx].pkg
+[2026-12-15 19:14:42.610] --------------------------------------------------
+[2026-12-15 19:14:42.610] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:14:42.611] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-gotdcps4/"
+[2026-12-15 19:14:42.611] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/6S2OAWTG0o7xtcd8GPp-NJO7KB9rjbnLqNw6cZntL-jy9vq2QzO_84DcqTKBDFn291ktgWgy9jHOotG6HezMZhP6OwLZKS55MXDbFa-QxHV9XT6oSom7jYziwCMG72A7fp2XhpgtJLlJLrN6rSbtt8a2CFIfy47crulbRkBTolBC5gQC-aJq4YJZcOHZnnKVaf2eOr0j_n7IuP2mvdzDfH4dQKk-wNfHiRJhykWJyJY7u6GvdW9VO53oNzdi2bBzZqi_W4_TyBmvM7lkor_StnP07t21ONj14I3jT1Kv0bmcWGBlHDRMFoLdDvnjSOzfGDcevLXDV76To-prh8wKr0UJP_AVn0zOK7JCmaoT8Yrtpr-HK34DQN1RT4AnZ15K-Q4pnm3SXNddiOBpsT9aQg-sQLSoWYlaA-vIeOD_G0qaVXNCkRJ7VtbZ_THg8g-yWSEBPxiwi5DNvb-z2Uy97dyEuhEi0NEpPF8axAcYjDebVLtZrpuDPJSD_N-wxW0YQ5hTAT8hiS4FxYU3Mw5cRTN3UajsfifDfX3944fn3alu0D3jqhx0OnaUzG7DoXcOaSue5U-KO-eSySlMoJGeVxxVrEjjbszzVi1VlrBts-GVaDBDFw7Re3zfpCd5wYVMTNA4qj3QQRrLGPLZJ1nQ5YNi8Ibut90SAvCxvty_6Ns8fCkQbNxSOCfDyKnkvE_G?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488082&im=all&sig2=rLFl-DY2NxQYw0kHElcXfAQt-31czi3K0BiP8fZJMU0"
+[2026-12-15 19:14:42.611] [CatalogManager] fileName: "[SuperPSX]-Ghost.of.Tsushima_CUSA13323_BACKPORT_v2.24_[5.05-6.72-7.xx-8.xx].pkg"
+[2026-12-15 19:14:42.611] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:14:42.611] --------------------------------------------------
+[2026-12-15 19:14:42.611] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:14:42.611] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/6S2OAWTG0o7xtcd8GPp-NJO7KB9rjbnLqNw6cZntL-jy9vq2QzO_84DcqTKBDFn291ktgWgy9jHOotG6HezMZhP6OwLZKS55MXDbFa-QxHV9XT6oSom7jYziwCMG72A7fp2XhpgtJLlJLrN6rSbtt8a2CFIfy47crulbRkBTolBC5gQC-aJq4YJZcOHZnnKVaf2eOr0j_n7IuP2mvdzDfH4dQKk-wNfHiRJhykWJyJY7u6GvdW9VO53oNzdi2bBzZqi_W4_TyBmvM7lkor_StnP07t21ONj14I3jT1Kv0bmcWGBlHDRMFoLdDvnjSOzfGDcevLXDV76To-prh8wKr0UJP_AVn0zOK7JCmaoT8Yrtpr-HK34DQN1RT4AnZ15K-Q4pnm3SXNddiOBpsT9aQg-sQLSoWYlaA-vIeOD_G0qaVXNCkRJ7VtbZ_THg8g-yWSEBPxiwi5DNvb-z2Uy97dyEuhEi0NEpPF8axAcYjDebVLtZrpuDPJSD_N-wxW0YQ5hTAT8hiS4FxYU3Mw5cRTN3UajsfifDfX3944fn3alu0D3jqhx0OnaUzG7DoXcOaSue5U-KO-eSySlMoJGeVxxVrEjjbszzVi1VlrBts-GVaDBDFw7Re3zfpCd5wYVMTNA4qj3QQRrLGPLZJ1nQ5YNi8Ibut90SAvCxvty_6Ns8fCkQbNxSOCfDyKnkvE_G?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488082&im=all&sig2=rLFl-DY2NxQYw0kHElcXfAQt-31czi3K0BiP8fZJMU0
+[2026-12-15 19:14:42.611] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:14:42.612] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:43.703] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:14:43.704] [RemotePkgReader] Header Content-Range: bytes 0-0/47382528
+[2026-12-15 19:14:43.705] [RemotePkgReader] Tamanho obtido: 47382528 bytes
+[2026-12-15 19:14:43.707] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:44.469] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:14:44.470] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:14:44.471] [RemotePkgReader] Entradas na tabela: 39
+[2026-12-15 19:14:44.472] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:45.027] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:45.586] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:46.554] [RemotePkgReader] SUCESSO! PKG: Ghost of Tsushima [EP9000-CUSA13323_00-GHOSTSHIP0000000] v02.24
+[2026-12-15 19:14:46.556] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:14:46.560] [CatalogManager] Criando novo registro: Ghost of Tsushima [UPDATE v02.24] (Novo Índice: 18 | Jogo=Ghost of Tsushima Directors Cut | Região=EUR)
+[2026-12-15 19:14:46.564] [Agent] SUCESSO [EUR | UPDATE] [SuperPSX]-Ghost.of.Tsushima_CUSA13323_BACKPORT_v2.24_[5.05-6.72-7.xx-8.xx].pkg: PKG reconhecido como [UPDATE] e adicionado com o índice 000018.
+[2026-12-15 19:14:46.590] [Agent] Processando [EUR | DLC] All New DLCs...
+[2026-12-15 19:14:47.736] [Agent] Resolvendo Filekeeper (https://filekeeper.net/fmslqvcxvtc5/%5BSuperPSX%5D-Ghost_of_Tsushima_Directors_Cut_CUSA13323_03_All_new_DLC.pkg) com origem=https://superpsx.com/dll-gotdcps4/...
+[2026-12-15 19:14:49.537] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Ghost_of_Tsushima_Directors_Cut_CUSA13323_03_All_new_DLC.pkg
+[2026-12-15 19:14:49.563] --------------------------------------------------
+[2026-12-15 19:14:49.563] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:14:49.564] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-gotdcps4/"
+[2026-12-15 19:14:49.564] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje2vBzaYkKYDEXcw-heqMnEAfUyY8xAQxKPkgy81q_WC83RZyIbDqfKoamPzU8VbvFFTE8VYfo8le5M4HvOrPZ15RB-BmvPve6c95EXmJ6zBuEy6KO-vfTdpXdUo2bTP8U80F3wRodqPtECwPelWiWhbplg5VLmIdgS2b8PUqGfkDM9bF2Nb07Jg6QYvooxklfphrNeqqbT7ufmk6dgK5NyGFHQ5e97wf7lGrYWqfN80vqpTyoChFyWypwKf35j_HCCEz0P5bz0HYxBnR9WEawJUBTILty7kdg42kwcPhh6OGDBoJw9qoKRPGnE0kl7ulgDoMMw0yJTKk2fpXY3F4lfrj1o3qw_fzckBIiiHibj_cphol4f080kde1kJHXjiCEKKAnllZL1IJE2TKFtDMIjhMAoDNRz9kSBHFfEyKqqB8jUuizdOD8UW5TdWHVxu6fmW937ON6ozVSxIxFrAwze69VHH1oXk5edeA6pn50Lp2_7SH1nx3ZG50UtsTAgaLivzkOosPYC7MV75d7oirkb2Gw8JJ6N6etC62y7fJaw_4Qbrfa0UC5KdcQI31g8Lfvk?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488089&im=all&sig2=w9vWU-zbGimSDnF_1NI0_2gl7KcCKDR2Rg_exKqggmY"
+[2026-12-15 19:14:49.564] [CatalogManager] fileName: "[SuperPSX]-Ghost_of_Tsushima_Directors_Cut_CUSA13323_03_All_new_DLC.pkg"
+[2026-12-15 19:14:49.564] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:14:49.564] --------------------------------------------------
+[2026-12-15 19:14:49.564] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:14:49.564] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje2vBzaYkKYDEXcw-heqMnEAfUyY8xAQxKPkgy81q_WC83RZyIbDqfKoamPzU8VbvFFTE8VYfo8le5M4HvOrPZ15RB-BmvPve6c95EXmJ6zBuEy6KO-vfTdpXdUo2bTP8U80F3wRodqPtECwPelWiWhbplg5VLmIdgS2b8PUqGfkDM9bF2Nb07Jg6QYvooxklfphrNeqqbT7ufmk6dgK5NyGFHQ5e97wf7lGrYWqfN80vqpTyoChFyWypwKf35j_HCCEz0P5bz0HYxBnR9WEawJUBTILty7kdg42kwcPhh6OGDBoJw9qoKRPGnE0kl7ulgDoMMw0yJTKk2fpXY3F4lfrj1o3qw_fzckBIiiHibj_cphol4f080kde1kJHXjiCEKKAnllZL1IJE2TKFtDMIjhMAoDNRz9kSBHFfEyKqqB8jUuizdOD8UW5TdWHVxu6fmW937ON6ozVSxIxFrAwze69VHH1oXk5edeA6pn50Lp2_7SH1nx3ZG50UtsTAgaLivzkOosPYC7MV75d7oirkb2Gw8JJ6N6etC62y7fJaw_4Qbrfa0UC5KdcQI31g8Lfvk?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488089&im=all&sig2=w9vWU-zbGimSDnF_1NI0_2gl7KcCKDR2Rg_exKqggmY
+[2026-12-15 19:14:49.565] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:14:49.565] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:50.270] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:14:50.272] [RemotePkgReader] Header Content-Range: bytes 0-0/524288
+[2026-12-15 19:14:50.273] [RemotePkgReader] Tamanho obtido: 524288 bytes
+[2026-12-15 19:14:50.275] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:50.909] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:14:50.910] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:14:50.910] [RemotePkgReader] Entradas na tabela: 11
+[2026-12-15 19:14:50.910] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:51.625] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:52.055] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:52.834] [RemotePkgReader] SUCESSO! PKG: Ghost of Tsushima - Director's Cut [EP9000-CUSA13323_00-GHOSTDIRECTORCUT] v01.00
+[2026-12-15 19:14:52.836] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:14:52.838] [CatalogManager] Criando novo registro: Ghost of Tsushima - Director's Cut [DLC] (Novo Índice: 19 | Jogo=Ghost of Tsushima Directors Cut | Região=EUR)
+[2026-12-15 19:14:52.842] [Agent] SUCESSO [EUR | DLC] [SuperPSX]-Ghost_of_Tsushima_Directors_Cut_CUSA13323_03_All_new_DLC.pkg: PKG reconhecido como [DLC] e adicionado com o índice 000019.
+[2026-12-15 19:14:52.863] [Agent] ---- [4/20] Red Dead Redemption 2 PS4 ----
+[2026-12-15 19:14:52.878] [Agent] Abrindo post: https://www.superpsx.com/rdr2ps18/
+[2026-12-15 19:14:54.048] [Agent] Inspecionando página de links: https://superpsx.com/dll-ps4rdr/
+[2026-12-15 19:14:55.265] [Agent] Versões detectadas (2) para 'Red Dead Redemption 2': USA: CUSA03041 – USA (v1.29) | EUR: CUSA08519 – EUR
+[2026-12-15 19:14:55.284] [Agent] Versão (1/2) [USA]: CUSA03041 – USA (v1.29) | Origem: https://superpsx.com/dll-ps4rdr/
+[2026-12-15 19:14:55.299] [Agent] Ordem de captura [USA] (4): GAME BASE: Game -> UPDATE: Update 1.29 -> UPDATE: Update 1.29 -> DLC: DLC
+[2026-12-15 19:14:55.316] [Agent] Processando [USA | GAME BASE] Game...
+[2026-12-15 19:14:56.800] [Agent] Resolvendo Filekeeper (https://filekeeper.net/50y1b7n3o3fs/%5BSuperPSX.com%5D-Red.Dead.Redemption.2.CUSA03041-USA-Game-PS4-DUPLEX.pkg) com origem=https://superpsx.com/dll-ps4rdr/...
+[2026-12-15 19:14:59.065] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX.com]-Red.Dead.Redemption.2.CUSA03041-USA-Game-PS4-DUPLEX.pkg
+[2026-12-15 19:14:59.084] --------------------------------------------------
+[2026-12-15 19:14:59.084] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:14:59.084] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4rdr/"
+[2026-12-15 19:14:59.084] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje2mifO4-n9bJssJ0WbNerqpE5nYEtv4hCV7J4HB2_nwdFTjXDQdGoXVN6hDYc8aNNTfzYommAKviYuNAywpW1iA55sxriQbfme39KJNjhed3kVHILvSzMGg8WG-14e66ndUL4WzwkS1O64OQTt2er9cI7rQyzNqNQ16TobhNq-bSb2u9-2G-6jcNkoUDwZ8yEGQZDdEmhARH31vBdUlQ6Z3VF2i4Emd2Ra_mw40jK6qlXvaNWNY0FLy3GcFYX1nqGZgqNos1V_1LiA2vgQE6xomHHT2ycMfdAlhjTfgOFa8Q0G12je3ziCsvZ2PhPakllp_eYuyOpCz_QSQ032KQw49arcV4GB6R6YgeYiyWeHFjIEh-iM2wuTANU9d2SahhA3cesOdqdD-T_3GQwJoPWq9N-sW1BxZUOqm82f5vdTQlwXrTOSRdqrO3NrxW_Mzx3b8maHlCEZ8kYv95-MBRbtk5hsGc2RLzuQH4VLIjr0NulslXxCqPmxDvcLXPv2ocYSKRFV1ws6fLMMOPD57ueBhjDE8HLQXmDEhTbeI-wALLzYz_4aAiM4-v_CPgp0wgHE?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488098&im=all&sig2=yw22fLWzteyjwt9Jx8JKHJF82NVkXdQW44sizx4h1OA"
+[2026-12-15 19:14:59.084] [CatalogManager] fileName: "[SuperPSX.com]-Red.Dead.Redemption.2.CUSA03041-USA-Game-PS4-DUPLEX.pkg"
+[2026-12-15 19:14:59.084] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:14:59.084] --------------------------------------------------
+[2026-12-15 19:14:59.084] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:14:59.085] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/j974CvvJb3EFHa_LkHxUOdqg9cltPioZ1XaNcnrwKcdHPye7wX0w7hD_Ko0Y2z77-lSIW5n0w2SygpXbsYvnGX0gfznaZP5sgLoVK6MGje2mifO4-n9bJssJ0WbNerqpE5nYEtv4hCV7J4HB2_nwdFTjXDQdGoXVN6hDYc8aNNTfzYommAKviYuNAywpW1iA55sxriQbfme39KJNjhed3kVHILvSzMGg8WG-14e66ndUL4WzwkS1O64OQTt2er9cI7rQyzNqNQ16TobhNq-bSb2u9-2G-6jcNkoUDwZ8yEGQZDdEmhARH31vBdUlQ6Z3VF2i4Emd2Ra_mw40jK6qlXvaNWNY0FLy3GcFYX1nqGZgqNos1V_1LiA2vgQE6xomHHT2ycMfdAlhjTfgOFa8Q0G12je3ziCsvZ2PhPakllp_eYuyOpCz_QSQ032KQw49arcV4GB6R6YgeYiyWeHFjIEh-iM2wuTANU9d2SahhA3cesOdqdD-T_3GQwJoPWq9N-sW1BxZUOqm82f5vdTQlwXrTOSRdqrO3NrxW_Mzx3b8maHlCEZ8kYv95-MBRbtk5hsGc2RLzuQH4VLIjr0NulslXxCqPmxDvcLXPv2ocYSKRFV1ws6fLMMOPD57ueBhjDE8HLQXmDEhTbeI-wALLzYz_4aAiM4-v_CPgp0wgHE?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488098&im=all&sig2=yw22fLWzteyjwt9Jx8JKHJF82NVkXdQW44sizx4h1OA
+[2026-12-15 19:14:59.085] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:14:59.085] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:14:59.904] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: null
+[2026-12-15 19:14:59.905] [RemotePkgReader] Header Content-Range: bytes 0-0/85290778624
+[2026-12-15 19:14:59.906] [RemotePkgReader] Tamanho obtido: 85290778624 bytes
+[2026-12-15 19:14:59.908] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:15:00.929] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:15:00.929] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:15:00.929] [RemotePkgReader] Entradas na tabela: 27
+[2026-12-15 19:15:00.930] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:15:01.551] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:15:02.226] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:15:03.132] [RemotePkgReader] SUCESSO! PKG: Red Dead Redemption 2 [UP1004-CUSA03041_00-REDEMPTION000002] v01.00
+[2026-12-15 19:15:03.134] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:15:03.137] [CatalogManager] Criando novo registro: Red Dead Redemption 2 (Novo Índice: 20 | Jogo=Red Dead Redemption 2 | Região=USA)
+[2026-12-15 19:15:03.140] [Agent] SUCESSO [USA | GAME BASE] [SuperPSX.com]-Red.Dead.Redemption.2.CUSA03041-USA-Game-PS4-DUPLEX.pkg: PKG reconhecido como [GAME] e adicionado com o índice 000020.
+[2026-12-15 19:15:03.162] [Agent] Processando [USA | UPDATE] Update 1.29...
+[2026-12-15 19:15:04.773] [Agent] [Filekeeper] Bypass rápido: '[SuperPSX.com]-Red.Dead.Redemption.2.CUSA03041-USA-Update-1.29-[6.72+]-PS4.rar' não é .pkg. Ignorando.
+[2026-12-15 19:15:04.794] [Agent] [FALHA-INEVITÁVEL | NAO_PKG] [USA | UPDATE] Update 1.29 ignorado (arquivo não-PKG, ex.: .rar/.zip).
+[2026-12-15 19:15:04.813] [Agent] Processando [USA | UPDATE] Update 1.29...
+[2026-12-15 19:15:06.158] [Agent] [Filekeeper] Bypass rápido: '[SuperPSX.com]-Red.Dead.Redemption.2.CUSA03041-USA-Update-1.29-[Fix-5.05+]-PS4.rar' não é .pkg. Ignorando.
+[2026-12-15 19:15:06.180] [Agent] [FALHA-INEVITÁVEL | NAO_PKG] [USA | UPDATE] Update 1.29 ignorado (arquivo não-PKG, ex.: .rar/.zip).
+[2026-12-15 19:15:06.199] [Agent] Processando [USA | DLC] DLC...
+[2026-12-15 19:15:07.607] [Agent] [Filekeeper] Bypass rápido: '[SuperPSX.com]-Red.Dead.Redemption.2.CUSA03041-USA-DLC-PS4.rar' não é .pkg. Ignorando.
+[2026-12-15 19:15:07.624] [Agent] [FALHA-INEVITÁVEL | NAO_PKG] [USA | DLC] DLC ignorado (arquivo não-PKG, ex.: .rar/.zip).
+[2026-12-15 19:15:07.642] [Agent] Versão (2/2) [EUR]: CUSA08519 – EUR | Origem: https://superpsx.com/dll-ps4rdr/
+[2026-12-15 19:15:07.657] [Agent] Ordem de captura [EUR] (4): GAME BASE: Game -> UPDATE: Update v1.32 -> UPDATE: Update v1.32 -> DLC: All DLC
+[2026-12-15 19:15:07.673] [Agent] Processando [EUR | GAME BASE] Game...
+[2026-12-15 19:15:09.184] [Agent] Resolvendo VikingFile (https://vikingfile.com/f/Aq2PxTyDoj)...
+[2026-12-15 19:15:23.857] [Agent] [VikingFile] Aguardando verificação Turnstile...
+[2026-12-15 19:15:28.921] [Agent] [VikingFile] Turnstile validado; aguardando link em #download-link...
+[2026-12-15 19:15:29.444] [Agent] [VikingFile] Link final capturado em #download-link.
+[2026-12-15 19:15:29.466] --------------------------------------------------
+[2026-12-15 19:15:29.466] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:15:29.466] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4rdr/"
+[2026-12-15 19:15:29.466] [CatalogManager] directUrl (Download PKG): "https://vikingfile.com/d/goTLOh1NkC/%5BSPSX%5D-Red.Dead.Redemption.2_CUSA08519_v1.00_%5B6.72%5D_OPOISSO893.pkg"
+[2026-12-15 19:15:29.466] [CatalogManager] fileName: "[SPSX]-Red.Dead.Redemption.2_CUSA08519_v1.00_[6.72]_OPOISSO893.pkg"
+[2026-12-15 19:15:29.467] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:15:29.467] --------------------------------------------------
+[2026-12-15 19:15:29.467] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:15:29.467] [RemotePkgReader] URL Alvo: https://vikingfile.com/d/goTLOh1NkC/%5BSPSX%5D-Red.Dead.Redemption.2_CUSA08519_v1.00_%5B6.72%5D_OPOISSO893.pkg
+[2026-12-15 19:15:29.467] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:15:29.469] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:15:35.302] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-15 19:15:35.303] [RemotePkgReader] Header Content-Range: bytes 0-0/85290778624
+[2026-12-15 19:15:35.304] [RemotePkgReader] Tamanho obtido: 85290778624 bytes
+[2026-12-15 19:15:35.306] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:15:39.629] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:15:39.630] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:15:39.631] [RemotePkgReader] Entradas na tabela: 28
+[2026-12-15 19:15:39.632] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:15:40.346] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:15:41.747] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:16:03.342] [RemotePkgReader] SUCESSO! PKG: Red Dead Redemption 2 [EP1004-CUSA08519_00-REDEMPTION000002] v01.00
+[2026-12-15 19:16:03.343] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:16:03.345] [CatalogManager] Criando novo registro: Red Dead Redemption 2 (Novo Índice: 21 | Jogo=Red Dead Redemption 2 | Região=EUR)
+[2026-12-15 19:16:03.349] [Agent] SUCESSO [EUR | GAME BASE] [SPSX]-Red.Dead.Redemption.2_CUSA08519_v1.00_[6.72]_OPOISSO893.pkg: PKG reconhecido como [GAME] e adicionado com o índice 000021.
+[2026-12-15 19:16:03.368] [Agent] Processando [EUR | UPDATE] Update v1.32...
+[2026-12-15 19:16:03.706] [Agent] Resolvendo VikingFile (https://vikingfile.com/f/dygkXvjmkh)...
+[2026-12-15 19:16:20.474] [Agent] [VikingFile] Aguardando verificação Turnstile...
+[2026-12-15 19:16:28.648] [Agent] [VikingFile] Toque auxiliar no widget Turnstile (101,864)...
+[2026-12-15 19:16:29.133] [Agent] [VikingFile] Segundo toque auxiliar no Turnstile (101,864)...
+[2026-12-15 19:16:34.893] [Agent] [VikingFile] Turnstile validado; aguardando link em #download-link...
+[2026-12-15 19:16:35.423] [Agent] [VikingFile] Link final capturado em #download-link.
+[2026-12-15 19:16:35.445] --------------------------------------------------
+[2026-12-15 19:16:35.446] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:16:35.446] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4rdr/"
+[2026-12-15 19:16:35.446] [CatalogManager] directUrl (Download PKG): "https://vikingfile.com/d/hGh03sJS7I/%5BSPSX%5D-Red.Dead.Redemption.2_CUSA08519_v1.32_%5B6.72%5D_OPOISSO893.pkg"
+[2026-12-15 19:16:35.446] [CatalogManager] fileName: "[SPSX]-Red.Dead.Redemption.2_CUSA08519_v1.32_[6.72]_OPOISSO893.pkg"
+[2026-12-15 19:16:35.446] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:16:35.446] --------------------------------------------------
+[2026-12-15 19:16:35.446] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:16:35.446] [RemotePkgReader] URL Alvo: https://vikingfile.com/d/hGh03sJS7I/%5BSPSX%5D-Red.Dead.Redemption.2_CUSA08519_v1.32_%5B6.72%5D_OPOISSO893.pkg
+[2026-12-15 19:16:35.446] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:16:35.450] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:16:38.096] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-15 19:16:38.097] [RemotePkgReader] Header Content-Range: bytes 0-0/20622934016
+[2026-12-15 19:16:38.098] [RemotePkgReader] Tamanho obtido: 20622934016 bytes
+[2026-12-15 19:16:38.098] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:16:39.702] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:16:39.703] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:16:39.704] [RemotePkgReader] Entradas na tabela: 17
+[2026-12-15 19:16:39.705] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:16:40.276] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:16:40.878] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:16:59.335] [RemotePkgReader] SUCESSO! PKG: Red Dead Redemption 2 [EP1004-CUSA08519_00-REDEMPTION000002] v01.32
+[2026-12-15 19:16:59.337] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:16:59.341] [CatalogManager] Criando novo registro: Red Dead Redemption 2 [UPDATE v01.32] (Novo Índice: 22 | Jogo=Red Dead Redemption 2 | Região=EUR)
+[2026-12-15 19:16:59.345] [Agent] SUCESSO [EUR | UPDATE] [SPSX]-Red.Dead.Redemption.2_CUSA08519_v1.32_[6.72]_OPOISSO893.pkg: PKG reconhecido como [UPDATE] e adicionado com o índice 000022.
+[2026-12-15 19:16:59.368] [Agent] Processando [EUR | UPDATE] Update v1.32...
+[2026-12-15 19:16:59.702] [Agent] Resolvendo VikingFile (https://vikingfile.com/f/aRHwfi7YP7)...
+[2026-12-15 19:17:12.147] [Agent] [VikingFile] Aguardando verificação Turnstile...
+[2026-12-15 19:17:20.328] [Agent] [VikingFile] Toque auxiliar no widget Turnstile (101,864)...
+[2026-12-15 19:17:20.819] [Agent] [VikingFile] Segundo toque auxiliar no Turnstile (101,864)...
+[2026-12-15 19:17:27.506] [Agent] [VikingFile] Turnstile validado; aguardando link em #download-link...
+[2026-12-15 19:17:28.027] [Agent] [VikingFile] Link final capturado em #download-link.
+[2026-12-15 19:17:28.056] --------------------------------------------------
+[2026-12-15 19:17:28.057] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:17:28.057] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-ps4rdr/"
+[2026-12-15 19:17:28.057] [CatalogManager] directUrl (Download PKG): "https://vikingfile.com/d/ZIKgRz5vny/%5BSPSX%5D-Red.Dead.Redemption.2_CUSA08519_v1.32_BACKPORT_%5B5.05%5D_OPOISSO893.pkg"
+[2026-12-15 19:17:28.057] [CatalogManager] fileName: "[SPSX]-Red.Dead.Redemption.2_CUSA08519_v1.32_BACKPORT_[5.05]_OPOISSO893.pkg"
+[2026-12-15 19:17:28.057] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:17:28.057] --------------------------------------------------
+[2026-12-15 19:17:28.057] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:17:28.057] [RemotePkgReader] URL Alvo: https://vikingfile.com/d/ZIKgRz5vny/%5BSPSX%5D-Red.Dead.Redemption.2_CUSA08519_v1.32_BACKPORT_%5B5.05%5D_OPOISSO893.pkg
+[2026-12-15 19:17:28.057] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:17:28.058] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:17:29.902] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: application/octet-stream
+[2026-12-15 19:17:29.903] [RemotePkgReader] Header Content-Range: bytes 0-0/20624572416
+[2026-12-15 19:17:29.904] [RemotePkgReader] Tamanho obtido: 20624572416 bytes
+[2026-12-15 19:17:29.905] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:17:31.437] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:17:31.439] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:17:31.439] [RemotePkgReader] Entradas na tabela: 17
+[2026-12-15 19:17:31.440] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:17:32.305] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:17:33.186] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:17:40.695] [RemotePkgReader] SUCESSO! PKG: Red Dead Redemption 2 [EP1004-CUSA08519_00-REDEMPTION000002] v01.32
+[2026-12-15 19:17:40.697] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:17:40.701] [CatalogManager] Criando novo registro: Red Dead Redemption 2 [UPDATE v01.32] (Novo Índice: 23 | Jogo=Red Dead Redemption 2 | Região=EUR)
+[2026-12-15 19:17:40.705] [Agent] SUCESSO [EUR | UPDATE] [SPSX]-Red.Dead.Redemption.2_CUSA08519_v1.32_BACKPORT_[5.05]_OPOISSO893.pkg: PKG reconhecido como [UPDATE] e adicionado com o índice 000023.
+[2026-12-15 19:17:40.729] [Agent] Processando [EUR | DLC] All DLC...
+[2026-12-15 19:17:41.064] [Agent] [VikingFile] Bypass rápido: 'RedDeadRedemption2-ALLDLC_FXD_CUSA03041_CUSA08519_US_EU_PS4_Fugazi.rar' não é .pkg. Ignorando.
+[2026-12-15 19:17:42.575] [Agent] [Mocha] Pasta detectada: 'RedDeadRedemption2-ALLDLC_FXD_CUSA03041_CUSA08519_US_EU_PS4_Fugazi' (2 arquivo(s), 2 PKG(s), 0 não-PKG ignorado(s)).
+[2026-12-15 19:17:42.609] [Agent] [Mocha-Pasta] Abrindo pasta (https://mocha.my/share/vfrChtuMvWFuhCm9hvA0TFwTz7JyGkN-) com origem=https://superpsx.com/dll-ps4rdr/...
+[2026-12-15 19:17:43.234] [Agent] [Mocha-Pasta] (1/2) CUSA03041_RED_DEAD_REDEMPTION_2_PREORDER_BONUS_DLC_FXD.pkg...
+[2026-12-15 19:17:43.257] [Agent] [Mocha-Pasta] Aguardando 5s antes do primeiro clique...
+[2026-12-15 19:17:48.401] [Agent] [Mocha-Pasta] Clique 1/3 (CUSA03041_RED_DEAD_REDEMPTION_2_PREORDER_BONUS_DLC_FXD.pkg): TAPPED_FOLDER_ENTRY_899,1170
+[2026-12-15 19:17:50.053] [Agent] [Mocha-Pasta] Clique 2/3 (CUSA03041_RED_DEAD_REDEMPTION_2_PREORDER_BONUS_DLC_FXD.pkg): TAPPED_FOLDER_ENTRY_899,1170
+[2026-12-15 19:17:51.711] [Agent] [Mocha-Pasta] Clique 3/3 (CUSA03041_RED_DEAD_REDEMPTION_2_PREORDER_BONUS_DLC_FXD.pkg): TAPPED_FOLDER_ENTRY_899,1170
+[2026-12-15 19:17:59.368] [Agent] [Mocha-Pasta] Clique extra (1/2): TAPPED_FOLDER_ENTRY_899,1170
+[2026-12-15 19:18:07.024] [Agent] [Mocha-Pasta] Clique extra (2/2): TAPPED_FOLDER_ENTRY_899,1170
+[2026-12-15 19:18:14.059] [Agent] [Mocha-Pasta] Timeout/falha em CUSA03041_RED_DEAD_REDEMPTION_2_PREORDER_BONUS_DLC_FXD.pkg. Diag={"url":"https://mocha.my/share/vfrChtuMvWFuhCm9hvA0TFwTz7JyGkN-","ref":"https://superpsx.com/dll-ps4rdr/","vis":"visible","hasTurnstile":false,"snippet":"Mocha | Folder Download FILES 2 SIZE 2.25 MB DOWNLOADS 47358 EXPIRES in 1h RedDeadRedemption2-ALLDLC_FXD_CUSA03041_CUSA08519_US_EU_PS4_Fugazi Shared folder via Mocha 2 files Download all (2 files · 2.25 MB) CUSA03041_RED_DEAD_REDEMPTION_2_PREORDER_BONUS_DLC_FX"}
+[2026-12-15 19:18:14.084] [Agent] [FALHA-REAL | PASTA_TRAVADA] [Mocha-Pasta] Timeout aguardando disparo do .pkg após carregamento.
+[2026-12-15 19:18:14.503] [Agent] [Mocha-Pasta] (2/2) CUSA03041_RED_DEAD_REDEMPTION_2_SPECIAL_EDITION_CONTENT_DLC_FXD.pkg...
+[2026-12-15 19:18:15.457] [Agent] [Mocha-Pasta] Clique 1/2 (CUSA03041_RED_DEAD_REDEMPTION_2_SPECIAL_EDITION_CONTENT_DLC_FXD.pkg): TAPPED_FOLDER_ENTRY_899,1199
+[2026-12-15 19:18:17.117] [Agent] [Mocha-Pasta] Clique 2/2 (CUSA03041_RED_DEAD_REDEMPTION_2_SPECIAL_EDITION_CONTENT_DLC_FXD.pkg): TAPPED_FOLDER_ENTRY_899,1199
+[2026-12-15 19:18:22.916] [Agent] [Mocha-Pasta] Ignorando download atrasado de outro arquivo (CUSA03041_RED_DEAD_REDEMPTION_2_PREORDER_BONUS_DLC_FXD.pkg) enquanto aguarda CUSA03041_RED_DEAD_REDEMPTION_2_SPECIAL_EDITION_CONTENT_DLC_FXD.pkg.
+[2026-12-15 19:18:24.782] [Agent] [Mocha-Pasta] Clique extra (1/2): TAPPED_FOLDER_ENTRY_899,1199
+[2026-12-15 19:18:32.447] [Agent] [Mocha-Pasta] Clique extra (2/2): TAPPED_FOLDER_ENTRY_899,1199
+[2026-12-15 19:18:39.494] [Agent] [Mocha-Pasta] Timeout/falha em CUSA03041_RED_DEAD_REDEMPTION_2_SPECIAL_EDITION_CONTENT_DLC_FXD.pkg. Diag={"url":"https://mocha.my/share/vfrChtuMvWFuhCm9hvA0TFwTz7JyGkN-","ref":"https://superpsx.com/dll-ps4rdr/","vis":"visible","hasTurnstile":false,"snippet":"Mocha | Folder Download FILES 2 SIZE 2.25 MB DOWNLOADS 47358 EXPIRES in 1h RedDeadRedemption2-ALLDLC_FXD_CUSA03041_CUSA08519_US_EU_PS4_Fugazi Shared folder via Mocha 2 files Download all (2 files · 2.25 MB) CUSA03041_RED_DEAD_REDEMPTION_2_PREORDER_BONUS_DLC_FX"}
+[2026-12-15 19:18:39.517] [Agent] [FALHA-REAL | PASTA_TRAVADA] [Mocha-Pasta] Timeout aguardando disparo do .pkg após carregamento.
+[2026-12-15 19:18:39.938] [Agent] ---- [5/20] Elden Ring PS4 ----
+[2026-12-15 19:18:39.957] [Agent] Abrindo post: https://www.superpsx.com/elden-ring-ps4-fpkg/
+[2026-12-15 19:18:41.266] [Agent] Inspecionando página de links: https://superpsx.com/dll-erps4/
+[2026-12-15 19:18:43.520] [Agent] Versões detectadas (2) para 'Elden Ring': USA: CUSA28863 – USA | EUR: CUSA18723 – EUR
+[2026-12-15 19:18:43.539] [Agent] Versão (1/2) [USA]: CUSA28863 – USA | Origem: https://superpsx.com/dll-erps4/
+[2026-12-15 19:18:43.555] [Agent] Ordem de captura [USA] (2): GAME BASE: Game -> UPDATE: Update 1.21 + All DLC Merged
+[2026-12-15 19:18:43.574] [Agent] Processando [USA | GAME BASE] Game...
+[2026-12-15 19:18:45.973] [Agent] Resolvendo Filekeeper (https://filekeeper.net/lkxjexw3hhmr/%5BSuperPSX%5D-Elden.Ring-CUSA28863-USA-Game-High-Speed007-PS4.pkg) com origem=https://superpsx.com/dll-erps4/...
+[2026-12-15 19:18:48.697] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Elden.Ring-CUSA28863-USA-Game-High-Speed007-PS4.pkg
+[2026-12-15 19:18:48.719] --------------------------------------------------
+[2026-12-15 19:18:48.719] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:18:48.719] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-erps4/"
+[2026-12-15 19:18:48.719] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/s0Jb9lsw8n53AYLRv03-3Y2G2T8boElXjI39gp-Rsryfz92hm_6brG04B7-j8394FiBvelEzW2rMr4RC2zHOo6-5U4gnUOrzeVkJ2JSgHln5NHQNzezbNsCius4npGVfiHKME36HZ_Z3gK2eFpi1Q86CVWll7sUX61KP_XG3P_JpEx5eXULBdBkFO-Jcamo7kX9jXAjbiiTRMO-Ka5hqQ3bTXX81wMHM93ZkE9cF8riIxxgxopZwS_xuQwv1uwVkjIqs2DqB59gwZL1veCYpZSTNUCexfBb_G8q50x6tDL10weYTk4V0loNd7aNZW6zT6aYq84lsf-ePE6lLx41_EZOLUCmom6gKrZqMhsF9_w9jqmJAmgV4lQnRM2J79CK5Hz9UpQ5Nc9r9Hr71XIRffaoJ79pCNWn0A7cIcZkA939P3WEg3QZGgG73okIWPp_twXFS79kd_2VOSK2uAWk2VRaG6WwYDiLOpJ5xcSXGdj0NxuNG3ZI7NTwECt9_GyHkwFh3ut4jjL-98h8RKfqms4BigUozTNPCavhqwlo-PUPWjmhkIciSHf2-OwHjz2TKfzOuz_fpLBAFQFs-t2Qnv2ke5X6rpsPqjXQwIqMnwoYgRTEVZPHw17NCDq0pFxVkku-kH5idF9dzUgUBWovUpw?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488327&im=all&sig2=Bat_uw_NEhD10pam00i89hc-42YuFGmUBpID-irXWO8"
+[2026-12-15 19:18:48.720] [CatalogManager] fileName: "[SuperPSX]-Elden.Ring-CUSA28863-USA-Game-High-Speed007-PS4.pkg"
+[2026-12-15 19:18:48.720] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:18:48.720] --------------------------------------------------
+[2026-12-15 19:18:48.720] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:18:48.720] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/s0Jb9lsw8n53AYLRv03-3Y2G2T8boElXjI39gp-Rsryfz92hm_6brG04B7-j8394FiBvelEzW2rMr4RC2zHOo6-5U4gnUOrzeVkJ2JSgHln5NHQNzezbNsCius4npGVfiHKME36HZ_Z3gK2eFpi1Q86CVWll7sUX61KP_XG3P_JpEx5eXULBdBkFO-Jcamo7kX9jXAjbiiTRMO-Ka5hqQ3bTXX81wMHM93ZkE9cF8riIxxgxopZwS_xuQwv1uwVkjIqs2DqB59gwZL1veCYpZSTNUCexfBb_G8q50x6tDL10weYTk4V0loNd7aNZW6zT6aYq84lsf-ePE6lLx41_EZOLUCmom6gKrZqMhsF9_w9jqmJAmgV4lQnRM2J79CK5Hz9UpQ5Nc9r9Hr71XIRffaoJ79pCNWn0A7cIcZkA939P3WEg3QZGgG73okIWPp_twXFS79kd_2VOSK2uAWk2VRaG6WwYDiLOpJ5xcSXGdj0NxuNG3ZI7NTwECt9_GyHkwFh3ut4jjL-98h8RKfqms4BigUozTNPCavhqwlo-PUPWjmhkIciSHf2-OwHjz2TKfzOuz_fpLBAFQFs-t2Qnv2ke5X6rpsPqjXQwIqMnwoYgRTEVZPHw17NCDq0pFxVkku-kH5idF9dzUgUBWovUpw?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488327&im=all&sig2=Bat_uw_NEhD10pam00i89hc-42YuFGmUBpID-irXWO8
+[2026-12-15 19:18:48.720] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:18:48.720] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:18:49.535] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: binary/octet-stream
+[2026-12-15 19:18:49.535] [RemotePkgReader] Header Content-Range: bytes 0-0/31619219456
+[2026-12-15 19:18:49.536] [RemotePkgReader] Tamanho obtido: 31619219456 bytes
+[2026-12-15 19:18:49.538] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:18:50.141] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:18:50.142] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:18:50.142] [RemotePkgReader] Entradas na tabela: 26
+[2026-12-15 19:18:50.144] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:18:50.617] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:18:51.225] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:18:52.334] [RemotePkgReader] SUCESSO! PKG: ELDEN RING™ [UP0700-CUSA28863_00-ELDENRING0000000] v01.00
+[2026-12-15 19:18:52.335] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:18:52.339] [CatalogManager] Criando novo registro: ELDEN RING™ (Novo Índice: 24 | Jogo=Elden Ring | Região=USA)
+[2026-12-15 19:18:52.346] [Agent] SUCESSO [USA | GAME BASE] [SuperPSX]-Elden.Ring-CUSA28863-USA-Game-High-Speed007-PS4.pkg: PKG reconhecido como [GAME] e adicionado com o índice 000024.
+[2026-12-15 19:18:52.368] [Agent] Processando [USA | UPDATE] Update 1.21 + All DLC Merged...
+[2026-12-15 19:18:53.557] [Agent] Resolvendo Filekeeper (https://filekeeper.net/sb44evlv1ofx/%5BSuperPSX%5D-Elden.Ring-CUSA28863-USA-Update_1.21_+_All_DLC_Merged-High-Speed007-PS4.pkg) com origem=https://superpsx.com/dll-erps4/...
+[2026-12-15 19:18:55.624] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Elden.Ring-CUSA28863-USA-Update 1.21 + All DLC Merged-High-Speed007-PS4.pkg
+[2026-12-15 19:18:55.646] --------------------------------------------------
+[2026-12-15 19:18:55.646] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:18:55.646] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-erps4/"
+[2026-12-15 19:18:55.646] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/s0Jb9lsw8n53AYLRv03-3Y2G2T8boElXjI39gp-Rsryfz92hm_6brG04B7-j8394FiBvelEzW2rMr4RC2zHOo2bvffW5xv8DWUiP4vAJi9Pdl0vHUcvl15jug0T6GejVo9-on5oykPw0MVn7-Xbv39q2y6W6j7v2mGoOgghwQ6Sx_cAdEGLEjNJTPRrrrQwR_R_jdB86RGEsqqCyvGQr899ukF7VhIhmEuaM-SexFrg5wXLig99WEsV5VmhUYOapCwnZWklc4IQmcppd0vcM4m1A9N9-DPWGEcKwmk3aHR36hFaBfXtlE5_GkDr4H8dBQvEd4o6BWXPjlOYB12gE0Pm-KjwpL-q_UEuNwjRZ2GL_Ly5IR_AAn8Db6ZkxDV38vlqlBiTVCrLPhp2B0AEhw-mvJHK8GTiKUIVXHvD0n9BIT_tQXMjKoMURvb13_kFqrmB-vDyzmLHBkxfJDrhRh1-ObHcBpqEwfYuR0DnyBw_mLgdpeDaJ7-yws3LnOIhISOwhyoJBbcFbEzjiZNifTaTE0KuryIxshCEqdyEOb_9R2iJa4be90MJoOjwpytX1nY8jbP_GXGW_dukbmOvCxPVVafoxlqJW8HE1EjK-xBZsxD50ggDDgzo5K72WFK7ioi1MYA8n7XV1a_L7x-e3P-gKJ8WNyqoXh_Pw14fthpj2BmDqtXXfuv2NduFY-0sN?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488334&im=all&sig2=m6O6BjDuUzDqWXxhKtA53JfRryPuVK9L17Xz73bMpf8"
+[2026-12-15 19:18:55.647] [CatalogManager] fileName: "[SuperPSX]-Elden.Ring-CUSA28863-USA-Update 1.21 + All DLC Merged-High-Speed007-PS4.pkg"
+[2026-12-15 19:18:55.647] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:18:55.647] --------------------------------------------------
+[2026-12-15 19:18:55.647] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:18:55.647] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/s0Jb9lsw8n53AYLRv03-3Y2G2T8boElXjI39gp-Rsryfz92hm_6brG04B7-j8394FiBvelEzW2rMr4RC2zHOo2bvffW5xv8DWUiP4vAJi9Pdl0vHUcvl15jug0T6GejVo9-on5oykPw0MVn7-Xbv39q2y6W6j7v2mGoOgghwQ6Sx_cAdEGLEjNJTPRrrrQwR_R_jdB86RGEsqqCyvGQr899ukF7VhIhmEuaM-SexFrg5wXLig99WEsV5VmhUYOapCwnZWklc4IQmcppd0vcM4m1A9N9-DPWGEcKwmk3aHR36hFaBfXtlE5_GkDr4H8dBQvEd4o6BWXPjlOYB12gE0Pm-KjwpL-q_UEuNwjRZ2GL_Ly5IR_AAn8Db6ZkxDV38vlqlBiTVCrLPhp2B0AEhw-mvJHK8GTiKUIVXHvD0n9BIT_tQXMjKoMURvb13_kFqrmB-vDyzmLHBkxfJDrhRh1-ObHcBpqEwfYuR0DnyBw_mLgdpeDaJ7-yws3LnOIhISOwhyoJBbcFbEzjiZNifTaTE0KuryIxshCEqdyEOb_9R2iJa4be90MJoOjwpytX1nY8jbP_GXGW_dukbmOvCxPVVafoxlqJW8HE1EjK-xBZsxD50ggDDgzo5K72WFK7ioi1MYA8n7XV1a_L7x-e3P-gKJ8WNyqoXh_Pw14fthpj2BmDqtXXfuv2NduFY-0sN?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488334&im=all&sig2=m6O6BjDuUzDqWXxhKtA53JfRryPuVK9L17Xz73bMpf8
+[2026-12-15 19:18:55.647] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:18:55.648] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:18:57.264] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: binary/octet-stream
+[2026-12-15 19:18:57.265] [RemotePkgReader] Header Content-Range: bytes 0-0/25837502464
+[2026-12-15 19:18:57.266] [RemotePkgReader] Tamanho obtido: 25837502464 bytes
+[2026-12-15 19:18:57.268] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:18:58.065] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:18:58.066] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:18:58.066] [RemotePkgReader] Entradas na tabela: 25
+[2026-12-15 19:18:58.068] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:18:58.474] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:18:58.872] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:18:59.624] [RemotePkgReader] SUCESSO! PKG: ELDEN RING™ [UP0700-CUSA28863_00-ELDENRING0000000] v01.21
+[2026-12-15 19:18:59.625] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:18:59.629] [CatalogManager] Criando novo registro: ELDEN RING™ [UPDATE v01.21] (Novo Índice: 25 | Jogo=Elden Ring | Região=USA)
+[2026-12-15 19:18:59.634] [Agent] SUCESSO [USA | UPDATE] [SuperPSX]-Elden.Ring-CUSA28863-USA-Update 1.21 + All DLC Merged-High-Speed007-PS4.pkg: PKG reconhecido como [UPDATE] e adicionado com o índice 000025.
+[2026-12-15 19:18:59.651] [Agent] Versão (2/2) [EUR]: CUSA18723 – EUR | Origem: https://superpsx.com/dll-erps4/
+[2026-12-15 19:18:59.669] [Agent] Ordem de captura [EUR] (5): GAME BASE: Game -> UPDATE: Update 1.24 -> DLC: All DLC V2 -> DLC: Elden Ring Shadow of the Erdtree DLC -> DLC: Tarnished Pack DLC
+[2026-12-15 19:18:59.685] [Agent] Processando [EUR | GAME BASE] Game...
+[2026-12-15 19:19:01.837] [Agent] Resolvendo Filekeeper (https://filekeeper.net/sc3jkw9rezzv/%5BSuperPSX%5D-Elden.Ring.Shadow.of.The.Erdtree-CUSA18723-EUR-Game-PS4-Opoisso893.pkg) com origem=https://superpsx.com/dll-erps4/...
+[2026-12-15 19:19:03.825] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Elden.Ring.Shadow.of.The.Erdtree-CUSA18723-EUR-Game-PS4-Opoisso893.pkg
+[2026-12-15 19:19:03.849] --------------------------------------------------
+[2026-12-15 19:19:03.849] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:19:03.849] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-erps4/"
+[2026-12-15 19:19:03.849] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/s0Jb9lsw8n53AYLRv03-3cfaRLoWxttoKrgaEGRMNlIE-VZZ1gKhLXg3f6Gx3MM5Hj_haB1UuZlVlI4VGY3-TQ5hmm6LqLiAXKxLlFu5xu3Yx0i1BMvJOMo-nqLAFvmYkO7bzoNYpRmbP8il7D5SFXtnUtBcxMX8YbDiia4_chrFWfl8U3H0vv-OAJgzN5Z4tkhL20QoRt_N-ooM4S9YqUr21dSoWz8iuiLoFqnEKP1IlklnhpE76Bwnb5xU4esauYqgbqSXMwmrgT0Rr6xb_Il2L1O3WNYLNU1WNvuYmy3Ch6ykPqi1GwP9Sfdr7GMFiM8bZIvNzz0AXUdXPQ3hABXlVuUqqSkAjVOWU0wOEP1D4JfJdBVl97_Sevh-JhCrGbhGOuzFMj8lHKoyb4mQ-bI8u8IJ637HH64ZGg_s-H8nC0AA3nFn4OPPRdY1RywvZrOIkENUitHQ5DTv9TOgXLHhRnCK_RJM_WKz7rSNMJtigVX_qSukPu3cEaJcSdfW8plewjdK-MFWqMGlHPcwNZYi0S0McVqEUN_dk5ASiCZ0YXF1OtbRmgdvDeRVZZNc7kcomdZM7KwDxOjaFKonBF5mxpZQbezPduKW2lmKQJQe-_OPENJKj5DgBlMItQXu_drTrU3oEbnv4YIhvk8-HG0S4Cp4p2VJhJuetXirOso?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488343&im=all&sig2=LX2ozQMd0y8tTK5CnIHQpdvLuwSgRYv4kriJzIAxDLA"
+[2026-12-15 19:19:03.849] [CatalogManager] fileName: "[SuperPSX]-Elden.Ring.Shadow.of.The.Erdtree-CUSA18723-EUR-Game-PS4-Opoisso893.pkg"
+[2026-12-15 19:19:03.850] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:19:03.850] --------------------------------------------------
+[2026-12-15 19:19:03.850] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:19:03.850] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/s0Jb9lsw8n53AYLRv03-3cfaRLoWxttoKrgaEGRMNlIE-VZZ1gKhLXg3f6Gx3MM5Hj_haB1UuZlVlI4VGY3-TQ5hmm6LqLiAXKxLlFu5xu3Yx0i1BMvJOMo-nqLAFvmYkO7bzoNYpRmbP8il7D5SFXtnUtBcxMX8YbDiia4_chrFWfl8U3H0vv-OAJgzN5Z4tkhL20QoRt_N-ooM4S9YqUr21dSoWz8iuiLoFqnEKP1IlklnhpE76Bwnb5xU4esauYqgbqSXMwmrgT0Rr6xb_Il2L1O3WNYLNU1WNvuYmy3Ch6ykPqi1GwP9Sfdr7GMFiM8bZIvNzz0AXUdXPQ3hABXlVuUqqSkAjVOWU0wOEP1D4JfJdBVl97_Sevh-JhCrGbhGOuzFMj8lHKoyb4mQ-bI8u8IJ637HH64ZGg_s-H8nC0AA3nFn4OPPRdY1RywvZrOIkENUitHQ5DTv9TOgXLHhRnCK_RJM_WKz7rSNMJtigVX_qSukPu3cEaJcSdfW8plewjdK-MFWqMGlHPcwNZYi0S0McVqEUN_dk5ASiCZ0YXF1OtbRmgdvDeRVZZNc7kcomdZM7KwDxOjaFKonBF5mxpZQbezPduKW2lmKQJQe-_OPENJKj5DgBlMItQXu_drTrU3oEbnv4YIhvk8-HG0S4Cp4p2VJhJuetXirOso?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488343&im=all&sig2=LX2ozQMd0y8tTK5CnIHQpdvLuwSgRYv4kriJzIAxDLA
+[2026-12-15 19:19:03.850] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:19:03.850] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:19:04.623] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: binary/octet-stream
+[2026-12-15 19:19:04.624] [RemotePkgReader] Header Content-Range: bytes 0-0/31619219456
+[2026-12-15 19:19:04.625] [RemotePkgReader] Tamanho obtido: 31619219456 bytes
+[2026-12-15 19:19:04.626] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:19:05.416] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:19:05.417] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:19:05.417] [RemotePkgReader] Entradas na tabela: 26
+[2026-12-15 19:19:05.419] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:19:05.785] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:19:06.386] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:19:07.096] [RemotePkgReader] SUCESSO! PKG: ELDEN RING™ [EP0700-CUSA18723_00-ELDENRING0000000] v01.00
+[2026-12-15 19:19:07.097] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:19:07.100] [CatalogManager] Criando novo registro: ELDEN RING™ (Novo Índice: 26 | Jogo=Elden Ring | Região=EUR)
+[2026-12-15 19:19:07.106] [Agent] SUCESSO [EUR | GAME BASE] [SuperPSX]-Elden.Ring.Shadow.of.The.Erdtree-CUSA18723-EUR-Game-PS4-Opoisso893.pkg: PKG reconhecido como [GAME] e adicionado com o índice 000026.
+[2026-12-15 19:19:07.129] [Agent] Processando [EUR | UPDATE] Update 1.24...
+[2026-12-15 19:19:08.352] [Agent] Resolvendo Filekeeper (https://filekeeper.net/wmt623rc6xj1/%5BSuperPSX%5D-Elden.Ring.Shadow.of.The.Erdtree-CUSA18723-EUR-Update_1.24_(Fix_5.05-6.72-7.xx-9.00+)-PS4-Opoisso893.pkg) com origem=https://superpsx.com/dll-erps4/...
+[2026-12-15 19:19:10.343] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Elden.Ring.Shadow.of.The.Erdtree-CUSA18723-EUR-Update 1.24 (Fix 5.05-6.72-7.xx-9.00+)-PS4-Opoisso893.pkg
+[2026-12-15 19:19:10.369] --------------------------------------------------
+[2026-12-15 19:19:10.370] [CatalogManager] registerOrUpdateCaptured acionado!
+[2026-12-15 19:19:10.370] [CatalogManager] sourceUrl (Página de Origem): "https://superpsx.com/dll-erps4/"
+[2026-12-15 19:19:10.370] [CatalogManager] directUrl (Download PKG): "https://edge01.fetchio.cc/f/s0Jb9lsw8n53AYLRv03-3cfaRLoWxttoKrgaEGRMNlIE-VZZ1gKhLXg3f6Gx3MM5Hj_haB1UuZlVlI4VGY3-TR6irquTSIWuJX6Oe0aCInGJ-EM-hzZPHS2A-rBzwj7i_UXTtTzmTqCG6iA9K6Ptj_oNfBMzTExvSGUF7v_ezr-Fs_sXaR6SI2c-S_zoiRj3tmbxg7jo073dLDWCxg6kR7q0nCqZ09II0IcaeOGZBZ03-tFYn9k_pO7o50sFYZX4wGSxDcR2KYXsHGyJlTgORAq1bnw7QU9wKIYX0U_5D8gyNJvAsi7wqv3CYRBoQbcMqZ0AU85bEtIeQZ3BW-ABsdPA777XvZ2VKhYYOGXhikjxKJcM2DoaU8dr39QPuYbPgzenA9eTXzf34qEIemYVYoW4wK6ZO_0f4c5EuvSvPtEAH4ayjj3pJoMW2AxjPtGV4-wlGEy9qYCvy_d9tHw9AqTFFw9uyNqvEbMLERDmRDbohqTKdiEv2DnbP3Verg7GpzMOD075EczmloMAZTNJpQQ04QbtSV1y3COSomPoeLlbCiDY4hNq50bbJlWduZOLMt9ghKVZVuEagOjuuiHcKOrubLi11xU6C8DkR3fGAbumRWja9z6eGH5mHgjgnXia2XQwWm_x6ql5gPzMcxIE2XzfsunmEs9YX5U5dYX4_IjkMBacXGe_MHRTwrlJ5lSjdJpLHkUdtNTCPG_zRuMRLiQzWdiFDs0jQuoo7-2wvGM?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488349&im=all&sig2=3xe5ieV3Y1T2tmIw6oE9t8333cQaaSS07iGkZUEFraA"
+[2026-12-15 19:19:10.370] [CatalogManager] fileName: "[SuperPSX]-Elden.Ring.Shadow.of.The.Erdtree-CUSA18723-EUR-Update 1.24 (Fix 5.05-6.72-7.xx-9.00+)-PS4-Opoisso893.pkg"
+[2026-12-15 19:19:10.370] [CatalogManager] URLs validadas. Chamando RemotePkgReader.read...
+[2026-12-15 19:19:10.370] --------------------------------------------------
+[2026-12-15 19:19:10.370] [RemotePkgReader] Iniciando leitura remota de PKG:
+[2026-12-15 19:19:10.370] [RemotePkgReader] URL Alvo: https://edge01.fetchio.cc/f/s0Jb9lsw8n53AYLRv03-3cfaRLoWxttoKrgaEGRMNlIE-VZZ1gKhLXg3f6Gx3MM5Hj_haB1UuZlVlI4VGY3-TR6irquTSIWuJX6Oe0aCInGJ-EM-hzZPHS2A-rBzwj7i_UXTtTzmTqCG6iA9K6Ptj_oNfBMzTExvSGUF7v_ezr-Fs_sXaR6SI2c-S_zoiRj3tmbxg7jo073dLDWCxg6kR7q0nCqZ09II0IcaeOGZBZ03-tFYn9k_pO7o50sFYZX4wGSxDcR2KYXsHGyJlTgORAq1bnw7QU9wKIYX0U_5D8gyNJvAsi7wqv3CYRBoQbcMqZ0AU85bEtIeQZ3BW-ABsdPA777XvZ2VKhYYOGXhikjxKJcM2DoaU8dr39QPuYbPgzenA9eTXzf34qEIemYVYoW4wK6ZO_0f4c5EuvSvPtEAH4ayjj3pJoMW2AxjPtGV4-wlGEy9qYCvy_d9tHw9AqTFFw9uyNqvEbMLERDmRDbohqTKdiEv2DnbP3Verg7GpzMOD075EczmloMAZTNJpQQ04QbtSV1y3COSomPoeLlbCiDY4hNq50bbJlWduZOLMt9ghKVZVuEagOjuuiHcKOrubLi11xU6C8DkR3fGAbumRWja9z6eGH5mHgjgnXia2XQwWm_x6ql5gPzMcxIE2XzfsunmEs9YX5U5dYX4_IjkMBacXGe_MHRTwrlJ5lSjdJpLHkUdtNTCPG_zRuMRLiQzWdiFDs0jQuoo7-2wvGM?sig=VOlpQpA2qAq8ynYl5IGc5dujHzgwg-xPHgsYQPyIxHU&v=2&sp=0&cn=0&ex=1797488349&im=all&sig2=3xe5ieV3Y1T2tmIw6oE9t8333cQaaSS07iGkZUEFraA
+[2026-12-15 19:19:10.370] [RemotePkgReader] Consultando tamanho via GET Range=0-0...
+[2026-12-15 19:19:10.371] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:19:10.935] [RemotePkgReader] Resposta HTTP: 206 | Content-Type: binary/octet-stream
+[2026-12-15 19:19:10.936] [RemotePkgReader] Header Content-Range: bytes 0-0/17521901568
+[2026-12-15 19:19:10.936] [RemotePkgReader] Tamanho obtido: 17521901568 bytes
+[2026-12-15 19:19:10.937] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:19:11.504] [RemotePkgReader] Cabeçalho lido: 4096/4096 bytes
+[2026-12-15 19:19:11.506] [RemotePkgReader] Magic lido: 0x7F434E54 (Esperado: 0x7F434E54)
+[2026-12-15 19:19:11.506] [RemotePkgReader] Entradas na tabela: 26
+[2026-12-15 19:19:11.509] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:19:12.485] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:19:13.139] [RemotePkgReader] Nenhum cookie registrado para a URL.
+[2026-12-15 19:19:14.323] [RemotePkgReader] SUCESSO! PKG: ELDEN RING™ [EP0700-CUSA18723_00-ELDENRING0000000] v01.24
+[2026-12-15 19:19:14.325] [CatalogManager] PKG reconhecido. Atualizando link, origem e capa do item...
+[2026-12-15 19:19:14.329] [CatalogManager] Criando novo registro: ELDEN RING™ [UPDATE v01.24] (Novo Índice: 27 | Jogo=Elden Ring | Região=EUR)
+[2026-12-15 19:19:14.332] [Agent] SUCESSO [EUR | UPDATE] [SuperPSX]-Elden.Ring.Shadow.of.The.Erdtree-CUSA18723-EUR-Update 1.24 (Fix 5.05-6.72-7.xx-9.00+)-PS4-Opoisso893.pkg: PKG reconhecido como [UPDATE] e adicionado com o índice 000027.
+[2026-12-15 19:19:14.355] [Agent] Processando [EUR | DLC] All DLC V2...
+[2026-12-15 19:19:15.995] [Agent] [Filekeeper] Bypass rápido: '[SuperPSX]-Elden.Ring.Shadow.of.The.Erdtree-CUSA18723-EUR-All DLC V2 (@Arczi & CyB1K)-PS4-Opoisso893.rar' não é .pkg. Ignorando.
+[2026-12-15 19:19:18.191] [Agent] [VikingFile] Bypass rápido: '[SuperPSX]-Elden.Ring.Shadow.of.The.Erdtree-CUSA18723-EUR-All DLC V2 (@Arczi & CyB1K)-PS4-Opoisso893.rar' não é .pkg. Ignorando.
+[2026-12-15 19:19:20.666] [Agent] [Mocha] Pasta detectada: '[SuperPSX]-Elden.Ring.Shadow.of.The.Erdtree-CUSA18723-EUR-All DLC V2 (@Arczi & CyB1K)-PS4-Opoisso893' (1 arquivo(s), 1 PKG(s), 0 não-PKG ignorado(s)).
+[2026-12-15 19:19:20.692] [Agent] [Mocha-Pasta] Abrindo pasta (https://mocha.my/share/qTWZQhyOUTINllUfobF09UXYwFJXVT4Y) com origem=https://superpsx.com/dll-erps4/...
+[2026-12-15 19:19:21.623] [Agent] [Mocha-Pasta] (1/1) Elden.Ring.A.Bonus.Gesture.The.Ring.DLC-CUSA18723.pkg...
+[2026-12-15 19:19:21.643] [Agent] [Mocha-Pasta] Aguardando 5s antes do primeiro clique...
+[2026-12-15 19:19:26.787] [Agent] [Mocha-Pasta] Clique 1/3 (Elden.Ring.A.Bonus.Gesture.The.Ring.DLC-CUSA18723.pkg): TAPPED_FOLDER_ENTRY_899,1200
+[2026-12-15 19:19:28.441] [Agent] [Mocha-Pasta] Clique 2/3 (Elden.Ring.A.Bonus.Gesture.The.Ring.DLC-CUSA18723.pkg): TAPPED_FOLDER_ENTRY_899,1200
+[2026-12-15 19:19:30.097] [Agent] [Mocha-Pasta] Clique 3/3 (Elden.Ring.A.Bonus.Gesture.The.Ring.DLC-CUSA18723.pkg): TAPPED_FOLDER_ENTRY_899,1200
+[2026-12-15 19:19:33.045] [Agent] Varredura Formiguinha cancelada pelo usuário.

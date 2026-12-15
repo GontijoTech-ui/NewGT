@@ -169,7 +169,7 @@ class CatalogManager(
                     candBase.isNotBlank() && candBase.equals(incomingBase, ignoreCase = true)
                 } ?: sameIdentityItems.firstOrNull { cand ->
                     val candVar = CatalogMetadataHelper.variantSignature(cand.fileName, cand.versionLabel, cand.title)
-                    !CatalogMetadataHelper.areVariantsConflicting(candVar, incomingVariant)
+                    !CatalogMetadataHelper.areVariantsConflicting(candVar, incomingVariant, strictFirmware = true)
                 }
             }
             else -> sameIdentityItems.firstOrNull()
@@ -258,10 +258,14 @@ class CatalogManager(
                 itemType,
                 remote.version
             )
-        val formattedTitle = if (CatalogMetadataHelper.isOptionalFixName(fileName) &&
-            !baseFormattedTitle.contains("OptionalFix", ignoreCase = true)
-        ) {
-            "$baseFormattedTitle [OptionalFix]"
+        val variantDisplaySuffix = CatalogMetadataHelper.buildVariantDisplayTags(
+            fileName = fileName,
+            versionLabel = versionLabel,
+            baseTitle = baseFormattedTitle,
+            includeFirmwareTag = sameIdentityItems.isNotEmpty() || CatalogMetadataHelper.isOptionalFixName(fileName, versionLabel)
+        )
+        val formattedTitle = if (variantDisplaySuffix.isNotBlank()) {
+            "$baseFormattedTitle $variantDisplaySuffix"
         } else {
             baseFormattedTitle
         }

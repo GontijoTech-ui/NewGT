@@ -147,10 +147,27 @@ object CatalogMetadataHelper {
         }
     }
 
+    private fun hasVariantToken(combinedLower: String, pattern: String): Boolean {
+        return Regex("(?:^|[^a-z0-9])(?:$pattern)(?=$|[^a-z0-9])", RegexOption.IGNORE_CASE)
+            .containsMatchIn(combinedLower)
+    }
+
     fun isOptionalFixName(vararg sources: String): Boolean {
         val combined = sources.joinToString(" ").lowercase()
-        return Regex("\\boptional[._\\s-]*fix\\b").containsMatchIn(combined) ||
-            Regex("\\bfix[._\\s-]*only\\b").containsMatchIn(combined)
+        return hasVariantToken(combined, "optional[._\\s-]*fix|fix[._\\s-]*only")
+    }
+
+    fun extractRawFirmwareBracketTag(vararg sources: String): String {
+        val combined = sources.joinToString(" ")
+        if (combined.isBlank()) return ""
+        val bracketMatches = Regex("\\[([^\\]]+)]").findAll(combined)
+        for (m in bracketMatches) {
+            val inside = m.groupValues[1].trim()
+            if (hasVariantToken(inside.lowercase(), "5\\.05|6\\.72|7\\.xx|7\\.02|7\\.55|8\\.xx|9\\.00|11\\.00")) {
+                return inside
+            }
+        }
+        return ""
     }
 
     fun extractFirmwareTagSignature(vararg sources: String): String {
@@ -160,7 +177,7 @@ object CatalogMetadataHelper {
         val bracketMatches = Regex("\\[([^\\]]+)]").findAll(combined)
         for (m in bracketMatches) {
             val inside = m.groupValues[1].trim()
-            if (Regex("\\b(?:5\\.05|6\\.72|7\\.xx|7\\.02|7\\.55|8\\.xx|9\\.00|11\\.00)\\b", RegexOption.IGNORE_CASE).containsMatchIn(inside)) {
+            if (hasVariantToken(inside.lowercase(), "5\\.05|6\\.72|7\\.xx|7\\.02|7\\.55|8\\.xx|9\\.00|11\\.00")) {
                 val cleaned = inside.lowercase()
                     .replace(Regex("[^a-z0-9.+_-]+"), "-")
                     .trim('-')
@@ -168,7 +185,7 @@ object CatalogMetadataHelper {
             }
         }
         if (tokens.isEmpty()) {
-            val inlineFw = Regex("(?:fix|backport|bp)[._\\s-]*(5\\.05|6\\.72|9\\.00|11\\.00)", RegexOption.IGNORE_CASE)
+            val inlineFw = Regex("(?:^|[^a-z0-9])(?:fix|backport|bp)[._\\s-]*(5\\.05|6\\.72|9\\.00|11\\.00)(?=$|[^a-z0-9])", RegexOption.IGNORE_CASE)
                 .findAll(combined)
                 .map { "fw:${it.groupValues[1].lowercase()}" }
                 .toList()
@@ -183,11 +200,23 @@ object CatalogMetadataHelper {
             parts.add("optional_fix")
         }
         val combinedLower = sources.joinToString(" ").lowercase()
-        if (Regex("\\bfree[._\\s-]*cam\\b").containsMatchIn(combinedLower)) {
+        if (hasVariantToken(combinedLower, "free[._\\s-]*cam")) {
             parts.add("free_cam")
         }
-        if (Regex("\\b60[._\\s-]*fps\\b").containsMatchIn(combinedLower)) {
+        if (hasVariantToken(combinedLower, "30[._\\s-]*fps")) {
+            parts.add("30fps")
+        }
+        if (hasVariantToken(combinedLower, "60[._\\s-]*fps")) {
             parts.add("60fps")
+        }
+        if (hasVariantToken(combinedLower, "120[._\\s-]*fps")) {
+            parts.add("120fps")
+        }
+        if (hasVariantToken(combinedLower, "frame[._\\s-]*pacing(?:[._\\s-]*fix)?")) {
+            parts.add("frame_pacing")
+        }
+        if (hasVariantToken(combinedLower, "modded|mod[._\\s-]*menu|mods|cheat|trainer")) {
+            parts.add("modded")
         }
         val fw = extractFirmwareTagSignature(*sources)
         if (fw.isNotBlank()) {
@@ -196,16 +225,75 @@ object CatalogMetadataHelper {
         return parts.joinToString("|")
     }
 
-    fun areVariantsConflicting(existingVariant: String, incomingVariant: String): Boolean {
-        val aOpt = existingVariant.contains("optional_fix")
-        val bOpt = incomingVariant.contains("optional_fix")
-        if (aOpt != bOpt) return true
-        val aCam = existingVariant.contains("free_cam")
-        val bCam = incomingVariant.contains("free_cam")
-        if (aCam != bCam) return true
-        if (existingVariant.isNotBlank() && incomingVariant.isNotBlank() && existingVariant != incomingVariant) {
+    fun areVariantsConflicting(
+        existingVariant: String,
+        incomingVariant: String,
+        strictFirmware: Boolean = false
+    ): Boolean {
+        val aTokens = existingVariant.split('|').filter { it.isNotBlank() }.toSet()
+        val bTokens = incomingVariant.split('|').filter { it.isNotBlank() }.toSet()
+
+        val exclusiveFlags = listOf(
+            "optional_fix",
+            "free_cam",
+            "30fps",
+            "60fps",
+            "120fps",
+            "frame_pacing",
+            "modded"
+        )
+        for (flag in exclusiveFlags) {
+            if ((flag in aTokens) != (flag in bTokens)) return true
+        }
+
+        val aFw = aTokens.filter { it.startsWith("fw:") }.sorted()
+        val bFw = bTokens.filter { it.startsWith("fw:") }.sorted()
+        if (aFw.isNotEmpty() && bFw.isNotEmpty() && aFw != bFw) {
+            return true
+        }
+        if (strictFirmware && aFw != bFw) {
             return true
         }
         return false
+    }
+
+    fun buildVariantDisplayTags(
+        fileName: String,
+        versionLabel: String = "",
+        baseTitle: String = "",
+        includeFirmwareTag: Boolean = false
+    ): String {
+        val sig = variantSignature(fileName, versionLabel)
+        if (sig.isBlank()) return ""
+        val tokens = sig.split('|').toSet()
+        val tags = ArrayList<String>()
+        if ("optional_fix" in tokens && !baseTitle.contains("OptionalFix", ignoreCase = true)) {
+            tags.add("[OptionalFix]")
+        }
+        if ("modded" in tokens && !baseTitle.contains("Modded", ignoreCase = true)) {
+            tags.add("[Modded]")
+        }
+        if ("free_cam" in tokens && !baseTitle.contains("Free Cam", ignoreCase = true)) {
+            tags.add("[Free Cam]")
+        }
+        when {
+            "30fps" in tokens && "frame_pacing" in tokens && !baseTitle.contains("30fps", ignoreCase = true) ->
+                tags.add("[30fps Fix]")
+            "30fps" in tokens && !baseTitle.contains("30fps", ignoreCase = true) ->
+                tags.add("[30fps]")
+            "60fps" in tokens && !baseTitle.contains("60fps", ignoreCase = true) ->
+                tags.add("[60fps]")
+            "120fps" in tokens && !baseTitle.contains("120fps", ignoreCase = true) ->
+                tags.add("[120fps]")
+            "frame_pacing" in tokens && !baseTitle.contains("Frame Pacing", ignoreCase = true) ->
+                tags.add("[Frame Pacing Fix]")
+        }
+        if (includeFirmwareTag) {
+            val rawFw = extractRawFirmwareBracketTag(fileName, versionLabel)
+            if (rawFw.isNotBlank() && !baseTitle.contains(rawFw, ignoreCase = true)) {
+                tags.add("[$rawFw]")
+            }
+        }
+        return tags.joinToString(" ")
     }
 }
