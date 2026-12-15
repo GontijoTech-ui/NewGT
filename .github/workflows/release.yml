@@ -91,22 +91,75 @@ jobs:
           fi
 
           STORE_PATH="$RUNNER_TEMP/gtstore-release.jks"
-          printf '%s' "$GTSTORE_RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$STORE_PATH"
+          printf '%s' "$GTSTORE_RELEASE_KEYSTORE_BASE64" \
+            | sed 's/-----BEGIN CERTIFICATE-----//g; s/-----END CERTIFICATE-----//g' \
+            | tr -d '\r\n \t' \
+            | base64 -d > "$STORE_PATH"
           if [ ! -s "$STORE_PATH" ]; then
             echo "ERROR: Decoded release keystore is empty."
             exit 1
           fi
 
-          echo "GTSTORE_RELEASE_STORE_FILE=$STORE_PATH" >> "$GITHUB_ENV"
+          trim_ws() {
+            printf '%s' "$1" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+          }
+
+          RAW_STORE_PASS="${GTSTORE_RELEASE_STORE_PASSWORD}"
+          RAW_KEY_ALIAS="${GTSTORE_RELEASE_KEY_ALIAS}"
+          RAW_KEY_PASS="${GTSTORE_RELEASE_KEY_PASSWORD}"
+
+          TRIM_STORE_PASS="$(trim_ws "$RAW_STORE_PASS")"
+          TRIM_KEY_ALIAS="$(trim_ws "$RAW_KEY_ALIAS")"
+          TRIM_KEY_PASS="$(trim_ws "$RAW_KEY_PASS")"
+
+          [ -n "$TRIM_STORE_PASS" ] && echo "::add-mask::$TRIM_STORE_PASS"
+          [ -n "$TRIM_KEY_ALIAS" ] && echo "::add-mask::$TRIM_KEY_ALIAS"
+          [ -n "$TRIM_KEY_PASS" ] && echo "::add-mask::$TRIM_KEY_PASS"
+
+          FINAL_STORE_PASS=""
+          FINAL_KEY_ALIAS=""
+          if keytool -list -keystore "$STORE_PATH" -storepass "$RAW_STORE_PASS" -alias "$RAW_KEY_ALIAS" >/dev/null 2>&1; then
+            FINAL_STORE_PASS="$RAW_STORE_PASS"
+            FINAL_KEY_ALIAS="$RAW_KEY_ALIAS"
+          elif [ -n "$TRIM_STORE_PASS" ] && [ -n "$TRIM_KEY_ALIAS" ] && \
+               keytool -list -keystore "$STORE_PATH" -storepass "$TRIM_STORE_PASS" -alias "$TRIM_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "WARNING: Keystore opened after trimming accidental leading/trailing whitespace from GTSTORE_RELEASE_STORE_PASSWORD or GTSTORE_RELEASE_KEY_ALIAS."
+            FINAL_STORE_PASS="$TRIM_STORE_PASS"
+            FINAL_KEY_ALIAS="$TRIM_KEY_ALIAS"
+          else
+            if keytool -list -keystore "$STORE_PATH" -storepass "$RAW_STORE_PASS" >/dev/null 2>&1 || \
+               { [ -n "$TRIM_STORE_PASS" ] && keytool -list -keystore "$STORE_PATH" -storepass "$TRIM_STORE_PASS" >/dev/null 2>&1; }; then
+              echo "ERROR: Store password worked, but GTSTORE_RELEASE_KEY_ALIAS was not found in the keystore."
+            else
+              echo "ERROR: GTSTORE_RELEASE_STORE_PASSWORD is incorrect for the decoded keystore (or GTSTORE_RELEASE_KEYSTORE_BASE64 does not match)."
+            fi
+            exit 1
+          fi
+
+          FINAL_KEY_PASS=""
+          if keytool -certreq -keystore "$STORE_PATH" -storepass "$FINAL_STORE_PASS" -keypass "$RAW_KEY_PASS" -alias "$FINAL_KEY_ALIAS" >/dev/null 2>&1; then
+            FINAL_KEY_PASS="$RAW_KEY_PASS"
+          elif [ -n "$TRIM_KEY_PASS" ] && \
+               keytool -certreq -keystore "$STORE_PATH" -storepass "$FINAL_STORE_PASS" -keypass "$TRIM_KEY_PASS" -alias "$FINAL_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "WARNING: Key password accepted after trimming accidental leading/trailing whitespace from GTSTORE_RELEASE_KEY_PASSWORD."
+            FINAL_KEY_PASS="$TRIM_KEY_PASS"
+          else
+            echo "ERROR: GTSTORE_RELEASE_KEY_PASSWORD is incorrect for the configured key alias."
+            exit 1
+          fi
+
+          {
+            printf 'GTSTORE_RELEASE_STORE_FILE=%s\n' "$STORE_PATH"
+            printf 'GTSTORE_RELEASE_STORE_PASSWORD=%s\n' "$FINAL_STORE_PASS"
+            printf 'GTSTORE_RELEASE_KEY_ALIAS=%s\n' "$FINAL_KEY_ALIAS"
+            printf 'GTSTORE_RELEASE_KEY_PASSWORD=%s\n' "$FINAL_KEY_PASS"
+          } >> "$GITHUB_ENV"
 
       - name: Grant execute permission for Gradle
         run: chmod +x gradlew
 
       - name: Build Signed Release APK
         env:
-          GTSTORE_RELEASE_STORE_PASSWORD: ${{ secrets.GTSTORE_RELEASE_STORE_PASSWORD }}
-          GTSTORE_RELEASE_KEY_ALIAS: ${{ secrets.GTSTORE_RELEASE_KEY_ALIAS }}
-          GTSTORE_RELEASE_KEY_PASSWORD: ${{ secrets.GTSTORE_RELEASE_KEY_PASSWORD }}
           GTSTORE_ADMIN_KEY: ${{ secrets.GTSTORE_ADMIN_KEY }}
           GTSTORE_WORKER_URL: ${{ secrets.GTSTORE_WORKER_URL }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
