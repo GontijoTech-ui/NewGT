@@ -93,7 +93,10 @@ class CatalogManager(
     fun registerOrUpdateCaptured(
         sourceUrl: String,
         directUrl: String,
-        fileName: String
+        fileName: String,
+        gameName: String = "",
+        region: String = "",
+        versionLabel: String = ""
     ): OperationResult {
         val normalizedSource = sourceUrl.trim()
         val normalizedDirect = directUrl.trim()
@@ -128,7 +131,10 @@ class CatalogManager(
         return saveRemotePkg(
             remote = remote,
             sourceUrl = normalizedSource,
-            fileName = normalizedFileName
+            fileName = normalizedFileName,
+            gameName = gameName,
+            region = region,
+            versionLabel = versionLabel
         )
     }
 
@@ -139,7 +145,10 @@ class CatalogManager(
     private fun saveRemotePkg(
         remote: RemotePkgReader.Result,
         sourceUrl: String,
-        fileName: String
+        fileName: String,
+        gameName: String = "",
+        region: String = "",
+        versionLabel: String = ""
     ): OperationResult {
 
         val items = loadItemsInternal()
@@ -171,6 +180,18 @@ class CatalogManager(
                 existing.fileName
             }
 
+            val finalVersionLabel = versionLabel.trim().ifBlank { existing.versionLabel }
+            val finalRegion = CatalogMetadataHelper.resolveRegion(
+                explicitRegion = region.trim().ifBlank { existing.region },
+                versionLabel = finalVersionLabel,
+                fileName = finalFileName,
+                contentId = remote.contentId
+            )
+            val finalGameName = CatalogMetadataHelper.resolveGameName(
+                explicitGameName = gameName.trim().ifBlank { existing.gameName },
+                title = existing.title.ifBlank { remote.title }
+            )
+
             val iconName = if (existing.iconFile.isNotBlank()) {
                 existing.iconFile
             } else {
@@ -192,7 +213,10 @@ class CatalogManager(
                     digest = remote.digest,
                     digestMatches = remote.digestMatches,
                     iconFile = iconName,
-                    urlUpdatedAt = if (urlChanged || existing.urlUpdatedAt <= 0L) nowMs else existing.urlUpdatedAt
+                    urlUpdatedAt = if (urlChanged || existing.urlUpdatedAt <= 0L) nowMs else existing.urlUpdatedAt,
+                    gameName = finalGameName,
+                    region = finalRegion,
+                    versionLabel = finalVersionLabel
                 )
 
             val updatedItems =
@@ -226,8 +250,20 @@ class CatalogManager(
                 itemType,
                 remote.version
             )
+        val trimmedFileName = fileName.trim()
+        val trimmedVersionLabel = versionLabel.trim()
+        val resolvedRegion = CatalogMetadataHelper.resolveRegion(
+            explicitRegion = region.trim(),
+            versionLabel = trimmedVersionLabel,
+            fileName = trimmedFileName,
+            contentId = remote.contentId
+        )
+        val resolvedGameName = CatalogMetadataHelper.resolveGameName(
+            explicitGameName = gameName.trim(),
+            title = remote.title
+        )
 
-        AppLogger.log("[CatalogManager] Criando novo registro: $formattedTitle (Novo Índice: $newIndex)")
+        AppLogger.log("[CatalogManager] Criando novo registro: $formattedTitle (Novo Índice: $newIndex | Jogo=$resolvedGameName | Região=$resolvedRegion)")
 
         val item =
             CatalogItem(
@@ -242,9 +278,12 @@ class CatalogManager(
                 digestMatches = remote.digestMatches,
                 url = remote.url,
                 sourceUrl = sourceUrl.trim(),
-                fileName = fileName.trim(),
+                fileName = trimmedFileName,
                 iconFile = iconFileName(newIndex),
-                urlUpdatedAt = System.currentTimeMillis()
+                urlUpdatedAt = System.currentTimeMillis(),
+                gameName = resolvedGameName,
+                region = resolvedRegion,
+                versionLabel = trimmedVersionLabel
             )
 
         saveIcon(newIndex, remote.icon)
@@ -535,6 +574,51 @@ class CatalogManager(
         }
     }
 
+    @Synchronized
+    fun clearCatalogForCleanRecrawl(): OperationResult {
+        return try {
+            val previousCount = loadItemsInternal().size
+
+            prefs.edit()
+                .putString(KEY_ITEMS, "[]")
+                .putInt(KEY_NEXT_INDEX, 1)
+                .apply()
+
+            memoryCache = emptyList()
+            iconCache.evictAll()
+
+            val iconsDir = File(context.filesDir, ICON_DIR)
+            var deletedIcons = 0
+            if (iconsDir.exists()) {
+                iconsDir.listFiles()?.forEach { file ->
+                    if (file.isFile && file.delete()) {
+                        deletedIcons++
+                    }
+                }
+            }
+
+            context.getSharedPreferences("GTSTORE_FORMIGUINHA_CRAWLER", Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .apply()
+
+            AppLogger.log(
+                "[CatalogManager] Catálogo zerado para captação limpa: $previousCount item(ns) e " +
+                    "$deletedIcons capa(s) removidos; índice reiniciado para 000001 e checkpoint limpo."
+            )
+            OperationResult(
+                true,
+                "Catálogo zerado ($previousCount itens e $deletedIcons capas removidos). Pronto para captação limpa!"
+            )
+        } catch (e: Exception) {
+            AppLogger.log("[CatalogManager] Erro ao zerar catálogo: ${e.message}")
+            OperationResult(
+                false,
+                "Erro ao zerar catálogo: ${e.message ?: e.javaClass.simpleName}"
+            )
+        }
+    }
+
     // ========================================================
     // CONSULTAS COM CACHE
     // ========================================================
@@ -660,10 +744,11 @@ class CatalogManager(
     }
 
     private fun classify(category: String): String {
-        return when (category.trim().lowercase()) {
-            "gd", "gda" -> PkgCatalogItem.TYPE_GAME
-            "gp", "gpe" -> PkgCatalogItem.TYPE_UPDATE
-            "ac" -> PkgCatalogItem.TYPE_DLC
+        val lower = category.trim().lowercase()
+        return when {
+            lower.startsWith("gd") -> PkgCatalogItem.TYPE_GAME
+            lower.startsWith("gp") -> PkgCatalogItem.TYPE_UPDATE
+            lower.startsWith("ac") -> PkgCatalogItem.TYPE_DLC
             else -> PkgCatalogItem.TYPE_OTHER
         }
     }
@@ -696,7 +781,10 @@ class CatalogManager(
                             sourceUrl = item.optString("sourceUrl"),
                             fileName = item.optString("fileName"),
                             iconFile = item.optString("iconFile"),
-                            urlUpdatedAt = item.optLong("urlUpdatedAt", 0L)
+                            urlUpdatedAt = item.optLong("urlUpdatedAt", 0L),
+                            gameName = item.optString("gameName", ""),
+                            region = item.optString("region", ""),
+                            versionLabel = item.optString("versionLabel", "")
                         )
                     )
                 }
@@ -725,6 +813,9 @@ class CatalogManager(
                     .put("fileName", item.fileName)
                     .put("iconFile", item.iconFile)
                     .put("urlUpdatedAt", item.urlUpdatedAt)
+                    .put("gameName", item.gameName)
+                    .put("region", item.region)
+                    .put("versionLabel", item.versionLabel)
             )
         }
         prefs.edit().putString(KEY_ITEMS, array.toString()).apply()

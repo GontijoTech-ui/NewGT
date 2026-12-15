@@ -225,6 +225,9 @@ object WorkerAdminClient {
                     put("catalogIndex", item.catalogIndex)
                     put("index", item.indexString)
                     put("title", item.title.trim())
+                    put("gameName", item.resolvedGameName())
+                    put("region", item.resolvedRegion())
+                    put("versionLabel", item.versionLabel.trim())
                     put("contentId", item.contentId.trim().uppercase(Locale.ROOT))
                     put("cusa", cusa)
                     put("category", item.category.trim().lowercase(Locale.ROOT))
@@ -243,8 +246,8 @@ object WorkerAdminClient {
             }
 
             val payload = JSONObject().apply {
-                put("mergeMode", "preserve_newer_urls")
-                put("preserveClientRenewals", true)
+                put("mergeMode", if (items.isEmpty()) "replace" else "preserve_newer_urls")
+                put("preserveClientRenewals", items.isNotEmpty())
                 put("generatedAt", System.currentTimeMillis())
                 put("packages", packagesObj)
             }

@@ -94,6 +94,7 @@ fun AgentScreen(
     val liveLogs by AppLogger.liveLines.collectAsState()
 
     var skipAlreadyCataloged by remember { mutableStateOf(true) }
+    var captureAllRegions by remember { mutableStateOf(AgentPreferences.isCaptureAllRegions(context)) }
     var customStartUrl by remember { mutableStateOf("") }
     var autoUpdateEnabled by remember { mutableStateOf(AgentPreferences.isEnabled(context)) }
     var forceUpdateAll by remember { mutableStateOf(AgentPreferences.isForceUpdateAll(context)) }
@@ -317,6 +318,31 @@ fun AgentScreen(
                         )
                         Text(
                             text = "Pular itens já catalogados",
+                            color = TextWhite,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = captureAllRegions,
+                            onCheckedChange = {
+                                captureAllRegions = it
+                                AgentPreferences.setCaptureAllRegions(context, it)
+                            },
+                            enabled = !isBusy,
+                            modifier = Modifier.testTag("capture_all_regions_checkbox"),
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = RedAccent,
+                                uncheckedColor = TextMuted,
+                                checkmarkColor = TextWhite
+                            )
+                        )
+                        Text(
+                            text = "Capturar todas as regiões (incl. JPN/ASIA)",
                             color = TextWhite,
                             fontSize = 12.sp
                         )

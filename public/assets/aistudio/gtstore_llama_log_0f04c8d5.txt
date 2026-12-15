@@ -1,0 +1,149 @@
+[2026-12-15 16:23:41.695] [Agent] [Atualizador] Iniciando verificação de 2080 item(ns) SuperPSX (modo=FORÇAR TODOS)...
+[2026-12-15 16:23:41.904] [Agent] [Atualizador] 2080 item(ns) para atualizar em 949 origem(ns) SuperPSX.
+[2026-12-15 16:23:41.919] [Agent] [Atualizador] (1/949) Abrindo origem: https://superpsx.com/dll-ps4gtav/ (2 item(ns))
+[2026-12-15 16:23:49.907] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Grand.Theft.Auto.V-CUSA00419-USA-Game-PS4-CyB1K.pkg
+[2026-12-15 16:23:54.066] [Agent] [Atualizador] ATUALIZADO Grand Theft Auto V: Link, página de origem e capa atualizados com sucesso para [GAME] Grand Theft Auto V.
+[2026-12-15 16:23:56.665] [Agent] [FALHA-REAL | ORIGEM_NAO_CORRESPONDIDA] [Atualizador] Não foi possível atualizar Grand Theft Auto V [UPDATE v13.37] via https://superpsx.com/dll-ps4gtav/.
+[2026-12-15 16:23:56.693] [Agent] [Atualizador] (2/949) Abrindo origem: https://superpsx.com/dll-ps4bb/ (5 item(ns))
+[2026-12-15 16:24:02.491] [Agent] [Filekeeper] Capturado via HTTP direto: [SPSX]-Bloodborne.Complete.Edition-CUSA00900-USA-Game-PS4.pkg
+[2026-12-15 16:24:05.841] [Agent] [Atualizador] ATUALIZADO Bloodborne™: Link, página de origem e capa atualizados com sucesso para [GAME] Bloodborne™.
+[2026-12-15 16:24:11.618] [Agent] [Filekeeper] Capturado via HTTP direto: [SPSX]-Bloodborne.Complete.Edition-CUSA00900-USA-Update-v1.09-PS4.pkg
+[2026-12-15 16:24:16.388] [Agent] [Atualizador] ATUALIZADO Bloodborne™ [UPDATE v01.09]: Link, página de origem e capa atualizados com sucesso para [UPDATE] Bloodborne™ [UPDATE v01.09].
+[2026-12-15 16:24:22.053] [Agent] [Mocha-Pasta] Abrindo pasta (https://mocha.my/share/NagxmLcqXffnjtCDQQTRVxuhfFEEs1tW) com origem=https://superpsx.com/dll-ps4bb/...
+[2026-12-15 16:24:22.982] [Agent] [Mocha-Pasta] (1/3) UP9000-CUSA00900_00-SPDLCMESSENGER00-A0000-V0100.pkg...
+[2026-12-15 16:24:22.998] [Agent] [Mocha-Pasta] Aguardando 5s antes do primeiro clique...
+[2026-12-15 16:24:28.024] [Agent] [Mocha-Pasta] Clique 1/3 (UP9000-CUSA00900_00-SPDLCMESSENGER00-A0000-V0100.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:24:29.558] [Agent] [Mocha-Pasta] Clique 2/3 (UP9000-CUSA00900_00-SPDLCMESSENGER00-A0000-V0100.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:24:31.092] [Agent] [Mocha-Pasta] Clique 3/3 (UP9000-CUSA00900_00-SPDLCMESSENGER00-A0000-V0100.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:24:36.900] [Agent] [Atualizador] ATUALIZADO Bloodborne  Messenger Yharnam Hat DLC: Link, página de origem e capa atualizados com sucesso para [DLC] Bloodborne  Messenger Yharnam Hat DLC.
+[2026-12-15 16:24:37.328] [Agent] [Mocha-Pasta] (2/3) UP9000-CUSA00900_00-SPDLCMESSENGER01-A0000-V0100.pkg...
+[2026-12-15 16:24:38.171] [Agent] [Mocha-Pasta] Clique (UP9000-CUSA00900_00-SPDLCMESSENGER01-A0000-V0100.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:24:44.130] [Agent] [Atualizador] ATUALIZADO Bloodborne  Messenger Top Hat DLC: Link, página de origem e capa atualizados com sucesso para [DLC] Bloodborne  Messenger Top Hat DLC.
+[2026-12-15 16:24:44.562] [Agent] [Mocha-Pasta] (3/3) UP9000-CUSA00900_00-SPEXPANSIONDLC03-A0000-V0100.pkg...
+[2026-12-15 16:24:44.998] [Agent] [Mocha-Pasta] Clique (UP9000-CUSA00900_00-SPEXPANSIONDLC03-A0000-V0100.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:24:49.465] [Agent] [Atualizador] ATUALIZADO Bloodborne The Old Hunters [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Bloodborne The Old Hunters [DLC].
+[2026-12-15 16:24:49.889] [Agent] [Atualizador] (3/949) Abrindo origem: https://superpsx.com/dll-gotdcps4/ (3 item(ns))
+[2026-12-15 16:24:52.834] [Agent] [Akirabox] #download-button focado; aguardando verificação Turnstile...
+[2026-12-15 16:24:54.541] [Agent] [Akirabox] Turnstile validado; gerando link de download...
+[2026-12-15 16:24:55.069] [Agent] [Akirabox] Link download-ready capturado em a#download.
+[2026-12-15 16:24:58.481] [Agent] [Atualizador] ATUALIZADO Ghost of Tsushima: Link, página de origem e capa atualizados com sucesso para [GAME] Ghost of Tsushima.
+[2026-12-15 16:24:59.469] [Agent] [Akirabox] #download-button focado; aguardando verificação Turnstile...
+[2026-12-15 16:25:00.999] [Agent] [Akirabox] Turnstile validado; gerando link de download...
+[2026-12-15 16:25:01.537] [Agent] [Akirabox] Link download-ready capturado em a#download.
+[2026-12-15 16:25:03.576] [Agent] [Atualizador] ATUALIZADO Ghost of Tsushima [UPDATE v02.18]: Link, página de origem e capa atualizados com sucesso para [UPDATE] Ghost of Tsushima [UPDATE v02.18].
+[2026-12-15 16:25:04.712] [Agent] [Akirabox] #download-button focado; aguardando verificação Turnstile...
+[2026-12-15 16:25:06.353] [Agent] [Akirabox] Turnstile validado; gerando link de download...
+[2026-12-15 16:25:06.875] [Agent] [Akirabox] Link download-ready capturado em a#download.
+[2026-12-15 16:25:08.641] [Agent] [Atualizador] ATUALIZADO Ghost of Tsushima - Director's Cut [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Ghost of Tsushima - Director's Cut [DLC].
+[2026-12-15 16:25:08.657] [Agent] [Atualizador] (4/949) Abrindo origem: https://superpsx.com/dll-ps4rdr/ (5 item(ns))
+[2026-12-15 16:25:15.720] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX.com]-Red.Dead.Redemption.2.CUSA03041-USA-Game-PS4-DUPLEX.pkg
+[2026-12-15 16:25:20.354] [Agent] [Atualizador] ATUALIZADO Red Dead Redemption 2: Link, página de origem e capa atualizados com sucesso para [GAME] Red Dead Redemption 2.
+[2026-12-15 16:25:27.204] [Agent] [FALHA-REAL | ERRO_CAPTURA] Nenhuma fonte retornou .pkg para Red Dead Redemption 2:  Pre-Order Bonuses [DLC]
+[2026-12-15 16:25:27.224] [Agent] [FALHA-REAL | ORIGEM_NAO_CORRESPONDIDA] [Atualizador] Não foi possível atualizar Red Dead Redemption 2 [UPDATE v01.32] via https://superpsx.com/dll-ps4rdr/.
+[2026-12-15 16:25:27.239] [Agent] [FALHA-REAL | ORIGEM_NAO_CORRESPONDIDA] [Atualizador] Não foi possível atualizar Red Dead Redemption 2:  Pre-Order Bonuses [DLC] via https://superpsx.com/dll-ps4rdr/.
+[2026-12-15 16:25:27.254] [Agent] [FALHA-REAL | ORIGEM_NAO_CORRESPONDIDA] [Atualizador] Não foi possível atualizar Red Dead Redemption 2:  Special Edition Content [DLC] via https://superpsx.com/dll-ps4rdr/.
+[2026-12-15 16:25:27.268] [Agent] [FALHA-REAL | ORIGEM_NAO_CORRESPONDIDA] [Atualizador] Não foi possível atualizar Red Dead Redemption 2 via https://superpsx.com/dll-ps4rdr/.
+[2026-12-15 16:25:27.283] [Agent] [Atualizador] (5/949) Abrindo origem: https://superpsx.com/dll-erps4/ (2 item(ns))
+[2026-12-15 16:25:33.335] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Elden.Ring-CUSA28863-USA-Game-High-Speed007-PS4.pkg
+[2026-12-15 16:25:36.879] [Agent] [Atualizador] ATUALIZADO ELDEN RING™: Link, página de origem e capa atualizados com sucesso para [GAME] ELDEN RING™.
+[2026-12-15 16:25:41.524] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Elden.Ring-CUSA28863-USA-Update 1.21 + All DLC Merged-High-Speed007-PS4.pkg
+[2026-12-15 16:25:44.340] [Agent] [Atualizador] ATUALIZADO ELDEN RING™ [UPDATE v01.21]: Link, página de origem e capa atualizados com sucesso para [UPDATE] ELDEN RING™ [UPDATE v01.21].
+[2026-12-15 16:25:44.366] [Agent] [Atualizador] (6/949) Abrindo origem: https://superpsx.com/dll-2005ps4/ (2 item(ns))
+[2026-12-15 16:25:51.254] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Resident.Evil.4.Remake.Gold.Edition-CUSA33387-USA-Game-PS4.pkg
+[2026-12-15 16:25:53.960] [Agent] [Atualizador] ATUALIZADO Resident Evil 4: Link, página de origem e capa atualizados com sucesso para [GAME] Resident Evil 4.
+[2026-12-15 16:25:59.548] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Resident.Evil.4.Remake.Gold.Edition-CUSA33387-USA-Update v1.11 (9.00+)-PS4.pkg
+[2026-12-15 16:26:00.370] [Agent] [FALHA-REAL | PKG_REDE_OU_SFO] [Atualizador] Falha ao atualizar Resident Evil 4 [UPDATE v01.11]: O link foi capturado, mas não foi possível reconhecer um PKG nele.
+[2026-12-15 16:26:00.397] [Agent] [FALHA-REAL | ORIGEM_NAO_CORRESPONDIDA] [Atualizador] Não foi possível atualizar Resident Evil 4 [UPDATE v01.11] via https://superpsx.com/dll-2005ps4/.
+[2026-12-15 16:26:00.411] [Agent] [Atualizador] (7/949) Abrindo origem: https://superpsx.com/dll-sf6ps4/ (5 item(ns))
+[2026-12-15 16:26:07.025] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Street.Fighter.60-CUSA31498-EUR-Game (v1.31)-PS4.pkg
+[2026-12-15 16:26:13.635] [Agent] [Atualizador] ATUALIZADO Street Fighter 6: Link, página de origem e capa atualizados com sucesso para [GAME] Street Fighter 6.
+[2026-12-15 16:26:18.402] [Agent] [Mocha-Pasta] Abrindo pasta (https://mocha.my/share/gPsaG_IFw88JdrCQ9WTQI0nOAk1kZV4u) com origem=https://superpsx.com/dll-sf6ps4/...
+[2026-12-15 16:26:19.024] [Agent] [Mocha-Pasta] (1/3) CUSA31498.Street.Fighter.6-Fighting.Ground-CyB1K.pkg...
+[2026-12-15 16:26:19.038] [Agent] [Mocha-Pasta] Aguardando 5s antes do primeiro clique...
+[2026-12-15 16:26:24.064] [Agent] [Mocha-Pasta] Clique 1/3 (CUSA31498.Street.Fighter.6-Fighting.Ground-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:26:25.595] [Agent] [Mocha-Pasta] Clique 2/3 (CUSA31498.Street.Fighter.6-Fighting.Ground-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:26:27.132] [Agent] [Mocha-Pasta] Clique 3/3 (CUSA31498.Street.Fighter.6-Fighting.Ground-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:26:33.911] [Agent] [Atualizador] ATUALIZADO Street Fighter 6 Fighting Ground [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Street Fighter 6 Fighting Ground [DLC].
+[2026-12-15 16:26:34.332] [Agent] [Mocha-Pasta] (2/3) CUSA31498.Street.Fighter.6-World.Tour-CyB1K.pkg...
+[2026-12-15 16:26:35.158] [Agent] [Mocha-Pasta] Clique (CUSA31498.Street.Fighter.6-World.Tour-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:26:41.083] [Agent] [Atualizador] ATUALIZADO Street Fighter 6 World Tour [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Street Fighter 6 World Tour [DLC].
+[2026-12-15 16:26:41.504] [Agent] [Mocha-Pasta] (3/3) CUSA31498.Street.Fighter.6-Year.2.Ultimate.Pass-CyB1K.pkg...
+[2026-12-15 16:26:41.943] [Agent] [Mocha-Pasta] Clique (CUSA31498.Street.Fighter.6-Year.2.Ultimate.Pass-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:26:45.972] [Agent] [Atualizador] ATUALIZADO Street Fighter 6 Year2 Ultimate Pass [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Street Fighter 6 Year2 Ultimate Pass [DLC].
+[2026-12-15 16:26:46.409] [Agent] [FALHA-REAL | ORIGEM_NAO_CORRESPONDIDA] [Atualizador] Não foi possível atualizar Street Fighter 6 [UPDATE v01.23] via https://superpsx.com/dll-sf6ps4/.
+[2026-12-15 16:26:46.429] [Agent] [Atualizador] (8/949) Abrindo origem: https://superpsx.com/dll-hglps4/ (9 item(ns))
+[2026-12-15 16:26:52.286] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Hogwarts.Legacy-CUSA12824-USA-Game (v1.06)(11.50+)-PS4.pkg
+[2026-12-15 16:26:55.695] [Agent] [Atualizador] ATUALIZADO Hogwarts Legacy: Link, página de origem e capa atualizados com sucesso para [GAME] Hogwarts Legacy.
+[2026-12-15 16:27:00.787] [Agent] [Filekeeper] Capturado via HTTP direto: [SuperPSX]-Hogwarts.Legacy-CUSA12824-USA-Game Info Fix-PS4.pkg
+[2026-12-15 16:27:03.926] [Agent] [Atualizador] ATUALIZADO Hogwarts Legacy [UPDATE v01.06]: Link, página de origem e capa atualizados com sucesso para [UPDATE] Hogwarts Legacy [UPDATE v01.06].
+[2026-12-15 16:27:06.734] [Agent] [Mocha-Pasta] Abrindo pasta (https://mocha.my/share/F35EJNwGZ_m_RdtvVFyRsNTAiNxEs9Y6) com origem=https://superpsx.com/dll-hglps4/...
+[2026-12-15 16:27:07.359] [Agent] [Mocha-Pasta] (1/7) Hogwarts.Legacy.Astronomer's.Hat.CUSA12824-Arczi-CyB1K.pkg...
+[2026-12-15 16:27:07.380] [Agent] [Mocha-Pasta] Aguardando 5s antes do primeiro clique...
+[2026-12-15 16:27:12.406] [Agent] [Mocha-Pasta] Clique 1/3 (Hogwarts.Legacy.Astronomer's.Hat.CUSA12824-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:27:13.940] [Agent] [Mocha-Pasta] Clique 2/3 (Hogwarts.Legacy.Astronomer's.Hat.CUSA12824-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:27:15.479] [Agent] [Mocha-Pasta] Clique 3/3 (Hogwarts.Legacy.Astronomer's.Hat.CUSA12824-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:27:23.312] [Agent] [Atualizador] ATUALIZADO Hogwarts Legacy: Astronomer's Hat [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Hogwarts Legacy: Astronomer's Hat [DLC].
+[2026-12-15 16:27:23.741] [Agent] [Mocha-Pasta] (2/7) Hogwarts.Legacy.Dark.Arts.Garrison.Hat.CUSA12824-Arczi-CyB1K.pkg...
+[2026-12-15 16:27:24.581] [Agent] [Mocha-Pasta] Clique (Hogwarts.Legacy.Dark.Arts.Garrison.Hat.CUSA12824-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:27:30.799] [Agent] [Atualizador] ATUALIZADO Hogwarts Legacy: Dark Arts Garrison Hat [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Hogwarts Legacy: Dark Arts Garrison Hat [DLC].
+[2026-12-15 16:27:31.221] [Agent] [Mocha-Pasta] (3/7) Hogwarts.Legacy.Dark.Arts.Pack.CUSA12824-Arczi-CyB1K.pkg...
+[2026-12-15 16:27:31.660] [Agent] [Mocha-Pasta] Clique (Hogwarts.Legacy.Dark.Arts.Pack.CUSA12824-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:27:35.605] [Agent] [Atualizador] ATUALIZADO Hogwarts Legacy: Dark Arts Pack [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Hogwarts Legacy: Dark Arts Pack [DLC].
+[2026-12-15 16:27:36.027] [Agent] [Mocha-Pasta] (4/7) Hogwarts.Legacy.Felix.Felicis.Potion.Recipe.CUSA12824-Arczi-CyB1K.pkg...
+[2026-12-15 16:27:36.458] [Agent] [Mocha-Pasta] Clique (Hogwarts.Legacy.Felix.Felicis.Potion.Recipe.CUSA12824-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:27:40.401] [Agent] [Atualizador] ATUALIZADO Hogwarts Legacy: Felix Felicis Potion Recipe [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Hogwarts Legacy: Felix Felicis Potion Recipe [DLC].
+[2026-12-15 16:27:40.819] [Agent] [Mocha-Pasta] (5/7) Hogwarts.Legacy.Haunted.Hogsmeade.Shop.Quest.CUSA12824-Arczi-CyB1K.pkg...
+[2026-12-15 16:27:41.253] [Agent] [Mocha-Pasta] Clique (Hogwarts.Legacy.Haunted.Hogsmeade.Shop.Quest.CUSA12824-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:27:46.152] [Agent] [Atualizador] ATUALIZADO Hogwarts Legacy: Haunted Hogsmeade Shop Quest [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Hogwarts Legacy: Haunted Hogsmeade Shop Quest [DLC].
+[2026-12-15 16:27:46.572] [Agent] [Mocha-Pasta] (6/7) Hogwarts.Legacy.Kelpie.Robe.CUSA12824-Arczi-CyB1K.pkg...
+[2026-12-15 16:27:47.007] [Agent] [Mocha-Pasta] Clique (Hogwarts.Legacy.Kelpie.Robe.CUSA12824-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:27:51.143] [Agent] [Atualizador] ATUALIZADO Hogwarts Legacy: Kelpie Robe [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Hogwarts Legacy: Kelpie Robe [DLC].
+[2026-12-15 16:27:51.563] [Agent] [Mocha-Pasta] (7/7) Hogwarts.Legacy.Onyx.Hippogriff.Mount.CUSA12824-Arczi-CyB1K.pkg...
+[2026-12-15 16:27:52.003] [Agent] [Mocha-Pasta] Clique (Hogwarts.Legacy.Onyx.Hippogriff.Mount.CUSA12824-Arczi-CyB1K.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:27:56.759] [Agent] [Atualizador] ATUALIZADO Hogwarts Legacy: Onyx Hippogriff Mount [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Hogwarts Legacy: Onyx Hippogriff Mount [DLC].
+[2026-12-15 16:27:57.187] [Agent] [Atualizador] (9/949) Abrindo origem: https://superpsx.com/dll-revps4/ (8 item(ns))
+[2026-12-15 16:28:00.383] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-15 16:28:05.414] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-15 16:28:06.941] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-15 16:28:08.473] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-15 16:28:10.994] [Agent] [Mocha] Clique extra (1/2): CLICKED_text
+[2026-12-15 16:28:14.594] [Agent] [Atualizador] ATUALIZADO Resident Evil Village: Link, página de origem e capa atualizados com sucesso para [GAME] Resident Evil Village.
+[2026-12-15 16:28:16.538] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-15 16:28:21.567] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-15 16:28:23.096] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-15 16:28:24.630] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-15 16:28:27.161] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-15 16:28:30.726] [Agent] [Atualizador] ATUALIZADO Resident Evil Village [UPDATE v01.13]: Link, página de origem e capa atualizados com sucesso para [UPDATE] Resident Evil Village [UPDATE v01.13].
+[2026-12-15 16:28:35.217] [Agent] [Mocha-Pasta] Abrindo pasta (https://mocha.my/share/YrZNw9Of0s0dW-bNZyXaTNHgK2WBD_E8) com origem=https://superpsx.com/dll-revps4/...
+[2026-12-15 16:28:36.143] [Agent] [Mocha-Pasta] (1/6) Extra Content Shop All Access Voucher (DLC) (CUSA18008) - DLC By Abo Hassan@6C72M.pkg...
+[2026-12-15 16:28:36.167] [Agent] [Mocha-Pasta] Aguardando 5s antes do primeiro clique...
+[2026-12-15 16:28:41.192] [Agent] [Mocha-Pasta] Clique 1/3 (Extra Content Shop All Access Voucher (DLC) (CUSA18008) - DLC By Abo Hassan@6C72M.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:28:42.723] [Agent] [Mocha-Pasta] Clique 2/3 (Extra Content Shop All Access Voucher (DLC) (CUSA18008) - DLC By Abo Hassan@6C72M.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:28:44.266] [Agent] [Mocha-Pasta] Clique 3/3 (Extra Content Shop All Access Voucher (DLC) (CUSA18008) - DLC By Abo Hassan@6C72M.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:28:51.152] [Agent] [Atualizador] ATUALIZADO Extra Content Shop All Access Voucher [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Extra Content Shop All Access Voucher [DLC].
+[2026-12-15 16:28:51.581] [Agent] [Mocha-Pasta] (2/6) Mr. Raccoon Weapon Parts (DLC) (CUSA18008) - DLC By Abo Hassan@6C72M.pkg...
+[2026-12-15 16:28:52.418] [Agent] [Mocha-Pasta] Clique (Mr. Raccoon Weapon Parts (DLC) (CUSA18008) - DLC By Abo Hassan@6C72M.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:28:58.647] [Agent] [Atualizador] ATUALIZADO Mr. Raccoon Weapon Parts [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Mr. Raccoon Weapon Parts [DLC].
+[2026-12-15 16:28:59.074] [Agent] [Mocha-Pasta] (3/6) Street Wolf Outfit (CUSA18008) -DLC By Abo Hassan@6C72M.pkg...
+[2026-12-15 16:28:59.503] [Agent] [Mocha-Pasta] Clique (Street Wolf Outfit (CUSA18008) -DLC By Abo Hassan@6C72M.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:29:04.035] [Agent] [Atualizador] ATUALIZADO Street Wolf Outfit: Link, página de origem e capa atualizados com sucesso para [GAME] Street Wolf Outfit.
+[2026-12-15 16:29:04.466] [Agent] [Mocha-Pasta] (4/6) Survival Resource Pack (DLC) (CUSA18008) - DLC By Abo Hassan@6C72M.pkg...
+[2026-12-15 16:29:04.897] [Agent] [Mocha-Pasta] Clique (Survival Resource Pack (DLC) (CUSA18008) - DLC By Abo Hassan@6C72M.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:29:09.996] [Agent] [Atualizador] ATUALIZADO Survival Resource Pack [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Survival Resource Pack [DLC].
+[2026-12-15 16:29:10.426] [Agent] [Mocha-Pasta] (5/6) Trauma Pack (DLC) (CUSA18008) - DLC By Abo Hassan@6C72M.pkg...
+[2026-12-15 16:29:10.859] [Agent] [Mocha-Pasta] Clique (Trauma Pack (DLC) (CUSA18008) - DLC By Abo Hassan@6C72M.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:29:14.807] [Agent] [Atualizador] ATUALIZADO Trauma Pack [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Trauma Pack [DLC].
+[2026-12-15 16:29:15.233] [Agent] [Mocha-Pasta] (6/6) Winters' Expansion (DLC) (CUSA18008) - DLC By Abo Hassan@6C72M.pkg...
+[2026-12-15 16:29:15.663] [Agent] [Mocha-Pasta] Clique (Winters' Expansion (DLC) (CUSA18008) - DLC By Abo Hassan@6C72M.pkg): CLICKED_FOLDER_ENTRY
+[2026-12-15 16:29:21.024] [Agent] [Atualizador] ATUALIZADO Winters' Expansion [DLC]: Link, página de origem e capa atualizados com sucesso para [DLC] Winters' Expansion [DLC].
+[2026-12-15 16:29:21.445] [Agent] [Atualizador] (10/949) Abrindo origem: https://superpsx.com/dll-ps4tekken7/ (2 item(ns))
+[2026-12-15 16:29:25.873] [Agent] [Mocha] Aguardando 5s antes de clicar...
+[2026-12-15 16:29:30.901] [Agent] [Mocha] Clique 1/3: CLICKED_download file
+[2026-12-15 16:29:32.428] [Agent] [Mocha] Clique 2/3: CLICKED_download file
+[2026-12-15 16:29:33.964] [Agent] [Mocha] Clique 3/3: CLICKED_download file
+[2026-12-15 16:29:36.585] [Agent] [Mocha] Clique extra (1/2): CLICKED_download file
+[2026-12-15 16:29:39.106] [Agent] [Mocha] Clique extra (2/2): CLICKED_text
+[2026-12-15 16:29:43.423] [Agent] [Atualizador] ATUALIZADO TEKKEN™7 [UPDATE v05.10]: Link, página de origem e capa atualizados com sucesso para [UPDATE] TEKKEN™7 [UPDATE v05.10].
+[2026-12-15 16:29:47.259] [Agent] [FALHA-REAL | ORIGEM_NAO_CORRESPONDIDA] [Atualizador] Não foi possível atualizar TEKKEN™7 via https://superpsx.com/dll-ps4tekken7/.
+[2026-12-15 16:29:47.279] [Agent] [Atualizador] (11/949) Abrindo origem: https://superpsx.com/dll-easfc25ps4/ (2 item(ns))
+[2026-12-15 16:29:55.105] [Agent] Atualização do catálogo cancelada pelo usuário.

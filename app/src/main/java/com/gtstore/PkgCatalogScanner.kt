@@ -134,10 +134,11 @@ object PkgCatalogScanner {
      * - ac: DLC / Add-on
      */
     fun classify(category: String): String {
-        return when (category.trim().lowercase()) {
-            "gd", "gda" -> PkgCatalogItem.TYPE_GAME
-            "gp", "gpe" -> PkgCatalogItem.TYPE_UPDATE
-            "ac" -> PkgCatalogItem.TYPE_DLC
+        val lower = category.trim().lowercase()
+        return when {
+            lower.startsWith("gd") -> PkgCatalogItem.TYPE_GAME
+            lower.startsWith("gp") -> PkgCatalogItem.TYPE_UPDATE
+            lower.startsWith("ac") -> PkgCatalogItem.TYPE_DLC
             else -> PkgCatalogItem.TYPE_OTHER
         }
     }

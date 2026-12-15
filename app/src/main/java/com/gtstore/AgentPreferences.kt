@@ -7,6 +7,7 @@ object AgentPreferences {
     private const val PREFS = "GTSTORE_AI_AGENT"
     private const val KEY_ENABLED = "agent_enabled"
     private const val KEY_FORCE_UPDATE_ALL = "force_update_all"
+    private const val KEY_CAPTURE_ALL_REGIONS = "capture_all_regions"
     private const val KEY_LAST_RUN = "last_run_at"
     private const val KEY_LAST_SUMMARY = "last_run_summary"
 
@@ -18,6 +19,11 @@ object AgentPreferences {
     fun isForceUpdateAll(context: Context): Boolean = prefs(context).getBoolean(KEY_FORCE_UPDATE_ALL, false)
     fun setForceUpdateAll(context: Context, forceAll: Boolean) {
         prefs(context).edit().putBoolean(KEY_FORCE_UPDATE_ALL, forceAll).apply()
+    }
+
+    fun isCaptureAllRegions(context: Context): Boolean = prefs(context).getBoolean(KEY_CAPTURE_ALL_REGIONS, true)
+    fun setCaptureAllRegions(context: Context, captureAll: Boolean) {
+        prefs(context).edit().putBoolean(KEY_CAPTURE_ALL_REGIONS, captureAll).apply()
     }
 
     fun saveRun(context: Context, summary: String) {

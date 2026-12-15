@@ -28,10 +28,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,6 +84,9 @@ fun SettingsScreen(
     var restaurandoIcones by remember { mutableStateOf(false) }
     var statusIcones by remember { mutableStateOf("") }
     var statusBackup by remember { mutableStateOf("") }
+    var showClearConfirmStep1 by remember { mutableStateOf(false) }
+    var showClearConfirmStep2 by remember { mutableStateOf(false) }
+    val agentUiState by com.gtstore.agent.FormiguinhaRunManager.state.collectAsState()
 
     fun verificarPermissaoArmazenamento(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -101,6 +108,104 @@ fun SettingsScreen(
                 context.startActivity(intent)
             }
         }
+    }
+
+    if (showClearConfirmStep1) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirmStep1 = false },
+            containerColor = CardBlack,
+            title = {
+                Text(
+                    text = "Zerar catálogo para captação limpa?",
+                    color = TextWhite,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Isso apagará TODOS os jogos cadastrados localmente, capas em cache, o ponto de retomada da Formiguinha e sincronizará o catálogo vazio com o Worker.\n\nRecomendamos usar 'EXPORTAR ZIP' antes de continuar.",
+                    color = TextMuted,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearConfirmStep1 = false
+                        showClearConfirmStep2 = true
+                    },
+                    modifier = Modifier.testTag("clear_catalog_step1_confirm")
+                ) {
+                    Text("CONTINUAR", color = RedLed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirmStep1 = false }) {
+                    Text("Cancelar", color = TextMuted)
+                }
+            }
+        )
+    }
+
+    if (showClearConfirmStep2) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirmStep2 = false },
+            containerColor = CardBlack,
+            title = {
+                Text(
+                    text = "Confirmação final",
+                    color = RedLed,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Tem certeza absoluta? O catálogo será zerado para uma nova varredura limpa (próximo índice #000001). Credenciais do Worker e exceções de domínio serão mantidas.",
+                    color = TextMuted,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearConfirmStep2 = false
+                        executandoBackup = true
+                        statusBackup = "Zerando catálogo local e checkpoint..."
+                        scope.launch {
+                            val resultMsg = withContext(Dispatchers.IO) {
+                                catalogManager.clearCatalogForCleanRecrawl()
+                                com.gtstore.agent.FormiguinhaRunManager.refreshCheckpoint(context)
+                                if (AdminSecurityStore.isWorkerConfigured(context)) {
+                                    val syncRes = WorkerAdminClient.publishCatalogAndPurge(
+                                        context = context,
+                                        items = emptyList(),
+                                        catalogManager = catalogManager
+                                    )
+                                    if (syncRes.success) {
+                                        "✓ Catálogo zerado localmente e limpo no Worker (${syncRes.message}). Pronto para captação limpa!"
+                                    } else {
+                                        "⚠ Catálogo local zerado, mas o Worker não confirmou limpeza: ${syncRes.message}"
+                                    }
+                                } else {
+                                    "✓ Catálogo local e checkpoint zerados! Pronto para captação limpa."
+                                }
+                            }
+                            executandoBackup = false
+                            statusBackup = resultMsg
+                            Toast.makeText(context, resultMsg, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    modifier = Modifier.testTag("clear_catalog_step2_confirm")
+                ) {
+                    Text("ZERAR TUDO AGORA", color = RedLed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirmStep2 = false }) {
+                    Text("Cancelar", color = TextMuted)
+                }
+            }
+        )
     }
 
     Box(
@@ -576,6 +681,33 @@ fun SettingsScreen(
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            color = BorderDark
+                        )
+
+                        OutlinedButton(
+                            onClick = { showClearConfirmStep1 = true },
+                            enabled = !executandoBackup && !restaurandoIcones && !workerBusy && !agentUiState.running,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("clear_catalog_button"),
+                            border = BorderStroke(1.dp, RedLed),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = if (agentUiState.running) {
+                                    "PARE A FORMIGUINHA P/ ZERAR CATÁLOGO"
+                                } else {
+                                    "ZERAR CATÁLOGO (CAPTAÇÃO LIMPA)"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = RedLed
                             )
                         }
                     }
