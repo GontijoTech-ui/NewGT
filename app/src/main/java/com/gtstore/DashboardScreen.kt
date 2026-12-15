@@ -29,7 +29,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,7 +70,6 @@ fun Dashboard(
     }
 
     var catalogCount by remember { mutableIntStateOf(0) }
-    var pendingOrdersCount by remember { mutableIntStateOf(OrderManager.listPendingOrders().size) }
     var autoUpdateEnabled by remember { mutableStateOf(AgentPreferences.isEnabled(context)) }
     val agentUiState by FormiguinhaRunManager.state.collectAsState()
 
@@ -80,19 +78,8 @@ fun Dashboard(
         autoUpdateEnabled = AgentPreferences.isEnabled(context)
     }
 
-    DisposableEffect(Unit) {
-        val listener = {
-            pendingOrdersCount = OrderManager.listPendingOrders().size
-        }
-        OrderManager.addListener(listener)
-        pendingOrdersCount = OrderManager.listPendingOrders().size
-        onDispose {
-            OrderManager.removeListener(listener)
-        }
-    }
-
     val automationLabel = when {
-        agentUiState.running -> "Formiguinha ativo"
+        agentUiState.running -> agentUiState.activeMode.ifBlank { "Formiguinha ativo" }
         autoUpdateEnabled -> "Ciclo 10h ativo"
         else -> "Em espera"
     }
@@ -207,25 +194,6 @@ fun Dashboard(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "PEDIDOS PS4",
-                                fontSize = 12.sp,
-                                color = TextMuted,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (pendingOrdersCount > 0) "$pendingOrdersCount pendente(s)" else "Nenhum pendente",
-                                fontSize = 12.sp,
-                                color = if (pendingOrdersCount > 0) GreenLed else TextMuted,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
                     }
                 }
             }
@@ -262,7 +230,6 @@ fun Dashboard(
                     RedMenuButton(
                         text = "ADMIN",
                         icon = Icons.Default.CheckCircle,
-                        badgeText = if (pendingOrdersCount > 0) pendingOrdersCount.toString() else null,
                         onClick = { onNavigate(GTStoreScreen.ADMIN) },
                         modifier = Modifier.testTag("menu_admin")
                     )

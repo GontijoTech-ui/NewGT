@@ -39,7 +39,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         AppLogger.init(this)
-        OrderManager.startListening()
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -47,7 +46,7 @@ class MainActivity : ComponentActivity() {
                 val catManager = CatalogManager(applicationContext)
                 val localItems = catManager.getAll()
                 if (localItems.isNotEmpty() && AdminSecurityStore.isWorkerConfigured(applicationContext)) {
-                    OrderManager.syncCatalogToWorker(localItems, catManager, applicationContext)
+                    WorkerAdminClient.publishCatalogAndPurge(applicationContext, localItems, catManager)
                 }
             } catch (_: Throwable) {
             }

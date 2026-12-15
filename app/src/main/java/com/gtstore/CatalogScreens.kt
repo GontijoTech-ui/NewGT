@@ -141,7 +141,7 @@ fun CatalogManagerScreen(
                                 fileName = captureResult.fileName
                             )
                             if (opResult.success) {
-                                val syncRes = OrderManager.syncCatalogToWorker(catalogManager.getAll(), catalogManager, context)
+                                val syncRes = WorkerAdminClient.publishCatalogAndPurge(context, catalogManager.getAll(), catalogManager)
                                 CatalogManager.OperationResult(
                                     success = true,
                                     message = if (syncRes.success) {
@@ -258,7 +258,7 @@ fun CatalogManagerScreen(
                                             try {
                                                 val opResult = catalogManager.registerOrUpdate(normalizedUrl)
                                                 if (opResult.success) {
-                                                    val syncRes = OrderManager.syncCatalogToWorker(catalogManager.getAll(), catalogManager, context)
+                                                    val syncRes = WorkerAdminClient.publishCatalogAndPurge(context, catalogManager.getAll(), catalogManager)
                                                     CatalogManager.OperationResult(
                                                         success = true,
                                                         message = if (syncRes.success) {
@@ -662,7 +662,7 @@ fun RegisteredCatalogScreen(
                                 fileName = captureResult.fileName
                             )
                             if (opResult.success) {
-                                val syncRes = OrderManager.syncCatalogToWorker(catalogManager.getAll(), catalogManager, context)
+                                val syncRes = WorkerAdminClient.publishCatalogAndPurge(context, catalogManager.getAll(), catalogManager)
                                 CatalogManager.OperationResult(
                                     success = true,
                                     message = if (syncRes.success) {
@@ -829,7 +829,7 @@ fun RegisteredCatalogScreen(
                                 val deleteResult = withContext(Dispatchers.IO) {
                                     val deletedLocal = catalogManager.deleteItem(item.catalogIndex)
                                     val synced = if (deletedLocal) {
-                                        OrderManager.syncCatalogToWorker(catalogManager.getAll(), catalogManager, context).success
+                                        WorkerAdminClient.publishCatalogAndPurge(context, catalogManager.getAll(), catalogManager).success
                                     } else {
                                         false
                                     }

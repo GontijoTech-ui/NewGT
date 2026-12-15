@@ -21,3 +21,6 @@ debug.keystore
 debug.keystore.base64
 *.jks
 *.keystore
+
+# Local environment secrets
+.env

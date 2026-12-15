@@ -2,11 +2,11 @@ package com.gtstore
 
 import android.content.Context
 
-/** Preferências persistentes do agente GTSTORE. */
+/** Preferências persistentes do agente Formiguinha (ciclo de atualização de 10h). */
 object AgentPreferences {
     private const val PREFS = "GTSTORE_AI_AGENT"
     private const val KEY_ENABLED = "agent_enabled"
-    private const val KEY_SOURCE_URL = "source_url"
+    private const val KEY_FORCE_UPDATE_ALL = "force_update_all"
     private const val KEY_LAST_RUN = "last_run_at"
     private const val KEY_LAST_SUMMARY = "last_run_summary"
 
@@ -15,9 +15,9 @@ object AgentPreferences {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
     }
 
-    fun sourceUrl(context: Context): String = prefs(context).getString(KEY_SOURCE_URL, "") ?: ""
-    fun setSourceUrl(context: Context, url: String) {
-        prefs(context).edit().putString(KEY_SOURCE_URL, url).apply()
+    fun isForceUpdateAll(context: Context): Boolean = prefs(context).getBoolean(KEY_FORCE_UPDATE_ALL, false)
+    fun setForceUpdateAll(context: Context, forceAll: Boolean) {
+        prefs(context).edit().putBoolean(KEY_FORCE_UPDATE_ALL, forceAll).apply()
     }
 
     fun saveRun(context: Context, summary: String) {

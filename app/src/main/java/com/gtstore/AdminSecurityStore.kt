@@ -16,8 +16,8 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * Armazena credenciais e parâmetros sensíveis do Admin utilizando
- * EncryptedSharedPreferences (Android Keystore AES-256).
- * Nenhuma chave X-Admin-Key é embutida no código do APK.
+ * EncryptedSharedPreferences (Android Keystore AES-256), com suporte
+ * a valores pré-injetados no build via BuildConfig para uso pessoal.
  */
 object AdminSecurityStore {
 
@@ -102,23 +102,34 @@ object AdminSecurityStore {
 
     fun getWorkerBaseUrl(context: Context): String {
         val saved = getSecurePrefs(context).getString(KEY_WORKER_BASE_URL, null)?.trim().orEmpty()
-        return saved.ifBlank { DEFAULT_WORKER_BASE_URL }
+        if (saved.isNotBlank()) return saved
+        val builtIn = normalizeWorkerBaseUrl(BuildConfig.GTSTORE_WORKER_URL)
+        return builtIn.ifBlank { DEFAULT_WORKER_BASE_URL }
     }
 
     fun getAdminApiKey(context: Context): String {
-        return getSecurePrefs(context).getString(KEY_ADMIN_API_KEY, "")?.trim().orEmpty()
+        val saved = getSecurePrefs(context).getString(KEY_ADMIN_API_KEY, "")?.trim().orEmpty()
+        return saved.ifBlank { BuildConfig.GTSTORE_ADMIN_KEY.trim() }
     }
 
     fun getCfAccessClientId(context: Context): String {
-        return getSecurePrefs(context).getString(KEY_CF_ACCESS_CLIENT_ID, "")?.trim().orEmpty()
+        val saved = getSecurePrefs(context).getString(KEY_CF_ACCESS_CLIENT_ID, "")?.trim().orEmpty()
+        return saved.ifBlank { BuildConfig.CF_ACCESS_CLIENT_ID.trim() }
     }
 
     fun getCfAccessClientSecret(context: Context): String {
-        return getSecurePrefs(context).getString(KEY_CF_ACCESS_CLIENT_SECRET, "")?.trim().orEmpty()
+        val saved = getSecurePrefs(context).getString(KEY_CF_ACCESS_CLIENT_SECRET, "")?.trim().orEmpty()
+        return saved.ifBlank { BuildConfig.CF_ACCESS_CLIENT_SECRET.trim() }
     }
 
     fun getTotpSecret(context: Context): String {
-        return getSecurePrefs(context).getString(KEY_TOTP_SECRET, "")?.trim().orEmpty()
+        val saved = getSecurePrefs(context).getString(KEY_TOTP_SECRET, "")?.trim().orEmpty()
+        return saved.ifBlank { BuildConfig.ADMIN_TOTP_SECRET.trim() }
+    }
+
+    fun isUsingBuiltInAdminKey(context: Context): Boolean {
+        val saved = getSecurePrefs(context).getString(KEY_ADMIN_API_KEY, "")?.trim().orEmpty()
+        return saved.isBlank() && BuildConfig.GTSTORE_ADMIN_KEY.trim().isNotBlank()
     }
 
     fun saveWorkerCredentials(

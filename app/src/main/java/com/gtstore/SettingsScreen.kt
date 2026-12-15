@@ -315,7 +315,7 @@ fun SettingsScreen(
                                 workerStatus = "Publicando catálogo e purgando cache..."
                                 scope.launch {
                                     val res = withContext(Dispatchers.IO) {
-                                        OrderManager.syncCatalogToWorker(catalogManager.getAll(), catalogManager, context)
+                                        WorkerAdminClient.publishCatalogAndPurge(context, catalogManager.getAll(), catalogManager)
                                     }
                                     workerBusy = false
                                     workerStatus = (if (res.success) "✓ " else "✕ ") + res.message
@@ -438,7 +438,7 @@ fun SettingsScreen(
                         )
 
                         Text(
-                            text = "Exporte jogos, capas e receitas do Formiguinha num único arquivo ZIP para Download/logs/gtstore_complete_backup.zip.",
+                            text = "Exporte jogos e capas num único arquivo ZIP para Download/logs/gtstore_complete_backup.zip.",
                             color = TextMuted,
                             fontSize = 12.sp
                         )
@@ -491,10 +491,10 @@ fun SettingsScreen(
                                                 return@withContext restoreMessage to null
                                             }
 
-                                            val syncRes = OrderManager.syncCatalogToWorker(
+                                            val syncRes = WorkerAdminClient.publishCatalogAndPurge(
+                                                context,
                                                 catalogManager.getAll(),
-                                                catalogManager,
-                                                context
+                                                catalogManager
                                             )
                                             restoreMessage to syncRes
                                         }

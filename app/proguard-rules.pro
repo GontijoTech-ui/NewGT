@@ -1,10 +1,19 @@
 # GTSTORE Admin R8 / ProGuard Rules
 
 # Preserve entry points and WorkManager workers
--keep public class com.gtstore.CatalogLinkAuditWorker { *; }
+-keep public class com.gtstore.agent.FormiguinhaCatalogUpdateWorker { *; }
 -keep public class com.gtstore.agent.FormiguinhaForegroundService { *; }
 -keep public class com.gtstore.GTStoreApplication { *; }
 -keep public class com.gtstore.MainActivity { *; }
+-keep class com.gtstore.BuildConfig { *; }
+
+# Preserve annotations, generics & WebView JavascriptInterface methods
+-keepattributes Signature
+-keepattributes *Annotation*
+-keepattributes JavascriptInterface
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
 
 # Keep Tink / EncryptedSharedPreferences cryptographic primitives
 -keep class com.google.crypto.tink.** { *; }
@@ -17,14 +26,6 @@
 -dontwarn fi.iki.elonen.**
 -keep class org.jsoup.** { *; }
 -dontwarn org.jsoup.**
-
-# Firebase Realtime Database (used for PS4 order queue when google-services.json is provided)
--keepattributes Signature
--keepattributes *Annotation*
--keepclassmembers class com.gtstore.Order { *; }
--keepclassmembers enum com.gtstore.OrderStatus { *; }
--dontwarn com.google.firebase.**
--dontwarn com.google.android.gms.**
 
 # OkHttp & Okio (TLS / CertificatePinner)
 -dontwarn okhttp3.**

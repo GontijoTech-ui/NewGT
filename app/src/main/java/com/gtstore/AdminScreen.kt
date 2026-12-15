@@ -43,7 +43,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,15 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private enum class AdminTab {
-    ORDERS,
-    LICENSES
-}
 
 private enum class LicenseFilter(val label: String) {
     ALL("Todas"),
@@ -87,7 +79,6 @@ fun AdminScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val catalogManager = remember(context) { CatalogManager(context) }
 
     val tamperDetected = remember { AdminSecurityStore.isDebugTamperDetected(context) }
     if (tamperDetected) {
@@ -171,9 +162,6 @@ fun AdminScreen(
         return
     }
 
-    var activeTab by remember { mutableStateOf(AdminTab.ORDERS) }
-    var pendingOrders by remember { mutableStateOf(OrderManager.listPendingOrders()) }
-
     var workerConfigured by remember { mutableStateOf(AdminSecurityStore.isWorkerConfigured(context)) }
     var showCredentialsDialog by remember { mutableStateOf(false) }
 
@@ -215,30 +203,8 @@ fun AdminScreen(
         }
     }
 
-    DisposableEffect(Unit) {
-        val listener = {
-            pendingOrders = OrderManager.listPendingOrders()
-        }
-        OrderManager.addListener(listener)
-        pendingOrders = OrderManager.listPendingOrders()
-
-        onDispose {
-            OrderManager.removeListener(listener)
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        while (isActive) {
-            val freshList = OrderManager.listPendingOrders()
-            if (freshList.size != pendingOrders.size || freshList != pendingOrders) {
-                pendingOrders = freshList
-            }
-            delay(1000)
-        }
-    }
-
-    LaunchedEffect(activeTab, workerConfigured) {
-        if (activeTab == AdminTab.LICENSES && workerConfigured) {
+    LaunchedEffect(workerConfigured) {
+        if (workerConfigured) {
             refreshLicenses()
         }
     }
@@ -250,7 +216,7 @@ fun AdminScreen(
             onSaved = {
                 showCredentialsDialog = false
                 workerConfigured = AdminSecurityStore.isWorkerConfigured(context)
-                if (workerConfigured && activeTab == AdminTab.LICENSES) {
+                if (workerConfigured) {
                     refreshLicenses()
                 }
             }
@@ -386,257 +352,14 @@ fun AdminScreen(
             item {
                 GTStoreScreenHeader(
                     title = "ADMIN — GTSTORE",
-                    subtitle = "Pedidos PS4, Licenças & Worker",
+                    subtitle = "Licenças & Worker (${licenses.size} registradas)",
                     onBack = onBack
                 )
             }
 
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AdminTabButton(
-                        text = "PEDIDOS PS4",
-                        badge = if (pendingOrders.isNotEmpty()) pendingOrders.size.toString() else null,
-                        selected = activeTab == AdminTab.ORDERS,
-                        onClick = { activeTab = AdminTab.ORDERS },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("admin_tab_orders")
-                    )
-
-                    AdminTabButton(
-                        text = "LICENÇAS",
-                        badge = if (licenses.isNotEmpty()) licenses.size.toString() else null,
-                        selected = activeTab == AdminTab.LICENSES,
-                        onClick = { activeTab = AdminTab.LICENSES },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("admin_tab_licenses")
-                    )
-                }
-            }
-
-            if (activeTab == AdminTab.ORDERS) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = CardBlack),
-                        border = BorderStroke(1.dp, BorderDark),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(if (pendingOrders.isNotEmpty()) GreenLed else RedLed)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (pendingOrders.isNotEmpty()) "PEDIDOS PENDENTES" else "NENHUMA SOLICITAÇÃO",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (pendingOrders.isNotEmpty()) GreenLed else TextMuted
-                                )
-                            }
-
-                            Text(
-                                text = "Carrinhos aguardando liberação: ${pendingOrders.size}",
-                                color = TextWhite,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-
-                            Text(
-                                text = "Ao aprovar, o cliente recebe a liberação imediata no navegador.",
-                                color = TextMuted,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-
-                if (pendingOrders.isEmpty()) {
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = CardBlack),
-                            border = BorderStroke(1.dp, BorderDark),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                text = "Aguardando solicitações de liberação vindas da loja...",
-                                modifier = Modifier.padding(20.dp),
-                                color = TextMuted,
-                                fontSize = 15.sp
-                            )
-                        }
-                    }
-                } else {
-                    items(
-                        items = pendingOrders,
-                        key = { it.id }
-                    ) { order ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = CardBlack),
-                            border = BorderStroke(1.dp, Color(0xFF1E293B)),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "PEDIDO #${order.id.takeLast(8).uppercase()}",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = TextWhite
-                                        )
-                                        Text(
-                                            text = "${order.items.size} jogo(s) solicitado(s)",
-                                            fontSize = 11.sp,
-                                            color = TextMuted
-                                        )
-                                    }
-
-                                    Surface(
-                                        color = Color(0xFF0F172A),
-                                        shape = RoundedCornerShape(6.dp),
-                                        border = BorderStroke(1.dp, Color(0xFF1E3A8A))
-                                    ) {
-                                        Text(
-                                            text = "PS4: ${if (order.targetPs4Ip.isNotBlank()) order.targetPs4Ip else "N/D"}",
-                                            color = Color(0xFF60A5FA),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(Color(0xFF111111), RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    order.items.forEachIndexed { idx, itemKey ->
-                                        val catalogItem = catalogManager.getByIndex(itemKey.toIntOrNull() ?: -1)
-                                            ?: catalogManager.getByContentId(itemKey)
-                                        val itemTitle = catalogItem?.title ?: itemKey
-
-                                        Text(
-                                            text = "${idx + 1}. $itemTitle",
-                                            color = Color(0xFFE2E8F0),
-                                            fontSize = 12.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            OrderManager.updateStatus(order.id, OrderStatus.APPROVED)
-                                            pendingOrders = OrderManager.listPendingOrders()
-                                            Toast.makeText(context, "Pedido #${order.id} APROVADO!", Toast.LENGTH_SHORT).show()
-                                        },
-                                        modifier = Modifier
-                                            .weight(1.1f)
-                                            .height(48.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = GreenLed),
-                                        shape = RoundedCornerShape(6.dp),
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                    ) {
-                                        Text(
-                                            text = "APROVAR",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp,
-                                            color = Color.Black
-                                        )
-                                    }
-
-                                    Button(
-                                        onClick = {
-                                            OrderManager.updateStatus(order.id, OrderStatus.REJECTED)
-                                            pendingOrders = OrderManager.listPendingOrders()
-                                            Toast.makeText(context, "Pedido #${order.id} RECUSADO.", Toast.LENGTH_SHORT).show()
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF262626)),
-                                        shape = RoundedCornerShape(6.dp),
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                    ) {
-                                        Text(
-                                            text = "RECUSAR",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp,
-                                            color = TextWhite
-                                        )
-                                    }
-
-                                    Button(
-                                        onClick = {
-                                            val gamesFormatted = order.items.mapIndexed { idx, key ->
-                                                val catalogItem = catalogManager.getByIndex(key.toIntOrNull() ?: -1)
-                                                    ?: catalogManager.getByContentId(key)
-                                                "${idx + 1}. ${catalogItem?.title ?: key}"
-                                            }.joinToString("\n")
-
-                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(
-                                                    Intent.EXTRA_TEXT,
-                                                    "Olá! O seu pedido *#${order.id}* foi liberado!\n\n*Jogos Liberados:*\n$gamesFormatted\n\n⚠️ Já pode concluir a instalação na sua consola."
-                                                )
-                                            }
-                                            context.startActivity(
-                                                Intent.createChooser(sendIntent, "Notificar Cliente")
-                                            )
-                                        },
-                                        modifier = Modifier
-                                            .weight(1.1f)
-                                            .height(48.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = RedAccent),
-                                        shape = RoundedCornerShape(6.dp),
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                                    ) {
-                                        Text(
-                                            text = "WHATSAPP",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp,
-                                            color = TextWhite
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                // ======================================================
-                // ABA DE LICENÇAS (WORKER CLOUDFLARE + X-ADMIN-KEY)
-                // ======================================================
+            // ======================================================
+            // LICENÇAS (WORKER CLOUDFLARE + X-ADMIN-KEY)
+            // ======================================================
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -686,7 +409,7 @@ fun AdminScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "X-Admin-Key (Keystore): ${AdminSecurityStore.maskKey(AdminSecurityStore.getAdminApiKey(context))}",
+                                    text = "X-Admin-Key (${if (AdminSecurityStore.isUsingBuiltInAdminKey(context)) "APK Build" else "Keystore"}): ${AdminSecurityStore.maskKey(AdminSecurityStore.getAdminApiKey(context))}",
                                     color = Color(0xFF94A3B8),
                                     fontSize = 11.sp
                                 )
@@ -1024,7 +747,6 @@ fun AdminScreen(
                         )
                     }
                 }
-            }
 
             item {
                 Button(
@@ -1038,49 +760,6 @@ fun AdminScreen(
                     Text("VOLTAR", color = TextWhite)
                 }
                 Spacer(modifier = Modifier.height(16.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdminTabButton(
-    text: String,
-    badge: String?,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Button(
-        onClick = onClick,
-        modifier = modifier.height(48.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (selected) RedAccent else Color(0xFF161616),
-            contentColor = TextWhite
-        ),
-        shape = RoundedCornerShape(8.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-    ) {
-        Text(
-            text = text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (!badge.isNullOrBlank()) {
-            Spacer(modifier = Modifier.width(6.dp))
-            Box(
-                modifier = Modifier
-                    .background(Color(0x44000000), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = badge,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextWhite
-                )
             }
         }
     }
@@ -1337,7 +1016,7 @@ private fun AdminPinGate(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Digite o PIN administrativo local para acessar pedidos e licenças.",
+                    text = "Digite o PIN administrativo local para acessar as licenças.",
                     color = TextMuted,
                     fontSize = 12.sp
                 )

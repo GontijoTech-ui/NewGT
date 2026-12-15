@@ -4,8 +4,33 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-if (file("google-services.json").exists()) {
-    apply(plugin = "com.google.gms.google-services")
+fun readBuildEnvOrDotEnv(key: String): String {
+    val envVal = System.getenv(key)?.trim().orEmpty()
+    if (envVal.isNotEmpty()) return envVal
+    val dotEnvFile = rootProject.file(".env")
+    if (dotEnvFile.exists()) {
+        for (rawLine in dotEnvFile.readLines()) {
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            val eqIdx = line.indexOf('=')
+            if (eqIdx <= 0) continue
+            val k = line.substring(0, eqIdx).trim()
+            if (k == key) {
+                return line.substring(eqIdx + 1).trim()
+                    .removeSurrounding("\"")
+                    .removeSurrounding("'")
+            }
+        }
+    }
+    return ""
+}
+
+fun escapeBuildConfigString(value: String): String {
+    return value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "")
+        .replace("\r", "")
 }
 
 android {
@@ -18,6 +43,32 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+
+        buildConfigField(
+            "String",
+            "GTSTORE_ADMIN_KEY",
+            "\"${escapeBuildConfigString(readBuildEnvOrDotEnv("GTSTORE_ADMIN_KEY"))}\""
+        )
+        buildConfigField(
+            "String",
+            "GTSTORE_WORKER_URL",
+            "\"${escapeBuildConfigString(readBuildEnvOrDotEnv("GTSTORE_WORKER_URL"))}\""
+        )
+        buildConfigField(
+            "String",
+            "CF_ACCESS_CLIENT_ID",
+            "\"${escapeBuildConfigString(readBuildEnvOrDotEnv("CF_ACCESS_CLIENT_ID"))}\""
+        )
+        buildConfigField(
+            "String",
+            "CF_ACCESS_CLIENT_SECRET",
+            "\"${escapeBuildConfigString(readBuildEnvOrDotEnv("CF_ACCESS_CLIENT_SECRET"))}\""
+        )
+        buildConfigField(
+            "String",
+            "ADMIN_TOTP_SECRET",
+            "\"${escapeBuildConfigString(readBuildEnvOrDotEnv("ADMIN_TOTP_SECRET"))}\""
+        )
     }
 
     signingConfigs {
@@ -58,6 +109,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -105,10 +157,6 @@ dependencies {
     // Agendamento persistente das verificações do agente (intervalo configurado: 10h)
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("org.jsoup:jsoup:1.18.3")
-
-    // Firebase (Gerenciado via BoM)
-    implementation(platform("com.google.firebase:firebase-bom:33.4.0"))
-    implementation("com.google.firebase:firebase-database")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

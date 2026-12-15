@@ -81,22 +81,16 @@ jobs:
             fi
           fi
 
-      - name: Prepare google-services.json
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          fi
-          if [ ! -f app/google-services.json ]; then
-            echo "ERROR: app/google-services.json is missing. Commit app/google-services.json or set the GOOGLE_SERVICES_JSON Actions secret."
-            exit 1
-          fi
-
       - name: Grant execute permission for Gradle
         run: chmod +x gradlew
 
       - name: Build Debug APK
+        env:
+          GTSTORE_ADMIN_KEY: ${{ secrets.GTSTORE_ADMIN_KEY }}
+          GTSTORE_WORKER_URL: ${{ secrets.GTSTORE_WORKER_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          ADMIN_TOTP_SECRET: ${{ secrets.ADMIN_TOTP_SECRET }}
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK artifact

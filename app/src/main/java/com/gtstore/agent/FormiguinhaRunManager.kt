@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import com.gtstore.AgentPreferences
 import com.gtstore.AppLogger
 import com.gtstore.CatalogManager
 import kotlinx.coroutines.CancellationException
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -44,6 +46,7 @@ object FormiguinhaRunManager {
     private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val callbacksRegistered = AtomicBoolean(false)
+    private val executionMutex = Mutex()
 
     @Volatile
     private var currentActivityRef: WeakReference<Activity>? = null
@@ -59,6 +62,8 @@ object FormiguinhaRunManager {
 
     private val _state = MutableStateFlow(FormiguinhaUiState())
     val state: StateFlow<FormiguinhaUiState> = _state.asStateFlow()
+
+    fun isRunning(): Boolean = _state.value.running
 
     fun ensureInitialized(context: Context) {
         val appCtx = context.applicationContext
@@ -213,14 +218,43 @@ object FormiguinhaRunManager {
             .onFailure { runCatching { AppLogger.log("[Agent] $line") } }
     }
 
-    @Synchronized
+    private fun buildCrawler(
+        appCtx: Context,
+        notificationPrefix: String,
+        updateForegroundService: Boolean
+    ): FormiguinhaCatalogCrawler {
+        val catalogManager = CatalogManager(appCtx)
+        return FormiguinhaCatalogCrawler(
+            appContext = appCtx,
+            catalogManager = catalogManager,
+            hostContainerProvider = { acquireWebHost() },
+            onProgress = { p ->
+                _state.update { it.copy(progress = p) }
+                if (updateForegroundService) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastNotificationUpdateMs >= NOTIF_UPDATE_INTERVAL_MS) {
+                        lastNotificationUpdateMs = now
+                        val game = p.currentGameTitle.ifBlank { "Processando..." }
+                        val stage = p.currentStageLabel.ifBlank { "-" }
+                        FormiguinhaForegroundService.update(
+                            appCtx,
+                            "$notificationPrefix · ${p.postIndexOnPage}/${p.totalPostsOnPage.coerceAtLeast(1)} · PKGs=${p.capturedPkgs}",
+                            "$game\n$stage"
+                        )
+                    }
+                }
+            },
+            onLog = { line -> appendLog(appCtx, line) }
+        )
+    }
+
     fun startFormiguinhaCrawl(
         context: Context,
         restartFromBeginning: Boolean,
         skipAlreadyCataloged: Boolean,
         customStartUrl: String? = null
     ) {
-        if (_state.value.running) return
+        if (!executionMutex.tryLock()) return
         val appCtx = context.applicationContext
         val cleanedCustomUrl = customStartUrl?.trim()?.takeIf { it.isNotBlank() }
         ensureInitialized(context)
@@ -240,26 +274,10 @@ object FormiguinhaRunManager {
             if (cleanedCustomUrl != null) "Iniciando varredura em URL manual..." else "Iniciando varredura em segundo plano..."
         )
 
-        val catalogManager = CatalogManager(appCtx)
-        val crawler = FormiguinhaCatalogCrawler(
-            appContext = appCtx,
-            catalogManager = catalogManager,
-            hostContainerProvider = { acquireWebHost() },
-            onProgress = { p ->
-                _state.update { it.copy(progress = p) }
-                val now = System.currentTimeMillis()
-                if (now - lastNotificationUpdateMs >= NOTIF_UPDATE_INTERVAL_MS) {
-                    lastNotificationUpdateMs = now
-                    val game = p.currentGameTitle.ifBlank { "Carregando página..." }
-                    val stage = p.currentStageLabel.ifBlank { "-" }
-                    FormiguinhaForegroundService.update(
-                        appCtx,
-                        "Formiguinha · Pág. ${p.pageNumber} (${p.postIndexOnPage}/${p.totalPostsOnPage}) · PKGs=${p.capturedPkgs}",
-                        "$game\n$stage"
-                    )
-                }
-            },
-            onLog = { line -> appendLog(appCtx, line) }
+        val crawler = buildCrawler(
+            appCtx = appCtx,
+            notificationPrefix = "Formiguinha · Varredura",
+            updateForegroundService = true
         )
 
         currentJob = managerScope.launch {
@@ -284,7 +302,99 @@ object FormiguinhaRunManager {
                 }
                 currentJob = null
                 FormiguinhaForegroundService.stop(appCtx)
+                executionMutex.unlock()
             }
+        }
+    }
+
+    fun startCatalogUpdate(
+        context: Context,
+        forceAll: Boolean
+    ) {
+        if (!executionMutex.tryLock()) return
+        val appCtx = context.applicationContext
+        ensureInitialized(context)
+        AgentPreferences.setForceUpdateAll(appCtx, forceAll)
+
+        val modeTitle = if (forceAll) "Atualizador SuperPSX (Forçar Todos)" else "Atualizador SuperPSX"
+        _state.update {
+            it.copy(
+                running = true,
+                activeMode = modeTitle,
+                progress = null
+            )
+        }
+
+        FormiguinhaForegroundService.start(
+            appCtx,
+            "Formiguinha · Atualizador",
+            if (forceAll) "Revalidando todos os links SuperPSX..." else "Verificando links expirados no catálogo..."
+        )
+
+        val crawler = buildCrawler(
+            appCtx = appCtx,
+            notificationPrefix = "Formiguinha · Atualizador",
+            updateForegroundService = true
+        )
+
+        currentJob = managerScope.launch {
+            try {
+                crawler.updateCatalogFromSuperPsx(forceAll = forceAll)
+            } catch (e: CancellationException) {
+                appendLog(appCtx, "Atualização do catálogo cancelada pelo usuário.")
+                throw e
+            } catch (e: Exception) {
+                appendLog(appCtx, "Erro na atualização do catálogo: ${e.message ?: "falha inesperada"}")
+            } finally {
+                _state.update {
+                    it.copy(
+                        running = false,
+                        activeMode = ""
+                    )
+                }
+                currentJob = null
+                FormiguinhaForegroundService.stop(appCtx)
+                executionMutex.unlock()
+            }
+        }
+    }
+
+    suspend fun runScheduledCatalogUpdate(
+        context: Context,
+        forceAll: Boolean
+    ): FormiguinhaCatalogCrawler.FormiguinhaProgress? {
+        if (!executionMutex.tryLock()) {
+            appendLog(context.applicationContext, "[Atualizador 10h] Formiguinha já está em execução; pulando disparo duplicado.")
+            return null
+        }
+
+        val appCtx = context.applicationContext
+        ensureInitialized(appCtx)
+
+        _state.update {
+            it.copy(
+                running = true,
+                activeMode = "Ciclo 10h (SuperPSX)",
+                progress = null
+            )
+        }
+
+        val crawler = buildCrawler(
+            appCtx = appCtx,
+            notificationPrefix = "Formiguinha · Ciclo 10h",
+            updateForegroundService = false
+        )
+
+        return try {
+            crawler.updateCatalogFromSuperPsx(forceAll = forceAll)
+        } finally {
+            _state.update {
+                it.copy(
+                    running = false,
+                    activeMode = ""
+                )
+            }
+            executionMutex.unlock()
         }
     }
 

@@ -8,51 +8,52 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.gtstore.agent.FormiguinhaCatalogUpdateWorker
 import java.util.concurrent.TimeUnit
 
 /**
- * Executa a varredura imediatamente ao ativar e só agenda a próxima execução
- * após o término do ciclo atual.
+ * Gerencia o ciclo automático de 10h do Atualizador Formiguinha
+ * usando as origens superpsx.com já cadastradas no catálogo.
  */
 object AgentScheduler {
     const val UNIQUE_WORK_NAME = "gtstore_homebrew_catalog_agent"
     private const val NEXT_WORK_NAME = "${UNIQUE_WORK_NAME}_next"
-    const val KEY_SOURCE_URL = "source_url"
+    const val KEY_FORCE_ALL = "force_all"
     private const val INTERVAL_HOURS = 10L
 
-    fun enable(context: Context, sourceUrl: String) {
-        val normalized = normalizeInputUrl(sourceUrl)
-        require(normalized.startsWith("https://") || normalized.startsWith("http://")) {
-            "Endereço inválido"
-        }
-
-        AgentPreferences.setSourceUrl(context, normalized)
+    fun enableAutoCycle(
+        context: Context,
+        forceAll: Boolean = AgentPreferences.isForceUpdateAll(context),
+        runImmediately: Boolean = true
+    ) {
+        AgentPreferences.setForceUpdateAll(context, forceAll)
         AgentPreferences.setEnabled(context, true)
-        AppLogger.log("[GTSTORE AI] Atualização de links iniciada ($normalized).")
+        AppLogger.log("[Formiguinha Atualizador] Ciclo automático de 10h ativado (forceAll=$forceAll).")
 
         val manager = WorkManager.getInstance(context)
         manager.cancelUniqueWork(NEXT_WORK_NAME)
 
-        enqueueImmediateScan(context, normalized, replaceRunning = false)
+        if (runImmediately) {
+            enqueueImmediateUpdate(context, forceAll, replaceRunning = false)
+        } else {
+            scheduleNextScan(context)
+        }
     }
 
-    fun enqueueImmediateScan(
+    fun enqueueImmediateUpdate(
         context: Context,
-        sourceUrl: String,
+        forceAll: Boolean = AgentPreferences.isForceUpdateAll(context),
         replaceRunning: Boolean = false
     ) {
-        val normalized = normalizeInputUrl(sourceUrl)
-        if (!normalized.startsWith("https://") && !normalized.startsWith("http://")) return
-
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
 
         val input = Data.Builder()
-            .putString(KEY_SOURCE_URL, normalized)
+            .putBoolean(KEY_FORCE_ALL, forceAll)
             .build()
 
-        val immediateWork = OneTimeWorkRequestBuilder<CatalogLinkAuditWorker>()
+        val immediateWork = OneTimeWorkRequestBuilder<FormiguinhaCatalogUpdateWorker>()
             .setConstraints(constraints)
             .setInputData(input)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
@@ -71,21 +72,19 @@ object AgentScheduler {
         )
     }
 
-    fun scheduleNextScan(context: Context, sourceUrl: String? = null) {
+    fun scheduleNextScan(context: Context) {
         if (!AgentPreferences.isEnabled(context)) return
 
-        val targetUrl = normalizeInputUrl(sourceUrl ?: AgentPreferences.sourceUrl(context))
-        if (!targetUrl.startsWith("https://") && !targetUrl.startsWith("http://")) return
-
+        val forceAll = AgentPreferences.isForceUpdateAll(context)
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
 
         val input = Data.Builder()
-            .putString(KEY_SOURCE_URL, targetUrl)
+            .putBoolean(KEY_FORCE_ALL, forceAll)
             .build()
 
-        val nextWork = OneTimeWorkRequestBuilder<CatalogLinkAuditWorker>()
+        val nextWork = OneTimeWorkRequestBuilder<FormiguinhaCatalogUpdateWorker>()
             .setInitialDelay(INTERVAL_HOURS, TimeUnit.HOURS)
             .setConstraints(constraints)
             .setInputData(input)
@@ -105,6 +104,6 @@ object AgentScheduler {
             cancelUniqueWork(NEXT_WORK_NAME)
         }
         AgentPreferences.setEnabled(context, false)
-        AppLogger.log("[GTSTORE AI] Ciclo automático de 10h desativado pelo usuário.")
+        AppLogger.log("[Formiguinha Atualizador] Ciclo automático de 10h desativado pelo usuário.")
     }
 }

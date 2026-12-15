@@ -18,10 +18,11 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import com.gtstore.AdminSecurityStore
+import com.gtstore.AgentPreferences
+import com.gtstore.CatalogItem
 import com.gtstore.CatalogManager
-import com.gtstore.RecordedActionRecipe
-import com.gtstore.RecordedWebStep
-import com.gtstore.WebActionRecorder
+import com.gtstore.WorkerAdminClient
 import com.gtstore.normalizeInputUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -915,6 +916,634 @@ class FormiguinhaCatalogCrawler(
         )
     }
 
+    private fun isSuperPsxUrl(url: String): Boolean {
+        val host = runCatching { Uri.parse(url.trim()).host?.lowercase().orEmpty() }.getOrDefault("")
+        return host == "superpsx.com" || host.endsWith(".superpsx.com")
+    }
+
+    private suspend fun isDirectPkgOnline(url: String): Boolean = withContext(Dispatchers.IO) {
+        val clean = url.trim()
+        if (!clean.startsWith("http://", ignoreCase = true) && !clean.startsWith("https://", ignoreCase = true)) {
+            return@withContext false
+        }
+        val cookie = runCatching { CookieManager.getInstance().getCookie(clean) }.getOrNull()
+
+        val getRangeResult = runCatching {
+            val conn = (URL(clean).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                requestMethod = "GET"
+                setRequestProperty("Range", "bytes=0-3")
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                setRequestProperty("Accept", "*/*")
+                if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
+            }
+            try {
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    return@runCatching if (code == 416 || code == 405 || code == 501) null else false
+                }
+                val cType = conn.contentType?.lowercase().orEmpty()
+                if (cType.contains("text/html") || cType.contains("application/xhtml")) {
+                    return@runCatching false
+                }
+                val cLen = conn.contentLengthLong
+                if (code == 200 && cLen in 1L..1023L) {
+                    return@runCatching false
+                }
+                val head = ByteArray(4)
+                val read = conn.inputStream.use { input ->
+                    var total = 0
+                    while (total < 4) {
+                        val n = input.read(head, total, 4 - total)
+                        if (n <= 0) break
+                        total += n
+                    }
+                    total
+                }
+                if (read < 4) return@runCatching false
+                val isPkgMagic = head[0] == 0x7F.toByte() &&
+                    head[1] == 'C'.code.toByte() &&
+                    head[2] == 'N'.code.toByte() &&
+                    head[3] == 'T'.code.toByte()
+                isPkgMagic
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+
+        if (getRangeResult != null) return@withContext getRangeResult
+
+        runCatching {
+            val conn = (URL(clean).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                requestMethod = "HEAD"
+                setRequestProperty("User-Agent", BROWSER_USER_AGENT)
+                if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
+            }
+            try {
+                val code = conn.responseCode
+                val cType = conn.contentType?.lowercase().orEmpty()
+                val cLen = conn.contentLengthLong
+                code in 200..299 &&
+                    !cType.contains("text/html") &&
+                    !cType.contains("application/xhtml") &&
+                    (cLen <= 0L || cLen > 1024L)
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun stripPkgExt(name: String): String {
+        return name.trim().removeSuffix(".pkg").removeSuffix(".PKG").trim()
+    }
+
+    private fun matchesCatalogItem(
+        item: CatalogItem,
+        candidateName: String,
+        candidateKind: FileKind,
+        candidateCountSameKind: Int
+    ): Boolean {
+        val itemFile = item.fileName.trim()
+        val candFile = candidateName.trim()
+        if (itemFile.isNotBlank() && candFile.isNotBlank()) {
+            if (itemFile.equals(candFile, ignoreCase = true) ||
+                stripPkgExt(itemFile).equals(stripPkgExt(candFile), ignoreCase = true)
+            ) {
+                return true
+            }
+        }
+        if (!candidateKind.matchesCatalogType(item.type, item.category)) {
+            return false
+        }
+        val itemCusa = Regex("CUSA\\d{5}", RegexOption.IGNORE_CASE).find(item.contentId)?.value
+        if (!itemCusa.isNullOrBlank() && candFile.contains(itemCusa, ignoreCase = true)) {
+            return true
+        }
+        val itemVer = extractNormalizedVersionTag("${item.version} ${item.fileName} ${item.title}")
+        val candVer = extractNormalizedVersionTag(candFile)
+        if (!itemVer.isNullOrBlank() && !candVer.isNullOrBlank()) {
+            return itemVer == candVer
+        }
+        return candidateCountSameKind <= 1
+    }
+
+    private suspend fun resolveSingleFileForUpdate(
+        file: DownloadFileEntry,
+        originUrl: String,
+        targetItem: CatalogItem
+    ): SingleCaptureAttempt {
+        var bestFailure: SingleCaptureAttempt.Failed? = null
+        var mochaCooldownHit = false
+        for (hoster in file.preferredHosters()) {
+            currentCoroutineContext().ensureActive()
+            when (hoster.hostName) {
+                "Filekeeper" -> {
+                    when (val fkCheck = FilekeeperResolver.inspectShare(hoster.url, originUrl)) {
+                        is FilekeeperResolver.PrecheckResult.Unavailable -> {
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                classifyUnavailableFailure("Filekeeper", fkCheck.reason)
+                            )
+                            continue
+                        }
+                        is FilekeeperResolver.PrecheckResult.SingleFile -> {
+                            if (!fkCheck.isPkg) continue
+                        }
+                        is FilekeeperResolver.PrecheckResult.Folder -> continue
+                        null -> Unit
+                    }
+                    when (val attempt = resolveFilekeeperLink(hoster.url, originUrl)) {
+                        is SingleCaptureAttempt.Success -> return attempt
+                        is SingleCaptureAttempt.NonPkgSkipped -> Unit
+                        is SingleCaptureAttempt.RateLimited -> {
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                SingleCaptureAttempt.Failed(FailureCategory.TEMPORARY_BLOCK, "RATE_LIMIT", "[Filekeeper] ${attempt.reason}")
+                            )
+                        }
+                        is SingleCaptureAttempt.Failed -> {
+                            bestFailure = pickMoreActionableFailure(bestFailure, attempt)
+                        }
+                    }
+                }
+                "Akirabox" -> {
+                    when (val akiraPre = inspectAkiraShare(hoster.url)) {
+                        is AkiraPrecheck.Unavailable -> {
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                classifyUnavailableFailure("Akirabox", akiraPre.reason)
+                            )
+                            continue
+                        }
+                        is AkiraPrecheck.SingleFile -> if (!akiraPre.isPkg) continue
+                        is AkiraPrecheck.Folder -> continue
+                        null -> Unit
+                    }
+                    when (val attempt = resolveAkiraInWebView(hoster.url, originUrl)) {
+                        is SingleCaptureAttempt.Success -> return attempt
+                        is SingleCaptureAttempt.NonPkgSkipped -> Unit
+                        is SingleCaptureAttempt.RateLimited -> {
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                SingleCaptureAttempt.Failed(FailureCategory.TEMPORARY_BLOCK, "RATE_LIMIT", "[Akirabox] ${attempt.reason}")
+                            )
+                        }
+                        is SingleCaptureAttempt.Failed -> {
+                            bestFailure = pickMoreActionableFailure(bestFailure, attempt)
+                        }
+                    }
+                }
+                "VikingFile" -> {
+                    var precheckName: String? = null
+                    when (val vkPre = VikingFileResolver.inspectFile(hoster.url)) {
+                        is VikingFileResolver.PrecheckResult.Unavailable -> {
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                classifyUnavailableFailure("VikingFile", vkPre.reason)
+                            )
+                            continue
+                        }
+                        is VikingFileResolver.PrecheckResult.SingleFile -> {
+                            if (!vkPre.isPkg) continue
+                            precheckName = vkPre.fileName.takeIf { it.isNotBlank() }
+                        }
+                        null -> Unit
+                    }
+                    when (val attempt = resolveVikingInWebView(hoster.url, precheckName)) {
+                        is SingleCaptureAttempt.Success -> return attempt
+                        is SingleCaptureAttempt.NonPkgSkipped -> Unit
+                        is SingleCaptureAttempt.RateLimited -> {
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                SingleCaptureAttempt.Failed(FailureCategory.TEMPORARY_BLOCK, "RATE_LIMIT", "[VikingFile] ${attempt.reason}")
+                            )
+                        }
+                        is SingleCaptureAttempt.Failed -> {
+                            bestFailure = pickMoreActionableFailure(bestFailure, attempt)
+                        }
+                    }
+                }
+                "Mocha" -> {
+                    if (checkMochaCooldownRemainingMinutes() > 0L) {
+                        mochaCooldownHit = true
+                        continue
+                    }
+                    when (val mochaPre = inspectMochaShare(hoster.url)) {
+                        is MochaPrecheck.Unavailable -> {
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                classifyUnavailableFailure("Mocha", mochaPre.reason)
+                            )
+                            continue
+                        }
+                        is MochaPrecheck.SingleFile -> if (!mochaPre.isPkg) continue
+                        is MochaPrecheck.Folder -> continue
+                        null -> Unit
+                    }
+                    when (val attempt = resolveHosterInWebView("Mocha", hoster.url, originUrl)) {
+                        is SingleCaptureAttempt.Success -> return attempt
+                        is SingleCaptureAttempt.NonPkgSkipped -> Unit
+                        is SingleCaptureAttempt.RateLimited -> {
+                            activateMochaCooldown(attempt.reason)
+                            mochaCooldownHit = true
+                            bestFailure = pickMoreActionableFailure(
+                                bestFailure,
+                                SingleCaptureAttempt.Failed(FailureCategory.TEMPORARY_BLOCK, "RATE_LIMIT", "[Mocha] ${attempt.reason}")
+                            )
+                        }
+                        is SingleCaptureAttempt.Failed -> {
+                            bestFailure = pickMoreActionableFailure(bestFailure, attempt)
+                        }
+                    }
+                }
+            }
+        }
+        if (mochaCooldownHit && bestFailure == null) {
+            return SingleCaptureAttempt.RateLimited("Mocha em cooldown para ${targetItem.title}")
+        }
+        return bestFailure ?: SingleCaptureAttempt.Failed(
+            FailureCategory.REAL,
+            "ERRO_CAPTURA",
+            "Nenhuma fonte retornou .pkg para ${targetItem.title}"
+        )
+    }
+
+    suspend fun updateCatalogFromSuperPsx(forceAll: Boolean = false): FormiguinhaProgress = withContext(Dispatchers.IO) {
+        mochaCooldownUntilMs = 0L
+        mochaCooldownLoggedActive = false
+
+        val allItems = catalogManager.getAll()
+        val superPsxItems = allItems.filter { isSuperPsxUrl(it.sourceUrl) }
+        var progress = FormiguinhaProgress(
+            currentPageUrl = START_CATEGORY_URL,
+            pageNumber = 1,
+            totalPostsOnPage = superPsxItems.size
+        )
+        onProgress(progress)
+
+        if (superPsxItems.isEmpty()) {
+            val emptyMsg = "Nenhum item com origem superpsx.com no catálogo."
+            log("[Atualizador] $emptyMsg")
+            AgentPreferences.saveRun(appContext, emptyMsg)
+            return@withContext progress
+        }
+
+        log(
+            "[Atualizador] Iniciando verificação de ${superPsxItems.size} item(ns) SuperPSX " +
+                "(modo=${if (forceAll) "FORÇAR TODOS" else "SOMENTE EXPIRADOS/OFFLINE"})..."
+        )
+
+        val pendingItems = if (forceAll) {
+            superPsxItems
+        } else {
+            val expired = ArrayList<CatalogItem>()
+            for ((idx, item) in superPsxItems.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                progress = progress.copy(
+                    postIndexOnPage = idx + 1,
+                    totalPostsOnPage = superPsxItems.size,
+                    currentGameTitle = item.title,
+                    currentStageLabel = "Verificando link (${idx + 1}/${superPsxItems.size})..."
+                )
+                onProgress(progress)
+
+                val online = isDirectPkgOnline(item.url)
+                if (online) {
+                    log("[Atualizador] Link online, mantendo: ${item.title}")
+                    progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                    onProgress(progress)
+                } else {
+                    log("[Atualizador] Link offline/expirado detectado: ${item.title}")
+                    expired.add(item)
+                }
+            }
+            expired
+        }
+
+        if (pendingItems.isEmpty()) {
+            val summary = "Todos os ${superPsxItems.size} links SuperPSX estão online."
+            log("[Atualizador] $summary")
+            AgentPreferences.saveRun(appContext, summary)
+            return@withContext progress
+        }
+
+        val groupedByOrigin = pendingItems.groupBy { it.sourceUrl.trim().trimEnd('/') }
+        log("[Atualizador] ${pendingItems.size} item(ns) para atualizar em ${groupedByOrigin.size} origem(ns) SuperPSX.")
+
+        var originIdx = 0
+        for ((_, groupItems) in groupedByOrigin) {
+            currentCoroutineContext().ensureActive()
+            originIdx++
+            val originUrl = groupItems.first().sourceUrl.trim()
+
+            progress = progress.copy(
+                currentPageUrl = originUrl,
+                pageNumber = originIdx,
+                postIndexOnPage = originIdx,
+                totalPostsOnPage = groupedByOrigin.size,
+                currentGameTitle = groupItems.joinToString(", ") { it.title }.take(80),
+                currentStageLabel = "Abrindo origem ($originIdx/${groupedByOrigin.size})..."
+            )
+            onProgress(progress)
+            log("[Atualizador] ($originIdx/${groupedByOrigin.size}) Abrindo origem: $originUrl (${groupItems.size} item(ns))")
+
+            val originHtml = fetchHtmlWithRetry(originUrl)
+            if (originHtml.isNullOrBlank()) {
+                progress = recordFailure(
+                    progress,
+                    FailureCategory.REAL,
+                    "REDE_POST",
+                    "[Atualizador] Falha ao carregar origem $originUrl."
+                )
+                progress = progress.copy(processedGames = progress.processedGames + groupItems.size)
+                onProgress(progress)
+                continue
+            }
+
+            val extractedDownloadPageUrl = extractDownloadPageUrl(originHtml, originUrl)
+            val downloadPageUrl: String
+            val selectedVersion: VersionBlock?
+
+            if (!extractedDownloadPageUrl.isNullOrBlank()) {
+                downloadPageUrl = extractedDownloadPageUrl
+                val dllHtml = if (downloadPageUrl.trim().trimEnd('/').equals(originUrl.trimEnd('/'), ignoreCase = true)) {
+                    originHtml
+                } else {
+                    fetchHtmlWithRetry(downloadPageUrl, referer = originUrl)
+                }
+                if (dllHtml.isNullOrBlank()) {
+                    progress = recordFailure(
+                        progress,
+                        FailureCategory.REAL,
+                        "REDE_PAGINA_LINKS",
+                        "[Atualizador] Falha ao carregar página de links $downloadPageUrl."
+                    )
+                    progress = progress.copy(processedGames = progress.processedGames + groupItems.size)
+                    onProgress(progress)
+                    continue
+                }
+                selectedVersion = pickSingleVersionWithMochaOrAkira(dllHtml)
+                    ?: extractDirectPostHostEntries(originHtml, originUrl)
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { VersionBlock("Post Direto", RegionRank.OTHER, it) }
+            } else {
+                val directEntries = extractDirectPostHostEntries(originHtml, originUrl)
+                downloadPageUrl = originUrl
+                selectedVersion = directEntries
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { VersionBlock("Post Direto", RegionRank.OTHER, it) }
+            }
+
+            if (selectedVersion == null) {
+                progress = recordFailure(
+                    progress,
+                    FailureCategory.INEVITABLE,
+                    "SEM_FONTE_SUPORTADA",
+                    "[Atualizador] Nenhuma fonte suportada encontrada em $originUrl."
+                )
+                progress = progress.copy(processedGames = progress.processedGames + groupItems.size)
+                onProgress(progress)
+                continue
+            }
+
+            val candidateFiles = selectedVersion.files.filter { it.hasSupportedHoster() }
+            val remainingItems = groupItems.toMutableList()
+            val kindCounts = candidateFiles.groupingBy { it.kind }.eachCount()
+
+            for (file in candidateFiles) {
+                if (remainingItems.isEmpty()) break
+                currentCoroutineContext().ensureActive()
+
+                val sameKindCount = kindCounts[file.kind] ?: 1
+                val directMatch = remainingItems.firstOrNull { item ->
+                    matchesCatalogItem(item, file.name, file.kind, sameKindCount)
+                }
+
+                // Tenta resolver pastas primeiro quando Filekeeper/Akirabox/Mocha aponta para pasta
+                var handledFolder = false
+                for (hoster in file.preferredHosters()) {
+                    if (remainingItems.isEmpty()) break
+                    if (hoster.hostName == "Filekeeper") {
+                        val fkCheck = FilekeeperResolver.inspectShare(hoster.url, downloadPageUrl)
+                        if (fkCheck is FilekeeperResolver.PrecheckResult.Folder) {
+                            handledFolder = true
+                            val pendingEntries = fkCheck.pkgEntries.filter { entry ->
+                                val k = classifyFileKind(entry.fileName, "")
+                                remainingItems.any { item -> matchesCatalogItem(item, entry.fileName, k, fkCheck.pkgEntries.size) }
+                            }
+                            for (entry in pendingEntries) {
+                                val k = classifyFileKind(entry.fileName, "")
+                                val matched = remainingItems.firstOrNull { item ->
+                                    matchesCatalogItem(item, entry.fileName, k, fkCheck.pkgEntries.size)
+                                } ?: continue
+                                progress = progress.copy(
+                                    currentGameTitle = matched.title,
+                                    currentStageLabel = "Atualizando via Filekeeper: ${entry.fileName}"
+                                )
+                                onProgress(progress)
+                                when (val attempt = resolveFilekeeperLink(entry.url, hoster.url)) {
+                                    is SingleCaptureAttempt.Success -> {
+                                        val reg = catalogManager.registerOrUpdateCaptured(
+                                            sourceUrl = matched.sourceUrl,
+                                            directUrl = attempt.download.directUrl,
+                                            fileName = attempt.download.fileName.ifBlank { matched.fileName }
+                                        )
+                                        if (reg.success) {
+                                            remainingItems.remove(matched)
+                                            progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
+                                            log("[Atualizador] ATUALIZADO ${matched.title}: ${reg.message}")
+                                        } else {
+                                            progress = recordFailure(progress, FailureCategory.REAL, "PKG_REDE_OU_SFO", "[Atualizador] Falha ao atualizar ${matched.title}: ${reg.message}")
+                                        }
+                                    }
+                                    is SingleCaptureAttempt.NonPkgSkipped -> Unit
+                                    is SingleCaptureAttempt.RateLimited -> {
+                                        progress = recordFailure(progress, FailureCategory.TEMPORARY_BLOCK, "RATE_LIMIT", "[Atualizador] Limite em ${matched.title}: ${attempt.reason}")
+                                    }
+                                    is SingleCaptureAttempt.Failed -> {
+                                        progress = recordFailure(progress, attempt.category, attempt.reasonCode, attempt.detail)
+                                    }
+                                }
+                                onProgress(progress)
+                            }
+                            if (pendingEntries.isNotEmpty()) break
+                        }
+                    } else if (hoster.hostName == "Akirabox") {
+                        val akCheck = inspectAkiraShare(hoster.url)
+                        if (akCheck is AkiraPrecheck.Folder) {
+                            handledFolder = true
+                            val pendingEntries = akCheck.pkgEntries.filter { entry ->
+                                val k = classifyFileKind(entry.fileName, "")
+                                remainingItems.any { item -> matchesCatalogItem(item, entry.fileName, k, akCheck.pkgEntries.size) }
+                            }
+                            for (entry in pendingEntries) {
+                                val k = classifyFileKind(entry.fileName, "")
+                                val matched = remainingItems.firstOrNull { item ->
+                                    matchesCatalogItem(item, entry.fileName, k, akCheck.pkgEntries.size)
+                                } ?: continue
+                                progress = progress.copy(
+                                    currentGameTitle = matched.title,
+                                    currentStageLabel = "Atualizando via Akirabox: ${entry.fileName}"
+                                )
+                                onProgress(progress)
+                                val entryUrl = "https://akirabox.to/${entry.id}/file"
+                                when (val attempt = resolveAkiraInWebView(entryUrl, hoster.url)) {
+                                    is SingleCaptureAttempt.Success -> {
+                                        val reg = catalogManager.registerOrUpdateCaptured(
+                                            sourceUrl = matched.sourceUrl,
+                                            directUrl = attempt.download.directUrl,
+                                            fileName = attempt.download.fileName.ifBlank { matched.fileName }
+                                        )
+                                        if (reg.success) {
+                                            remainingItems.remove(matched)
+                                            progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
+                                            log("[Atualizador] ATUALIZADO ${matched.title}: ${reg.message}")
+                                        } else {
+                                            progress = recordFailure(progress, FailureCategory.REAL, "PKG_REDE_OU_SFO", "[Atualizador] Falha ao atualizar ${matched.title}: ${reg.message}")
+                                        }
+                                    }
+                                    is SingleCaptureAttempt.NonPkgSkipped -> Unit
+                                    is SingleCaptureAttempt.RateLimited -> {
+                                        progress = recordFailure(progress, FailureCategory.TEMPORARY_BLOCK, "RATE_LIMIT", "[Atualizador] Limite em ${matched.title}: ${attempt.reason}")
+                                    }
+                                    is SingleCaptureAttempt.Failed -> {
+                                        progress = recordFailure(progress, attempt.category, attempt.reasonCode, attempt.detail)
+                                    }
+                                }
+                                onProgress(progress)
+                            }
+                            if (pendingEntries.isNotEmpty()) break
+                        }
+                    } else if (hoster.hostName == "Mocha" && checkMochaCooldownRemainingMinutes() <= 0L) {
+                        val mcCheck = inspectMochaShare(hoster.url)
+                        if (mcCheck is MochaPrecheck.Folder) {
+                            handledFolder = true
+                            val pendingEntries = mcCheck.pkgEntries.filter { entry ->
+                                val k = classifyFileKind(entry.fileName, "")
+                                remainingItems.any { item -> matchesCatalogItem(item, entry.fileName, k, mcCheck.pkgEntries.size) }
+                            }
+                            if (pendingEntries.isNotEmpty()) {
+                                progress = resolveMochaFolderInWebView(
+                                    mochaUrl = hoster.url,
+                                    originUrl = downloadPageUrl,
+                                    file = file,
+                                    allPkgEntries = mcCheck.pkgEntries,
+                                    pendingEntries = pendingEntries,
+                                    initialProgress = progress
+                                ) { entry, folderCaptured ->
+                                    val k = classifyFileKind(entry.fileName, "")
+                                    val matched = remainingItems.firstOrNull { item ->
+                                        matchesCatalogItem(item, entry.fileName, k, mcCheck.pkgEntries.size)
+                                    }
+                                    val reg = catalogManager.registerOrUpdateCaptured(
+                                        sourceUrl = matched?.sourceUrl ?: originUrl,
+                                        directUrl = folderCaptured.directUrl,
+                                        fileName = folderCaptured.fileName.ifBlank { matched?.fileName.orEmpty() }
+                                    )
+                                    if (reg.success) {
+                                        if (matched != null) remainingItems.remove(matched)
+                                        log("[Atualizador] ATUALIZADO ${matched?.title ?: folderCaptured.fileName}: ${reg.message}")
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                break
+                            }
+                        }
+                    }
+                }
+
+                if (handledFolder || directMatch == null) continue
+
+                progress = progress.copy(
+                    currentGameTitle = directMatch.title,
+                    currentStageLabel = "Atualizando ${file.kind.label}: ${directMatch.title}"
+                )
+                onProgress(progress)
+
+                when (val attempt = resolveSingleFileForUpdate(file, downloadPageUrl, directMatch)) {
+                    is SingleCaptureAttempt.Success -> {
+                        val reg = catalogManager.registerOrUpdateCaptured(
+                            sourceUrl = directMatch.sourceUrl,
+                            directUrl = attempt.download.directUrl,
+                            fileName = attempt.download.fileName.ifBlank { directMatch.fileName }
+                        )
+                        if (reg.success) {
+                            remainingItems.remove(directMatch)
+                            progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
+                            log("[Atualizador] ATUALIZADO ${directMatch.title}: ${reg.message}")
+                        } else {
+                            progress = recordFailure(
+                                progress,
+                                FailureCategory.REAL,
+                                "PKG_REDE_OU_SFO",
+                                "[Atualizador] Falha ao atualizar ${directMatch.title}: ${reg.message}"
+                            )
+                        }
+                    }
+                    is SingleCaptureAttempt.NonPkgSkipped -> {
+                        log("[Atualizador] Ignorado (não é PKG): ${attempt.name}")
+                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                    }
+                    is SingleCaptureAttempt.RateLimited -> {
+                        progress = recordFailure(
+                            progress,
+                            FailureCategory.TEMPORARY_BLOCK,
+                            "RATE_LIMIT",
+                            "[Atualizador] Limite em ${directMatch.title}: ${attempt.reason}"
+                        )
+                    }
+                    is SingleCaptureAttempt.Failed -> {
+                        progress = recordFailure(
+                            progress,
+                            attempt.category,
+                            attempt.reasonCode,
+                            attempt.detail
+                        )
+                    }
+                }
+                onProgress(progress)
+            }
+
+            if (remainingItems.isNotEmpty()) {
+                for (unmatched in remainingItems) {
+                    progress = recordFailure(
+                        progress,
+                        FailureCategory.REAL,
+                        "ORIGEM_NAO_CORRESPONDIDA",
+                        "[Atualizador] Não foi possível atualizar ${unmatched.title} via $originUrl."
+                    )
+                }
+                onProgress(progress)
+            }
+            progress = progress.copy(processedGames = progress.processedGames + groupItems.size)
+            onProgress(progress)
+        }
+
+        if (progress.capturedPkgs > 0 && AdminSecurityStore.isWorkerConfigured(appContext)) {
+            progress = progress.copy(currentStageLabel = "Sincronizando Worker Cloudflare...")
+            onProgress(progress)
+            log("[Atualizador] Publicando catálogo atualizado no Cloudflare Worker...")
+            val syncRes = WorkerAdminClient.publishCatalogAndPurge(
+                appContext,
+                catalogManager.getAll(),
+                catalogManager
+            )
+            log("[Atualizador] Worker: ${syncRes.message}")
+        }
+
+        val summary = "Atualização: ${progress.capturedPkgs} atualizado(s), ${progress.skippedItems} pulado(s), ${progress.failedItems} falha(s)"
+        log("[Atualizador] Concluído | $summary")
+        AgentPreferences.saveRun(appContext, summary)
+        progress
+    }
+
     private fun recordFailure(
         progress: FormiguinhaProgress,
         category: FailureCategory,
@@ -1120,8 +1749,8 @@ class FormiguinhaCatalogCrawler(
             }
 
             val sameKindCount = kindCounts[file.kind] ?: 1
-            if (skipAlreadyCataloged && isFileAlreadyCatalogedWithRecipe(post.title, downloadPageUrl, file, sameKindCount)) {
-                log("Já catalogado/com receita salva: ${file.name}. Pulando.")
+            if (skipAlreadyCataloged && isFileAlreadyCataloged(post.title, downloadPageUrl, file, sameKindCount)) {
+                log("Já catalogado: ${file.name}. Pulando.")
                 if (file.kind == FileKind.GAME) baseSucceeded = true
                 progress = progress.copy(skippedItems = progress.skippedItems + 1)
                 onProgress(progress)
@@ -1241,16 +1870,6 @@ class FormiguinhaCatalogCrawler(
                                 when (val attempt = resolveFilekeeperLink(entry.url, hoster.url)) {
                                     is SingleCaptureAttempt.Success -> {
                                         val entryDl = attempt.download
-                                        val fkRef = entry.id.takeIf { it.isNotBlank() }?.let { "filekeeper:$it" }
-                                        val savedOk = withContext(Dispatchers.IO) {
-                                            saveReplayRecipe(
-                                                originUrl = downloadPageUrl,
-                                                hosterUrl = entry.url,
-                                                hostName = "Filekeeper",
-                                                explicitMochaRef = fkRef,
-                                                buttonText = "Free download"
-                                            )
-                                        }
                                         val reg = withContext(Dispatchers.IO) {
                                             runCatching {
                                                 catalogManager.registerOrUpdateCaptured(
@@ -1263,10 +1882,7 @@ class FormiguinhaCatalogCrawler(
                                         if (reg?.success == true) {
                                             fkFolderCapturedAny = true
                                             progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
-                                            log(
-                                                "SUCESSO [${file.kind.label}] ${entryDl.fileName} " +
-                                                    "(receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}"
-                                            )
+                                            log("SUCESSO [${file.kind.label}] ${entryDl.fileName}: ${reg.message}")
                                         } else {
                                             progress = recordFailure(
                                                 progress,
@@ -1380,7 +1996,7 @@ class FormiguinhaCatalogCrawler(
                             )
                             val pendingEntries = if (skipAlreadyCataloged) {
                                 sortedMochaEntries.filter { entry ->
-                                    val already = isFolderEntryAlreadyCataloged(post.title, downloadPageUrl, mochaToken, entry)
+                                    val already = isFolderEntryAlreadyCataloged(post.title, downloadPageUrl, entry)
                                     if (already) {
                                         log("Já catalogado na pasta: ${entry.fileName}. Pulando.")
                                         progress = progress.copy(skippedItems = progress.skippedItems + 1)
@@ -1407,16 +2023,6 @@ class FormiguinhaCatalogCrawler(
                                 pendingEntries = pendingEntries,
                                 initialProgress = progress
                             ) { entry, folderCaptured ->
-                                val itemRef = if (mochaToken.isNotBlank()) "${mochaToken}#${entry.fileName}" else null
-                                val savedRecipeOk = withContext(Dispatchers.IO) {
-                                    saveReplayRecipe(
-                                        originUrl = downloadPageUrl,
-                                        hosterUrl = hoster.url,
-                                        hostName = "Mocha",
-                                        explicitMochaRef = itemRef,
-                                        buttonText = entry.fileName
-                                    )
-                                }
                                 val regResult = withContext(Dispatchers.IO) {
                                     runCatching {
                                         catalogManager.registerOrUpdateCaptured(
@@ -1428,10 +2034,7 @@ class FormiguinhaCatalogCrawler(
                                 }
                                 if (regResult?.success == true) {
                                     folderCapturedAny = true
-                                    log(
-                                        "SUCESSO [${file.kind.label}] ${folderCaptured.fileName} " +
-                                            "(receita=${if (savedRecipeOk) "OK" else "não salva"}): ${regResult.message}"
-                                    )
+                                    log("SUCESSO [${file.kind.label}] ${folderCaptured.fileName}: ${regResult.message}")
                                     true
                                 } else {
                                     log(
@@ -1592,15 +2195,6 @@ class FormiguinhaCatalogCrawler(
                                 when (val attempt = resolveAkiraInWebView(entryUrl, hoster.url)) {
                                     is SingleCaptureAttempt.Success -> {
                                         val entryDl = attempt.download
-                                        val savedOk = withContext(Dispatchers.IO) {
-                                            saveReplayRecipe(
-                                                originUrl = downloadPageUrl,
-                                                hosterUrl = entryUrl,
-                                                hostName = "Akirabox",
-                                                explicitMochaRef = "akira:${entry.id}",
-                                                buttonText = entry.fileName
-                                            )
-                                        }
                                         val reg = withContext(Dispatchers.IO) {
                                             runCatching {
                                                 catalogManager.registerOrUpdateCaptured(
@@ -1613,10 +2207,7 @@ class FormiguinhaCatalogCrawler(
                                         if (reg?.success == true) {
                                             akiraFolderCapturedAny = true
                                             progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
-                                            log(
-                                                "SUCESSO [${file.kind.label}] ${entryDl.fileName} " +
-                                                    "(receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}"
-                                            )
+                                            log("SUCESSO [${file.kind.label}] ${entryDl.fileName}: ${reg.message}")
                                         } else {
                                             progress = recordFailure(
                                                 progress,
@@ -1782,14 +2373,6 @@ class FormiguinhaCatalogCrawler(
                 continue
             }
 
-            val savedRecipeOk = withContext(Dispatchers.IO) {
-                saveReplayRecipe(
-                    originUrl = downloadPageUrl,
-                    hosterUrl = capturedHosterUrl ?: file.filekeeperUrl ?: file.akiraUrl ?: file.vikingUrl ?: file.mochaUrl ?: captured.directUrl,
-                    hostName = captured.hostUsed
-                )
-            }
-
             val regResult = withContext(Dispatchers.IO) {
                 runCatching {
                     catalogManager.registerOrUpdateCaptured(
@@ -1801,10 +2384,7 @@ class FormiguinhaCatalogCrawler(
             }
 
             if (regResult?.success == true) {
-                log(
-                    "SUCESSO [${file.kind.label}] ${captured.fileName} " +
-                        "(receita=${if (savedRecipeOk) "OK" else "não salva"}): ${regResult.message}"
-                )
+                log("SUCESSO [${file.kind.label}] ${captured.fileName}: ${regResult.message}")
                 if (file.kind == FileKind.GAME) baseSucceeded = true
                 progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
             } else {
@@ -2171,34 +2751,13 @@ class FormiguinhaCatalogCrawler(
         return "$major.$minor"
     }
 
-    private fun isFileAlreadyCatalogedWithRecipe(
+    private fun isFileAlreadyCataloged(
         postTitle: String,
         originUrl: String,
         file: DownloadFileEntry,
         sameKindCount: Int = 1
     ): Boolean {
         val cleanOrigin = originUrl.trim().trimEnd('/')
-        val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
-        val mochaRef = file.mochaUrl?.let { extractMochaToken(it) }
-        val akiraRef = file.akiraUrl?.let { extractAkiraShareId(it) }?.let { "akira:$it" }
-        val filekeeperRef = file.filekeeperUrl?.let { FilekeeperResolver.extractFilekeeperId(it) }?.let {
-            if (FilekeeperResolver.isFilekeeperFolderUrl(file.filekeeperUrl)) "filekeeper-folder:$it" else "filekeeper:$it"
-        }
-        val vikingRef = file.vikingUrl?.let { VikingFileResolver.extractVikingId(it) }?.let { "viking:$it" }
-        val hasRecipe = recipes.any { r ->
-            val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
-            val sameMocha = !mochaRef.isNullOrBlank() &&
-                r.mochaRef.trim().equals(mochaRef, ignoreCase = true)
-            val sameAkira = !akiraRef.isNullOrBlank() &&
-                r.mochaRef.trim().equals(akiraRef, ignoreCase = true)
-            val sameFk = !filekeeperRef.isNullOrBlank() &&
-                r.mochaRef.trim().equals(filekeeperRef, ignoreCase = true)
-            val sameViking = !vikingRef.isNullOrBlank() &&
-                r.mochaRef.trim().equals(vikingRef, ignoreCase = true)
-            sameOrigin || sameMocha || sameAkira || sameFk || sameViking
-        }
-        if (!hasRecipe) return false
-
         val cleanTitle = postTitle.replace(Regex("\\bPS4\\b", RegexOption.IGNORE_CASE), "").trim()
         val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
         val matchingItems = items.filter { item ->
@@ -2226,15 +2785,6 @@ class FormiguinhaCatalogCrawler(
     ): Boolean {
         val cleanOrigin = originUrl.trim().trimEnd('/')
         val expectedFile = entry.fileName.trim()
-        val expectedRef = "akira:${entry.id}"
-        val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
-        val hasRecipe = recipes.any { r ->
-            val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
-            val sameRef = r.mochaRef.trim().equals(expectedRef, ignoreCase = true)
-            sameOrigin || sameRef
-        }
-        if (!hasRecipe) return false
-
         val cleanTitle = postTitle.replace(Regex("\\bPS4\\b", RegexOption.IGNORE_CASE), "").trim()
         val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
         return items.any { item ->
@@ -2252,15 +2802,6 @@ class FormiguinhaCatalogCrawler(
     ): Boolean {
         val cleanOrigin = originUrl.trim().trimEnd('/')
         val expectedFile = entry.fileName.trim()
-        val expectedRef = if (entry.id.isNotBlank()) "filekeeper:${entry.id}" else ""
-        val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
-        val hasRecipe = recipes.any { r ->
-            val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
-            val sameRef = expectedRef.isNotBlank() && r.mochaRef.trim().equals(expectedRef, ignoreCase = true)
-            sameOrigin || sameRef
-        }
-        if (!hasRecipe) return false
-
         val cleanTitle = postTitle.replace(Regex("\\bPS4\\b", RegexOption.IGNORE_CASE), "").trim()
         val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
         return items.any { item ->
@@ -2274,20 +2815,10 @@ class FormiguinhaCatalogCrawler(
     private fun isFolderEntryAlreadyCataloged(
         postTitle: String,
         originUrl: String,
-        mochaToken: String,
         entry: MochaFolderEntry
     ): Boolean {
         val cleanOrigin = originUrl.trim().trimEnd('/')
         val expectedFile = entry.fileName.trim()
-        val expectedRef = if (mochaToken.isNotBlank()) "${mochaToken}#${expectedFile}" else ""
-        val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
-        val hasRecipe = recipes.any { r ->
-            val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
-            val sameRef = expectedRef.isNotBlank() && r.mochaRef.trim().equals(expectedRef, ignoreCase = true)
-            sameOrigin || sameRef
-        }
-        if (!hasRecipe) return false
-
         val cleanTitle = postTitle.replace(Regex("\\bPS4\\b", RegexOption.IGNORE_CASE), "").trim()
         val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
         return items.any { item ->
@@ -3865,7 +4396,7 @@ class FormiguinhaCatalogCrawler(
                     isPkg = true
                 )
                 if (skipAlreadyCataloged && isFilekeeperFolderEntryAlreadyCataloged("", filekeeperUrl, entry)) {
-                    log("[Filekeeper-Direto] Já catalogado com receita salva: ${entry.fileName}. Pulando.")
+                    log("[Filekeeper-Direto] Já catalogado: ${entry.fileName}. Pulando.")
                     return progress.copy(processedGames = 1, skippedItems = progress.skippedItems + 1)
                 }
 
@@ -3878,16 +4409,6 @@ class FormiguinhaCatalogCrawler(
                 when (val attempt = resolveFilekeeperLink(filekeeperUrl, filekeeperUrl)) {
                     is SingleCaptureAttempt.Success -> {
                         val dl = attempt.download
-                        val fkRef = precheck.id.takeIf { it.isNotBlank() }?.let { "filekeeper:$it" }
-                        val savedOk = withContext(Dispatchers.IO) {
-                            saveReplayRecipe(
-                                originUrl = filekeeperUrl,
-                                hosterUrl = filekeeperUrl,
-                                hostName = "Filekeeper",
-                                explicitMochaRef = fkRef,
-                                buttonText = "Free download"
-                            )
-                        }
                         val reg = withContext(Dispatchers.IO) {
                             runCatching {
                                 catalogManager.registerOrUpdateCaptured(
@@ -3898,7 +4419,7 @@ class FormiguinhaCatalogCrawler(
                             }.getOrNull()
                         }
                         if (reg?.success == true) {
-                            log("SUCESSO [Filekeeper-Direto] ${dl.fileName} (receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}")
+                            log("SUCESSO [Filekeeper-Direto] ${dl.fileName}: ${reg.message}")
                             progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
                         } else {
                             progress = recordFailure(
@@ -3982,16 +4503,6 @@ class FormiguinhaCatalogCrawler(
                     when (val attempt = resolveFilekeeperLink(entry.url, filekeeperUrl)) {
                         is SingleCaptureAttempt.Success -> {
                             val dl = attempt.download
-                            val fkRef = entry.id.takeIf { it.isNotBlank() }?.let { "filekeeper:$it" }
-                            val savedOk = withContext(Dispatchers.IO) {
-                                saveReplayRecipe(
-                                    originUrl = filekeeperUrl,
-                                    hosterUrl = entry.url,
-                                    hostName = "Filekeeper",
-                                    explicitMochaRef = fkRef,
-                                    buttonText = "Free download"
-                                )
-                            }
                             val reg = withContext(Dispatchers.IO) {
                                 runCatching {
                                     catalogManager.registerOrUpdateCaptured(
@@ -4002,7 +4513,7 @@ class FormiguinhaCatalogCrawler(
                                 }.getOrNull()
                             }
                             if (reg?.success == true) {
-                                log("SUCESSO [${kind.label}] ${dl.fileName} (receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}")
+                                log("SUCESSO [${kind.label}] ${dl.fileName}: ${reg.message}")
                                 progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
                             } else {
                                 progress = recordFailure(
@@ -4340,16 +4851,6 @@ class FormiguinhaCatalogCrawler(
 
     private fun isDirectVikingAlreadyCataloged(vikingUrl: String): Boolean {
         val cleanOrigin = vikingUrl.trim().trimEnd('/')
-        val vikingId = VikingFileResolver.extractVikingId(vikingUrl)
-        val expectedRef = vikingId?.let { "viking:$it" }.orEmpty()
-        val recipes = runCatching { WebActionRecorder.getAllRecipes(appContext) }.getOrDefault(emptyList())
-        val hasRecipe = recipes.any { r ->
-            val sameOrigin = r.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
-            val sameRef = expectedRef.isNotBlank() && r.mochaRef.trim().equals(expectedRef, ignoreCase = true)
-            sameOrigin || sameRef
-        }
-        if (!hasRecipe) return false
-
         val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
         return items.any { item ->
             item.sourceUrl.trim().trimEnd('/').equals(cleanOrigin, ignoreCase = true)
@@ -4394,7 +4895,7 @@ class FormiguinhaCatalogCrawler(
         }
 
         if (skipAlreadyCataloged && isDirectVikingAlreadyCataloged(vikingUrl)) {
-            log("[VikingFile-Direto] Já catalogado com receita salva: ${precheckName ?: vikingUrl}. Pulando.")
+            log("[VikingFile-Direto] Já catalogado: ${precheckName ?: vikingUrl}. Pulando.")
             return progress.copy(processedGames = 1, skippedItems = progress.skippedItems + 1)
         }
 
@@ -4407,16 +4908,6 @@ class FormiguinhaCatalogCrawler(
         when (val attempt = resolveVikingInWebView(vikingUrl, precheckName)) {
             is SingleCaptureAttempt.Success -> {
                 val dl = attempt.download
-                val vkRef = VikingFileResolver.extractVikingId(vikingUrl)?.let { "viking:$it" }
-                val savedOk = withContext(Dispatchers.IO) {
-                    saveReplayRecipe(
-                        originUrl = vikingUrl,
-                        hosterUrl = vikingUrl,
-                        hostName = "VikingFile",
-                        explicitMochaRef = vkRef,
-                        buttonText = "Download"
-                    )
-                }
                 val reg = withContext(Dispatchers.IO) {
                     runCatching {
                         catalogManager.registerOrUpdateCaptured(
@@ -4427,7 +4918,7 @@ class FormiguinhaCatalogCrawler(
                     }.getOrNull()
                 }
                 if (reg?.success == true) {
-                    log("SUCESSO [VikingFile-Direto] ${dl.fileName} (receita=${if (savedOk) "OK" else "não salva"}): ${reg.message}")
+                    log("SUCESSO [VikingFile-Direto] ${dl.fileName}: ${reg.message}")
                     progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
                 } else {
                     progress = recordFailure(
@@ -4740,67 +5231,4 @@ class FormiguinhaCatalogCrawler(
         return withTimeoutOrNull(3_000L) { deferred.await() }.orEmpty()
     }
 
-    private fun saveReplayRecipe(
-        originUrl: String,
-        hosterUrl: String,
-        hostName: String,
-        explicitMochaRef: String? = null,
-        buttonText: String = "Download file"
-    ): Boolean {
-        val cleanOrigin = originUrl.trim()
-        if (!WebActionRecorder.isSupportedRecipeOrigin(cleanOrigin)) return false
-        val originHost = WebActionRecorder.extractHost(cleanOrigin).orEmpty()
-        val hosterHost = WebActionRecorder.extractHost(hosterUrl).orEmpty()
-        val hostLower = hostName.lowercase()
-        val steps = listOf(
-            RecordedWebStep(
-                pageUrl = cleanOrigin,
-                selector = "a[href*=\"$hostLower\"]",
-                text = hostName,
-                href = hosterUrl,
-                tag = "a",
-                elementIndex = -1,
-                expectedNextHost = hosterHost
-            ),
-            RecordedWebStep(
-                pageUrl = hosterUrl,
-                selector = when {
-                    hostLower.contains("filekeeper") -> "#download-button, #download-link"
-                    hostLower.contains("viking") -> "#download-link"
-                    hostLower.contains("akira") -> "#download, a.download-ready, a.download-button"
-                    else -> "button[title=\"Download\"], button, a"
-                },
-                text = when {
-                    hostLower.contains("filekeeper") && buttonText == "Download file" -> "Free download"
-                    hostLower.contains("viking") && buttonText == "Download file" -> "Download"
-                    hostLower.contains("akira") && buttonText == "Download file" -> "Download"
-                    else -> buttonText
-                },
-                href = "",
-                tag = if (hostLower.contains("akira") || hostLower.contains("viking")) "a" else "button",
-                elementIndex = -1,
-                expectedNextHost = ""
-            )
-        )
-        val mochaRef = explicitMochaRef?.takeIf { it.isNotBlank() }
-            ?: when {
-                hostLower.contains("filekeeper") -> FilekeeperResolver.extractFilekeeperId(hosterUrl)?.let {
-                    if (FilekeeperResolver.isFilekeeperFolderUrl(hosterUrl)) "filekeeper-folder:$it" else "filekeeper:$it"
-                }
-                hostLower.contains("viking") -> VikingFileResolver.extractVikingId(hosterUrl)?.let { "viking:$it" }
-                hostLower.contains("akira") -> extractAkiraShareId(hosterUrl)?.let { "akira:$it" }
-                else -> extractMochaToken(hosterUrl)
-            }
-        val recipe = RecordedActionRecipe(
-            mochaRef = mochaRef.orEmpty(),
-            sourceUrl = cleanOrigin,
-            steps = steps,
-            expectedPkgCount = 1,
-            allowedHosts = listOfNotNull(
-                originHost.takeIf { it.isNotBlank() },
-                hosterHost.takeIf { it.isNotBlank() }
-            )
-        )
-        return WebActionRecorder.saveRecipe(appContext, recipe, mochaRef)
-    }
 }

@@ -25,14 +25,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -50,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -94,8 +96,9 @@ fun AgentScreen(
     var skipAlreadyCataloged by remember { mutableStateOf(true) }
     var customStartUrl by remember { mutableStateOf("") }
     var autoUpdateEnabled by remember { mutableStateOf(AgentPreferences.isEnabled(context)) }
+    var forceUpdateAll by remember { mutableStateOf(AgentPreferences.isForceUpdateAll(context)) }
     var updateInfo by remember { mutableStateOf(AgentPreferences.lastSummary(context)) }
-    var isAuditRunning by remember { mutableStateOf(false) }
+    var isScheduledRunning by remember { mutableStateOf(false) }
 
     val pageScrollState = rememberScrollState()
     val listState = rememberLazyListState()
@@ -126,7 +129,7 @@ fun AgentScreen(
         FormiguinhaRunManager.ensureInitialized(context)
     }
 
-    LaunchedEffect(autoUpdateEnabled, liveLogs.size) {
+    LaunchedEffect(autoUpdateEnabled, liveLogs.size, uiState.running) {
         while (isActive) {
             autoUpdateEnabled = AgentPreferences.isEnabled(context)
             val savedSummary = AgentPreferences.lastSummary(context)
@@ -139,36 +142,38 @@ fun AgentScreen(
                         ?.state
                 }.getOrNull()
             }
-            isAuditRunning = workState == WorkInfo.State.RUNNING
-            val lastCycleLine = liveLogs
-                .lastOrNull { it.contains("[GTSTORE AI]") || it.contains("[CatalogLinkAuditWorker]") }
+            isScheduledRunning = workState == WorkInfo.State.RUNNING
+            val lastUpdateLine = liveLogs
+                .lastOrNull {
+                    it.contains("[Atualizador]") || it.contains("[FormiguinhaCatalogUpdateWorker]")
+                }
                 ?.let { line ->
                     when {
-                        line.contains("[GTSTORE AI]") -> line.substringAfter("[GTSTORE AI]").trim()
-                        else -> line.substringAfter("[CatalogLinkAuditWorker]").trim()
+                        line.contains("[Atualizador]") -> line.substringAfter("[Atualizador]").trim()
+                        else -> line.substringAfter("[FormiguinhaCatalogUpdateWorker]").trim()
                     }
                 }
             updateInfo = when {
+                uiState.running && uiState.activeMode.contains("Atualizador", ignoreCase = true) ->
+                    lastUpdateLine ?: "Atualizando links SuperPSX do catálogo..."
                 workState == WorkInfo.State.RUNNING ->
-                    lastCycleLine ?: "Executando revalidação de links em tempo real..."
+                    lastUpdateLine ?: "Ciclo 10h verificando links SuperPSX..."
                 workState == WorkInfo.State.ENQUEUED || workState == WorkInfo.State.BLOCKED ->
-                    "Aguardando conexão / fila para iniciar atualização de links..."
+                    "Aguardando conexão para iniciar atualização..."
                 !autoUpdateEnabled && savedSummary == "Ainda não executado" ->
-                    "Toque em ATUALIZAR LINKS para revalidar os PKGs cadastrados."
+                    "Usa a origem superpsx.com já salva em cada item do catálogo."
                 !autoUpdateEnabled ->
-                    "$savedSummary · Ciclo automático desativado"
-                lastCycleLine?.contains("Próxima verificação agendada") == true &&
-                    savedSummary != "Ainda não executado" ->
-                    "$savedSummary · Concluído (próxima em 10h)"
-                savedSummary != "Ainda não executado" -> savedSummary
-                else -> updateInfo
+                    "$savedSummary · Ciclo 10h desativado"
+                savedSummary != "Ainda não executado" ->
+                    "$savedSummary · Ciclo 10h ativo"
+                else -> "Ciclo automático de 10h ativo."
             }
             delay(1500L)
         }
     }
 
-    LaunchedEffect(uiState.running, isAuditRunning) {
-        view.keepScreenOn = uiState.running || isAuditRunning
+    LaunchedEffect(uiState.running, isScheduledRunning) {
+        view.keepScreenOn = uiState.running || isScheduledRunning
     }
 
     LaunchedEffect(Unit) {
@@ -182,6 +187,8 @@ fun AgentScreen(
             listState.animateScrollToItem(liveLogs.size - 1)
         }
     }
+
+    val isBusy = uiState.running || isScheduledRunning
 
     Box(
         modifier = modifier
@@ -198,12 +205,12 @@ fun AgentScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             GTStoreScreenHeader(
-                title = "AGENTE & ATUALIZAÇÕES",
-                subtitle = "Revalidação periódica e varredura Formiguinha",
+                title = "FORMIGUINHA",
+                subtitle = "Captador & Atualizador SuperPSX (sem receitas)",
                 onBack = onBack
             )
 
-            // Cartão 1: Atualizador de Links (Ciclo 10h)
+            // Cartão único unificado: Formiguinha (Captador + Atualizador de Catálogo)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = CardBlack),
@@ -215,133 +222,44 @@ fun AgentScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "ATUALIZADOR DE LINKS (CICLO 10H)",
+                        text = "FORMIGUINHA · CAPTADOR & ATUALIZADOR",
                         color = TextWhite,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = updateInfo,
-                        color = if (autoUpdateEnabled) GreenLed else TextMuted,
-                        fontSize = 12.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(
-                            onClick = {
-                                ensureNotificationPermission()
-                                val refUrl = AgentPreferences.sourceUrl(context)
-                                    .ifBlank { "https://superpsx.com" }
-                                try {
-                                    AgentScheduler.enable(context, refUrl)
-                                    autoUpdateEnabled = true
-                                    updateInfo = "Revalidando links cadastrados... Acompanhe pela notificação."
-                                    Toast.makeText(
-                                        context,
-                                        "Atualização de links iniciada!",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                } catch (e: Exception) {
-                                    Toast.makeText(
-                                        context,
-                                        e.message ?: "Não foi possível iniciar a atualização.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("update_links_button"),
-                            colors = ButtonDefaults.buttonColors(containerColor = RedAccent),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = "ATUALIZAR LINKS",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextWhite
-                            )
-                        }
-
-                        if (autoUpdateEnabled) {
-                            OutlinedButton(
-                                onClick = {
-                                    AgentScheduler.disable(context)
-                                    autoUpdateEnabled = false
-                                    Toast.makeText(
-                                        context,
-                                        "Ciclo automático de 10h desativado.",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("stop_cycle_button"),
-                                border = BorderStroke(1.dp, RedLed),
-                                shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp)
-                            ) {
-                                Text(
-                                    text = "PARAR CICLO",
-                                    color = RedLed,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Cartão 2: Varredura Autônoma PS4 (Formiguinha)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = CardBlack),
-                border = BorderStroke(1.dp, BorderDark),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "FORMIGUINHA · VARREDURA PS4",
-                        color = TextWhite,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Varredura em 2º plano · pastas PKG + bypass RAR/ZIP",
+                        text = "Captura novos jogos PS4 e revalida PKGs usando apenas a origem SuperPSX salva no catálogo.",
                         color = TextMuted,
                         fontSize = 12.sp
                     )
 
                     val p = uiState.progress
                     if (p != null) {
+                        val isUpdateMode = uiState.activeMode.contains("Atualizador", ignoreCase = true) ||
+                            uiState.activeMode.contains("Ciclo 10h", ignoreCase = true)
                         Text(
-                            text = "Pág. ${p.pageNumber} | Jogo ${p.postIndexOnPage}/${p.totalPostsOnPage}: ${p.currentGameTitle.ifBlank { "-" }}\n" +
-                                "Etapa: ${p.currentStageLabel.ifBlank { "-" }} | PKGs=${p.capturedPkgs} | Pulados=${p.skippedItems} | " +
-                                "Falhas=${p.failedItems} (Reais=${p.realFailures}, Inev=${p.inevitableFailures}, Bloq=${p.temporaryBlockFailures})",
+                            text = if (isUpdateMode) {
+                                "Origem ${p.postIndexOnPage}/${p.totalPostsOnPage.coerceAtLeast(1)}: ${p.currentGameTitle.ifBlank { "-" }}\n" +
+                                    "Etapa: ${p.currentStageLabel.ifBlank { "-" }} | Atualizados=${p.capturedPkgs} | Online/Pulados=${p.skippedItems} | Falhas=${p.failedItems}"
+                            } else {
+                                "Pág. ${p.pageNumber} | Jogo ${p.postIndexOnPage}/${p.totalPostsOnPage}: ${p.currentGameTitle.ifBlank { "-" }}\n" +
+                                    "Etapa: ${p.currentStageLabel.ifBlank { "-" }} | PKGs=${p.capturedPkgs} | Pulados=${p.skippedItems} | " +
+                                    "Falhas=${p.failedItems} (Reais=${p.realFailures}, Inev=${p.inevitableFailures}, Bloq=${p.temporaryBlockFailures})"
+                            },
                             color = GreenLed,
                             fontSize = 12.sp
                         )
                     } else if (uiState.hasCheckpoint) {
                         Text(
-                            text = "Ponto salvo para retomar: ${uiState.checkpointLabel}",
+                            text = "Ponto salvo para retomar varredura: ${uiState.checkpointLabel}",
                             color = TextMuted,
                             fontSize = 12.sp
                         )
                     }
 
-                    if (uiState.running) {
+                    if (isBusy) {
                         Text(
-                            text = "Rodando em segundo plano: você pode trocar de tela sem interromper.",
+                            text = "Em execução (${uiState.activeMode.ifBlank { "em segundo plano" }}): você pode navegar sem interromper.",
                             color = TextMuted,
                             fontSize = 11.sp
                         )
@@ -353,7 +271,7 @@ fun AgentScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("formiguinha_custom_url_input"),
-                        enabled = !uiState.running,
+                        enabled = !isBusy,
                         singleLine = true,
                         colors = gtStoreTextFieldColors(),
                         label = {
@@ -371,7 +289,7 @@ fun AgentScreen(
                             )
                         },
                         trailingIcon = {
-                            if (customStartUrl.isNotBlank() && !uiState.running) {
+                            if (customStartUrl.isNotBlank() && !isBusy) {
                                 IconButton(onClick = { customStartUrl = "" }) {
                                     Icon(
                                         imageVector = Icons.Default.Clear,
@@ -390,7 +308,7 @@ fun AgentScreen(
                         Checkbox(
                             checked = skipAlreadyCataloged,
                             onCheckedChange = { skipAlreadyCataloged = it },
-                            enabled = !uiState.running,
+                            enabled = !isBusy,
                             colors = CheckboxDefaults.colors(
                                 checkedColor = RedAccent,
                                 uncheckedColor = TextMuted,
@@ -398,7 +316,7 @@ fun AgentScreen(
                             )
                         )
                         Text(
-                            text = "Pular itens já catalogados com receita salva",
+                            text = "Pular itens já catalogados",
                             color = TextWhite,
                             fontSize = 12.sp
                         )
@@ -408,7 +326,7 @@ fun AgentScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (uiState.running) {
+                        if (isBusy) {
                             OutlinedButton(
                                 onClick = { FormiguinhaRunManager.stop(appContext) },
                                 modifier = Modifier
@@ -475,6 +393,136 @@ fun AgentScreen(
                                     Text("Reiniciar Pág. 1", color = TextWhite, fontSize = 12.sp)
                                 }
                             }
+                        }
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = BorderDark
+                    )
+
+                    Text(
+                        text = "ATUALIZADOR DO CATÁLOGO (SUPERPSX)",
+                        color = TextWhite,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        text = updateInfo,
+                        color = if (autoUpdateEnabled) GreenLed else TextMuted,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = forceUpdateAll,
+                            onCheckedChange = {
+                                forceUpdateAll = it
+                                AgentPreferences.setForceUpdateAll(context, it)
+                            },
+                            enabled = !isBusy,
+                            modifier = Modifier.testTag("force_update_all_checkbox"),
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = RedAccent,
+                                uncheckedColor = TextMuted,
+                                checkmarkColor = TextWhite
+                            )
+                        )
+                        Text(
+                            text = "Forçar atualização de todos os links (ignorar verificação online)",
+                            color = TextWhite,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = {
+                                ensureNotificationPermission()
+                                FormiguinhaRunManager.startCatalogUpdate(
+                                    context = context,
+                                    forceAll = forceUpdateAll
+                                )
+                                Toast.makeText(
+                                    context,
+                                    if (forceUpdateAll) {
+                                        "Revalidando todos os links SuperPSX..."
+                                    } else {
+                                        "Verificando links expirados no catálogo..."
+                                    },
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            enabled = !isBusy,
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .height(48.dp)
+                                .testTag("update_links_button"),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Text(
+                                text = "ATUALIZAR CATÁLOGO",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextWhite,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                if (autoUpdateEnabled) {
+                                    AgentScheduler.disable(context)
+                                    autoUpdateEnabled = false
+                                    Toast.makeText(
+                                        context,
+                                        "Ciclo automático de 10h desativado.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    ensureNotificationPermission()
+                                    AgentScheduler.enableAutoCycle(
+                                        context = context,
+                                        forceAll = forceUpdateAll,
+                                        runImmediately = !isBusy
+                                    )
+                                    autoUpdateEnabled = true
+                                    Toast.makeText(
+                                        context,
+                                        "Ciclo automático de 10h ativado!",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .height(48.dp)
+                                .testTag("toggle_cycle_button"),
+                            border = BorderStroke(1.dp, if (autoUpdateEnabled) RedLed else GreenLed),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Text(
+                                text = if (autoUpdateEnabled) "PARAR CICLO 10H" else "ATIVAR CICLO 10H",
+                                color = if (autoUpdateEnabled) RedLed else GreenLed,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
