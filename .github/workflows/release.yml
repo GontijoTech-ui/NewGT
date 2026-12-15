@@ -82,11 +82,15 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -z "${GTSTORE_RELEASE_KEYSTORE_BASE64:-}" ] || \
-             [ -z "${GTSTORE_RELEASE_STORE_PASSWORD:-}" ] || \
-             [ -z "${GTSTORE_RELEASE_KEY_ALIAS:-}" ] || \
-             [ -z "${GTSTORE_RELEASE_KEY_PASSWORD:-}" ]; then
-            echo "ERROR: Missing one or more release keystore secrets (GTSTORE_RELEASE_KEYSTORE_BASE64, GTSTORE_RELEASE_STORE_PASSWORD, GTSTORE_RELEASE_KEY_ALIAS, GTSTORE_RELEASE_KEY_PASSWORD)."
+          MISSING_SECRETS=()
+          [ -z "${GTSTORE_RELEASE_KEYSTORE_BASE64:-}" ] && MISSING_SECRETS+=("GTSTORE_RELEASE_KEYSTORE_BASE64")
+          [ -z "${GTSTORE_RELEASE_STORE_PASSWORD:-}" ] && MISSING_SECRETS+=("GTSTORE_RELEASE_STORE_PASSWORD")
+          [ -z "${GTSTORE_RELEASE_KEY_ALIAS:-}" ] && MISSING_SECRETS+=("GTSTORE_RELEASE_KEY_ALIAS")
+          [ -z "${GTSTORE_RELEASE_KEY_PASSWORD:-}" ] && MISSING_SECRETS+=("GTSTORE_RELEASE_KEY_PASSWORD")
+
+          if [ "${#MISSING_SECRETS[@]}" -gt 0 ]; then
+            echo "ERROR: Missing release keystore secret(s): ${MISSING_SECRETS[*]}"
+            echo "Make sure they are saved under Repository secrets (Settings > Secrets and variables > Actions > Secrets), not Variables or a specific Environment."
             exit 1
           fi
 
