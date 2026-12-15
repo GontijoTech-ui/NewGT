@@ -88,9 +88,14 @@ class FormiguinhaCatalogCrawler(
 
         fun matchesCatalogType(type: String, category: String): Boolean {
             return when (this) {
-                GAME -> type.equals("GAME", ignoreCase = true) || category.equals("gd", ignoreCase = true)
-                UPDATE -> type.equals("UPDATE", ignoreCase = true) || category.equals("gp", ignoreCase = true)
-                DLC -> type.equals("DLC", ignoreCase = true) || category.equals("ac", ignoreCase = true)
+                GAME -> type.equals("GAME", ignoreCase = true) ||
+                    category.equals("gd", ignoreCase = true) ||
+                    category.equals("gda", ignoreCase = true)
+                UPDATE -> type.equals("UPDATE", ignoreCase = true) ||
+                    category.equals("gp", ignoreCase = true) ||
+                    category.equals("gpe", ignoreCase = true)
+                DLC -> type.equals("DLC", ignoreCase = true) ||
+                    category.equals("ac", ignoreCase = true)
             }
         }
     }
@@ -1319,7 +1324,7 @@ class FormiguinhaCatalogCrawler(
 
             if (!extractedDownloadPageUrl.isNullOrBlank()) {
                 downloadPageUrl = extractedDownloadPageUrl
-                val dllHtml = if (downloadPageUrl.trim().trimEnd('/').equals(originUrl.trimEnd('/'), ignoreCase = true)) {
+                val dllHtml = if (isSameSuperPsxUrl(downloadPageUrl, originUrl)) {
                     originHtml
                 } else {
                     fetchHtmlWithRetry(downloadPageUrl, referer = originUrl)
@@ -1493,16 +1498,26 @@ class FormiguinhaCatalogCrawler(
                                     val matched = remainingItems.firstOrNull { item ->
                                         matchesCatalogItem(item, entry.fileName, k, mcCheck.pkgEntries.size)
                                     }
-                                    val reg = catalogManager.registerOrUpdateCaptured(
-                                        sourceUrl = matched?.sourceUrl ?: originUrl,
-                                        directUrl = folderCaptured.directUrl,
-                                        fileName = folderCaptured.fileName.ifBlank { matched?.fileName.orEmpty() }
-                                    )
-                                    if (reg.success) {
+                                    val reg = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            catalogManager.registerOrUpdateCaptured(
+                                                sourceUrl = matched?.sourceUrl ?: originUrl,
+                                                directUrl = folderCaptured.directUrl,
+                                                fileName = folderCaptured.fileName.ifBlank { matched?.fileName.orEmpty() }
+                                            )
+                                        }.getOrElse { err ->
+                                            log("[Atualizador] Erro ao registrar ${matched?.title ?: folderCaptured.fileName}: ${err.message ?: err.javaClass.simpleName}")
+                                            null
+                                        }
+                                    }
+                                    if (reg?.success == true) {
                                         if (matched != null) remainingItems.remove(matched)
                                         log("[Atualizador] ATUALIZADO ${matched?.title ?: folderCaptured.fileName}: ${reg.message}")
                                         true
                                     } else {
+                                        if (reg != null) {
+                                            log("[Atualizador] Falha ao registrar ${matched?.title ?: folderCaptured.fileName}: ${reg.message}")
+                                        }
                                         false
                                     }
                                 }
@@ -1730,7 +1745,11 @@ class FormiguinhaCatalogCrawler(
         if (!extractedDownloadPageUrl.isNullOrBlank()) {
             downloadPageUrl = extractedDownloadPageUrl
             log("Inspecionando página de links: $downloadPageUrl")
-            val dllHtml = fetchHtmlWithRetry(downloadPageUrl, referer = post.postUrl)
+            val dllHtml = if (isSameSuperPsxUrl(downloadPageUrl, post.postUrl)) {
+                postHtml
+            } else {
+                fetchHtmlWithRetry(downloadPageUrl, referer = post.postUrl)
+            }
             if (dllHtml.isNullOrBlank()) {
                 return recordFailure(
                     progress,
@@ -2542,12 +2561,26 @@ class FormiguinhaCatalogCrawler(
             lower.contains("vik1ngf1le.")
     }
 
+    private fun isSameSuperPsxUrl(a: String, b: String): Boolean {
+        fun canonical(u: String): String {
+            val parsed = runCatching { Uri.parse(u.trim()) }.getOrNull()
+                ?: return u.trim().trimEnd('/').lowercase()
+            val host = parsed.host?.lowercase()?.removePrefix("www.").orEmpty()
+            val path = parsed.path?.trimEnd('/').orEmpty().lowercase()
+            val query = parsed.query?.let { "?$it" }.orEmpty()
+            return "$host$path$query"
+        }
+        return canonical(a) == canonical(b)
+    }
+
     private fun extractDownloadPageUrl(postHtml: String, postUrl: String): String? {
         val doc = Jsoup.parse(postHtml, postUrl)
         val dllLink = doc.select("a[href]")
             .map { it to it.absUrl("href").trim() }
             .firstOrNull { (el, href) ->
-                if (href.isBlank() || href == postUrl || isHosterRedirectOrShareUrl(href)) return@firstOrNull false
+                if (href.isBlank() || isSameSuperPsxUrl(href, postUrl) || isHosterRedirectOrShareUrl(href)) {
+                    return@firstOrNull false
+                }
                 if (href.contains("/category/", ignoreCase = true) || href.contains("/tag/", ignoreCase = true)) {
                     return@firstOrNull false
                 }
@@ -2704,13 +2737,18 @@ class FormiguinhaCatalogCrawler(
             return FileKind.GAME
         }
         val combined = "$name $note".lowercase()
+        val hasExplicitUpdate = Regex("\\b(update|patch)\\b").containsMatchIn(lowerName) ||
+            (Regex("\\b(update|patch)\\b").containsMatchIn(combined) &&
+                !Regex("\\bno\\s+update\\b").containsMatchIn(combined))
+        val hasDlcMarker = combined.contains("dlc") ||
+            combined.contains("unlocker") ||
+            combined.contains("addon") ||
+            combined.contains("add-on") ||
+            combined.contains("season pass") ||
+            combined.contains("soundtrack")
         return when {
-            combined.contains("dlc") ||
-                combined.contains("unlocker") ||
-                combined.contains("addon") ||
-                combined.contains("add-on") ||
-                combined.contains("season pass") ||
-                combined.contains("soundtrack") -> FileKind.DLC
+            hasExplicitUpdate && !lowerName.startsWith("dlc") -> FileKind.UPDATE
+            hasDlcMarker -> FileKind.DLC
             combined.contains("update") ||
                 combined.contains("patch") ||
                 combined.contains("fix") ||
@@ -4144,6 +4182,7 @@ class FormiguinhaCatalogCrawler(
     ): FormiguinhaProgress = withContext(Dispatchers.Main) {
         var progress = initialProgress
         var activeDeferred: CompletableDeferred<WebViewOutcome>? = null
+        var activeEntry: MochaFolderEntry? = null
         val pageLoading = AtomicBoolean(true)
         val hasOriginHopped = AtomicBoolean(false)
 
@@ -4155,6 +4194,31 @@ class FormiguinhaCatalogCrawler(
         val hostContainer = hostContainerProvider()
         val webContext = hostContainer?.context ?: appContext
         val webView = WebView(webContext)
+
+        fun normalizeFolderFileKey(raw: String): String {
+            val decoded = runCatching { Uri.decode(raw) }.getOrDefault(raw)
+            return decoded
+                .substringBefore('?')
+                .substringBefore('#')
+                .substringAfterLast('/')
+                .trim()
+                .replace('+', ' ')
+                .replace(Regex("\\s+"), " ")
+                .lowercase()
+        }
+
+        fun alnumFolderFileKey(raw: String): String {
+            return normalizeFolderFileKey(raw)
+                .removeSuffix(".pkg")
+                .replace(Regex("[^a-z0-9]"), "")
+        }
+
+        fun extractCandidateFilename(url: String, contentDisposition: String?): String {
+            val disp = extractFilenameFromDisposition(contentDisposition)
+            if (disp.isNotBlank()) return disp
+            val cleanPath = url.substringBefore('?').substringBefore('#').substringAfterLast('/')
+            return runCatching { Uri.decode(cleanPath) }.getOrDefault(cleanPath).trim()
+        }
 
         fun completeActive(url: String, contentDisposition: String? = null) {
             val def = activeDeferred ?: return
@@ -4168,6 +4232,21 @@ class FormiguinhaCatalogCrawler(
                 val hint = extractFilenameFromDisposition(contentDisposition).ifBlank { clean }
                 def.complete(WebViewOutcome.NonPkg(hint))
                 return
+            }
+            val expected = activeEntry
+            if (expected != null) {
+                val candidateFile = extractCandidateFilename(clean, contentDisposition)
+                val candidateAlnum = alnumFolderFileKey(candidateFile)
+                val expectedAlnum = alnumFolderFileKey(expected.fileName)
+                if (candidateFile.endsWith(".pkg", ignoreCase = true) &&
+                    candidateAlnum.isNotBlank() &&
+                    expectedAlnum.isNotBlank() &&
+                    candidateAlnum != expectedAlnum &&
+                    allPkgEntries.any { alnumFolderFileKey(it.fileName) == candidateAlnum }
+                ) {
+                    log("[Mocha-Pasta] Ignorando download atrasado de outro arquivo ($candidateFile) enquanto aguarda ${expected.fileName}.")
+                    return
+                }
             }
             def.complete(WebViewOutcome.Captured(clean, contentDisposition))
         }
@@ -4390,6 +4469,7 @@ class FormiguinhaCatalogCrawler(
                 log("[Mocha-Pasta] (${idx + 1}/${pendingEntries.size}) ${entry.fileName}...")
 
                 val entryDeferred = CompletableDeferred<WebViewOutcome>()
+                activeEntry = entry
                 activeDeferred = entryDeferred
                 val occIndex = occurrenceById[entry.id] ?: 0
                 val clickScript = buildClickFolderEntryJs(entry.fileName, occIndex)
@@ -4447,7 +4527,9 @@ class FormiguinhaCatalogCrawler(
                                     log("[Mocha-Pasta] Erro no Turnstile para ${entry.fileName}.")
                                     break
                                 }
-                                probe == "READY" && recovery < MAX_EXTRA_RECOVERY_CLICKS -> {
+                                probe == "READY" &&
+                                    (elapsed == 7_500L || elapsed == 15_000L) &&
+                                    recovery < MAX_EXTRA_RECOVERY_CLICKS -> {
                                     recovery++
                                     val retryRes = evaluateJs(webView, clickScript)
                                     log("[Mocha-Pasta] Clique extra ($recovery/$MAX_EXTRA_RECOVERY_CLICKS): $retryRes")
@@ -4459,6 +4541,7 @@ class FormiguinhaCatalogCrawler(
                 }
 
                 activeDeferred = null
+                activeEntry = null
 
                 when (outcome) {
                     is WebViewOutcome.Captured -> {
@@ -4525,6 +4608,7 @@ class FormiguinhaCatalogCrawler(
             progress
         } finally {
             activeDeferred = null
+            activeEntry = null
             withContext(NonCancellable) {
                 runCatching {
                     webView.stopLoading()
