@@ -245,8 +245,11 @@ class FormiguinhaCatalogCrawler(
 
         private const val HTTP_TIMEOUT_MS = 18_000
         private const val INITIAL_PRE_CLICK_DELAY_MS = 5_000L
+        private const val MOCHA_PRE_CLICK_DELAY_MS = 10_000L
+        private const val MOCHA_FOLDER_SECOND_ITEM_DELAY_MS = 3_000L
+        private const val MOCHA_FOLDER_NEXT_ITEM_DELAY_MS = 2_000L
         private const val CONSECUTIVE_CLICK_COUNT = 3
-        private const val CONSECUTIVE_CLICK_INTERVAL_MS = 1_500L
+        private const val CONSECUTIVE_CLICK_INTERVAL_MS = 2_500L
         private const val POST_CLICKS_WAIT_MS = 22_000L
         private const val FOLDER_POST_CLICKS_WAIT_MS = 35_000L
         private const val MAX_EXTRA_RECOVERY_CLICKS = 2
@@ -2219,12 +2222,14 @@ class FormiguinhaCatalogCrawler(
 
         val cleanGameName = CatalogMetadataHelper.cleanGameName(post.title).ifBlank { post.title.trim() }
         log("Versões detectadas (${targetVersions.size}) para '$cleanGameName': ${targetVersions.joinToString(" | ") { "${it.regionTag}: ${it.title}" }}")
+        val ptBrCapturedExtraKeys = HashSet<String>()
 
         for ((verIdx, selectedVersion) in targetVersions.withIndex()) {
             currentCoroutineContext().ensureActive()
             val versionRegion = selectedVersion.regionTag
             val versionCusa = selectedVersion.cusa
             val versionLabel = selectedVersion.title
+            val versionLangScope = versionCusa.ifBlank { versionRegion }
             log("Versão (${verIdx + 1}/${targetVersions.size}) [$versionRegion]: $versionLabel | Origem: $downloadPageUrl")
 
             val supportedFiles = selectedVersion.files.filter { it.hasSupportedHoster() }
@@ -2272,6 +2277,13 @@ class FormiguinhaCatalogCrawler(
                     continue
                 }
 
+                if (shouldSkipEnUsAfterPtBr(file.kind, file.name, file.note, ptBrCapturedExtraKeys, versionLangScope)) {
+                    log("Pulando [$versionRegion | ${file.kind.label}] ${file.name} (versão PT-BR equivalente já capturada/catalogada).")
+                    progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                    onProgress(progress)
+                    continue
+                }
+
                 val sameKindCount = kindCounts[file.kind] ?: 1
                 if (skipAlreadyCataloged && isFileAlreadyCataloged(
                         postTitle = post.title,
@@ -2286,6 +2298,9 @@ class FormiguinhaCatalogCrawler(
                 ) {
                     log("Já catalogado [$versionRegion]: ${file.name}. Pulando.")
                     if (file.kind == FileKind.GAME) baseSucceeded = true
+                    if (file.kind != FileKind.GAME && extraLanguagePreferenceWeight(file.name, file.note) == 0) {
+                        ptBrCapturedExtraKeys.add("$versionLangScope:${file.kind.name}")
+                    }
                     progress = progress.copy(skippedItems = progress.skippedItems + 1)
                     onProgress(progress)
                     continue
@@ -2358,6 +2373,10 @@ class FormiguinhaCatalogCrawler(
                                     sortedPkgs.filter { entry ->
                                         val already = isFilekeeperFolderEntryAlreadyCataloged(post.title, downloadPageUrl, entry, versionCusa)
                                         if (already) {
+                                            val entryKind = classifyFileKind(entry.fileName, "")
+                                            if (entryKind != FileKind.GAME && extraLanguagePreferenceWeight(entry.fileName, "") == 0) {
+                                                ptBrCapturedExtraKeys.add("$versionLangScope:${entryKind.name}")
+                                            }
                                             log("[Filekeeper-Pasta] Já catalogado: ${entry.fileName}. Pulando.")
                                             progress = progress.copy(skippedItems = progress.skippedItems + 1)
                                             onProgress(progress)
@@ -2395,6 +2414,13 @@ class FormiguinhaCatalogCrawler(
                                 var fkFolderCapturedAny = false
                                 for ((entryIdx, entry) in pendingEntries.withIndex()) {
                                     currentCoroutineContext().ensureActive()
+                                    val entryKind = classifyFileKind(entry.fileName, "")
+                                    if (shouldSkipEnUsAfterPtBr(entryKind, entry.fileName, "", ptBrCapturedExtraKeys, versionLangScope)) {
+                                        log("[Filekeeper-Pasta] Pulando ${entry.fileName} (versão PT-BR equivalente já capturada/catalogada).")
+                                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                                        onProgress(progress)
+                                        continue
+                                    }
                                     progress = progress.copy(
                                         currentStageLabel = "Filekeeper (${entryIdx + 1}/${pendingEntries.size}): ${entry.fileName}"
                                     )
@@ -2418,6 +2444,12 @@ class FormiguinhaCatalogCrawler(
                                             }
                                             if (reg?.success == true) {
                                                 fkFolderCapturedAny = true
+                                                if (entryKind != FileKind.GAME &&
+                                                    (extraLanguagePreferenceWeight(entry.fileName, "") == 0 ||
+                                                        extraLanguagePreferenceWeight(entryDl.fileName, "") == 0)
+                                                ) {
+                                                    ptBrCapturedExtraKeys.add("$versionLangScope:${entryKind.name}")
+                                                }
                                                 progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
                                                 log("SUCESSO [$versionRegion | ${file.kind.label}] ${entryDl.fileName}: ${reg.message}")
                                             } else {
@@ -2554,6 +2586,10 @@ class FormiguinhaCatalogCrawler(
                                     sortedMochaEntries.filter { entry ->
                                         val already = isFolderEntryAlreadyCataloged(post.title, downloadPageUrl, entry, versionCusa)
                                         if (already) {
+                                            val entryKind = classifyFileKind(entry.fileName, "")
+                                            if (entryKind != FileKind.GAME && extraLanguagePreferenceWeight(entry.fileName, "") == 0) {
+                                                ptBrCapturedExtraKeys.add("$versionLangScope:${entryKind.name}")
+                                            }
                                             log("Já catalogado na pasta: ${entry.fileName}. Pulando.")
                                             progress = progress.copy(skippedItems = progress.skippedItems + 1)
                                             onProgress(progress)
@@ -2578,7 +2614,15 @@ class FormiguinhaCatalogCrawler(
                                     file = file,
                                     allPkgEntries = sortedMochaEntries,
                                     pendingEntries = pendingEntries,
-                                    initialProgress = progress
+                                    initialProgress = progress,
+                                    shouldSkipEntry = { entry ->
+                                        shouldSkipEnUsAfterPtBr(
+                                            kind = classifyFileKind(entry.fileName, ""),
+                                            name = entry.fileName,
+                                            ptBrCapturedKeys = ptBrCapturedExtraKeys,
+                                            scopeKey = versionLangScope
+                                        )
+                                    }
                                 ) { entry, folderCaptured ->
                                     val regResult = withContext(Dispatchers.IO) {
                                         runCatching {
@@ -2594,6 +2638,13 @@ class FormiguinhaCatalogCrawler(
                                     }
                                     if (regResult?.success == true) {
                                         folderCapturedAny = true
+                                        val entryKind = classifyFileKind(entry.fileName, "")
+                                        if (entryKind != FileKind.GAME &&
+                                            (extraLanguagePreferenceWeight(entry.fileName, "") == 0 ||
+                                                extraLanguagePreferenceWeight(folderCaptured.fileName, "") == 0)
+                                        ) {
+                                            ptBrCapturedExtraKeys.add("$versionLangScope:${entryKind.name}")
+                                        }
                                         log("SUCESSO [$versionRegion | ${file.kind.label}] ${folderCaptured.fileName}: ${regResult.message}")
                                         true
                                     } else {
@@ -2759,6 +2810,10 @@ class FormiguinhaCatalogCrawler(
                                     sortedAkiraEntries.filter { entry ->
                                         val already = isAkiraFolderEntryAlreadyCataloged(post.title, downloadPageUrl, entry, versionCusa)
                                         if (already) {
+                                            val entryKind = classifyFileKind(entry.fileName, "")
+                                            if (entryKind != FileKind.GAME && extraLanguagePreferenceWeight(entry.fileName, "") == 0) {
+                                                ptBrCapturedExtraKeys.add("$versionLangScope:${entryKind.name}")
+                                            }
                                             log("[Akirabox-Pasta] Já catalogado: ${entry.fileName}. Pulando.")
                                             progress = progress.copy(skippedItems = progress.skippedItems + 1)
                                             onProgress(progress)
@@ -2779,6 +2834,13 @@ class FormiguinhaCatalogCrawler(
                                 var akiraFolderCapturedAny = false
                                 for ((entryIdx, entry) in pendingEntries.withIndex()) {
                                     currentCoroutineContext().ensureActive()
+                                    val entryKind = classifyFileKind(entry.fileName, "")
+                                    if (shouldSkipEnUsAfterPtBr(entryKind, entry.fileName, "", ptBrCapturedExtraKeys, versionLangScope)) {
+                                        log("[Akirabox-Pasta] Pulando ${entry.fileName} (versão PT-BR equivalente já capturada/catalogada).")
+                                        progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                                        onProgress(progress)
+                                        continue
+                                    }
                                     val entryUrl = "https://akirabox.to/${entry.id}/file"
                                     progress = progress.copy(
                                         currentStageLabel = "Akirabox (${entryIdx + 1}/${pendingEntries.size}): ${entry.fileName}"
@@ -2803,6 +2865,12 @@ class FormiguinhaCatalogCrawler(
                                             }
                                             if (reg?.success == true) {
                                                 akiraFolderCapturedAny = true
+                                                if (entryKind != FileKind.GAME &&
+                                                    (extraLanguagePreferenceWeight(entry.fileName, "") == 0 ||
+                                                        extraLanguagePreferenceWeight(entryDl.fileName, "") == 0)
+                                                ) {
+                                                    ptBrCapturedExtraKeys.add("$versionLangScope:${entryKind.name}")
+                                                }
                                                 progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
                                                 log("SUCESSO [$versionRegion | ${file.kind.label}] ${entryDl.fileName}: ${reg.message}")
                                             } else {
@@ -3013,6 +3081,12 @@ class FormiguinhaCatalogCrawler(
 
                 log("SUCESSO [$versionRegion | ${file.kind.label}] ${successReg.download.fileName}: ${successReg.result.message}")
                 if (file.kind == FileKind.GAME) baseSucceeded = true
+                if (file.kind != FileKind.GAME &&
+                    (extraLanguagePreferenceWeight(file.name, file.note) == 0 ||
+                        extraLanguagePreferenceWeight(successReg.download.fileName, "") == 0)
+                ) {
+                    ptBrCapturedExtraKeys.add("$versionLangScope:${file.kind.name}")
+                }
                 progress = progress.copy(capturedPkgs = progress.capturedPkgs + 1)
                 onProgress(progress)
             }
@@ -3349,6 +3423,27 @@ class FormiguinhaCatalogCrawler(
 
     private fun shouldSkipExtraByLanguage(name: String, note: String = ""): Boolean {
         return extraLanguagePreferenceWeight(name, note) >= 3
+    }
+
+    private fun isExplicitLanguageExtra(name: String, note: String = ""): Boolean {
+        val combined = normalizeTextForLanguage("$name $note").lowercase()
+        return Regex(
+            "\\b(patch|traducao|translate|translation|dub|dubbed|dublado|sub|subs|subbed|legendado|voice|audio|lang|language|commentary|narration|narracao|english|ingles|brazil|brazilian|brasil|brasileir[ao]|portuguese|portugues|pt-?br|en-?us)\\b"
+        ).containsMatchIn(combined)
+    }
+
+    private fun shouldSkipEnUsAfterPtBr(
+        kind: FileKind,
+        name: String,
+        note: String = "",
+        ptBrCapturedKeys: Set<String>,
+        scopeKey: String
+    ): Boolean {
+        if (kind == FileKind.GAME) return false
+        if (extraLanguagePreferenceWeight(name, note) != 1) return false
+        val key = "$scopeKey:${kind.name}"
+        if (key !in ptBrCapturedKeys) return false
+        return kind == FileKind.UPDATE || isExplicitLanguageExtra(name, note)
     }
 
     private fun shouldSkipFolderExtraByLanguage(parentKind: FileKind, fileName: String): Boolean {
@@ -4420,9 +4515,14 @@ class FormiguinhaCatalogCrawler(
                 return evaluateJs(webView, CLICK_HOSTER_BUTTON_JS)
             }
 
+            val preClickDelayMs = if (hostName.equals("Mocha", ignoreCase = true)) {
+                MOCHA_PRE_CLICK_DELAY_MS
+            } else {
+                INITIAL_PRE_CLICK_DELAY_MS
+            }
             if (!outcomeDeferred.isCompleted && !turnstileAlreadyOpen) {
-                log("[$hostName] Aguardando ${INITIAL_PRE_CLICK_DELAY_MS / 1000}s antes de clicar...")
-                val preWait = withTimeoutOrNull(INITIAL_PRE_CLICK_DELAY_MS) {
+                log("[$hostName] Aguardando ${preClickDelayMs / 1000}s antes de clicar...")
+                val preWait = withTimeoutOrNull(preClickDelayMs) {
                     outcomeDeferred.await()
                 }
                 if (preWait == null) {
@@ -4481,7 +4581,11 @@ class FormiguinhaCatalogCrawler(
                                 log("[$hostName] Erro no Turnstile: $diag")
                                 break
                             }
-                            probe == "READY" && recoveryClicksDone < MAX_EXTRA_RECOVERY_CLICKS -> {
+                            probe == "READY" &&
+                                (!hostName.equals("Mocha", ignoreCase = true) ||
+                                    elapsedAfterClicks == 7_500L ||
+                                    elapsedAfterClicks == 15_000L) &&
+                                recoveryClicksDone < MAX_EXTRA_RECOVERY_CLICKS -> {
                                 recoveryClicksDone++
                                 val retryRes = triggerHosterClick()
                                 log("[$hostName] Clique extra ($recoveryClicksDone/$MAX_EXTRA_RECOVERY_CLICKS): $retryRes")
@@ -4964,6 +5068,7 @@ class FormiguinhaCatalogCrawler(
         allPkgEntries: List<MochaFolderEntry>,
         pendingEntries: List<MochaFolderEntry>,
         initialProgress: FormiguinhaProgress,
+        shouldSkipEntry: (MochaFolderEntry) -> Boolean = { false },
         onEntryCaptured: suspend (MochaFolderEntry, CapturedDownload) -> Boolean
     ): FormiguinhaProgress = withContext(Dispatchers.Main) {
         var progress = initialProgress
@@ -5262,8 +5367,16 @@ class FormiguinhaCatalogCrawler(
                 countByName[key] = occ + 1
             }
 
+            var interactiveEntryCount = 0
             for ((idx, entry) in pendingEntries.withIndex()) {
                 currentCoroutineContext().ensureActive()
+
+                if (shouldSkipEntry(entry)) {
+                    log("[Mocha-Pasta] Pulando ${entry.fileName} (versão PT-BR equivalente já capturada/catalogada).")
+                    progress = progress.copy(skippedItems = progress.skippedItems + 1)
+                    onProgress(progress)
+                    continue
+                }
 
                 val preCaptured = lateRawByEntryId.remove(entry.id)
                 if (preCaptured != null) {
@@ -5345,46 +5458,57 @@ class FormiguinhaCatalogCrawler(
                     return evaluateJs(webView, clickScript)
                 }
 
-                if (idx == 0) {
-                    log("[Mocha-Pasta] Aguardando ${INITIAL_PRE_CLICK_DELAY_MS / 1000}s antes do primeiro clique...")
-                    delay(INITIAL_PRE_CLICK_DELAY_MS)
-                    for (clickIdx in 1..CONSECUTIVE_CLICK_COUNT) {
-                        if (entryDeferred.isCompleted) break
-                        val res = triggerFolderEntryClick()
-                        log("[Mocha-Pasta] Clique $clickIdx/$CONSECUTIVE_CLICK_COUNT (${entry.fileName}): $res")
-                        if (res == "TURNSTILE_ALREADY_OPEN") {
-                            turnstileOpenedForEntry = true
-                            break
-                        }
-                        if (res == "ENTRY_NOT_FOUND") break
-                        if (clickIdx < CONSECUTIVE_CLICK_COUNT) {
-                            val early = withTimeoutOrNull(CONSECUTIVE_CLICK_INTERVAL_MS) { entryDeferred.await() }
-                            if (early != null) break
-                        }
-                    }
-                } else {
-                    delay(if (idx == 1) 800L else 400L)
-                    val subsequentClicks = 2
-                    for (clickIdx in 1..subsequentClicks) {
-                        if (entryDeferred.isCompleted) break
-                        val res = triggerFolderEntryClick()
-                        log("[Mocha-Pasta] Clique $clickIdx/$subsequentClicks (${entry.fileName}): $res")
-                        if (res == "TURNSTILE_ALREADY_OPEN") {
-                            turnstileOpenedForEntry = true
-                            break
-                        }
-                        if (res == "ENTRY_NOT_FOUND") break
-                        if (clickIdx < subsequentClicks) {
-                            val early = withTimeoutOrNull(CONSECUTIVE_CLICK_INTERVAL_MS) { entryDeferred.await() }
-                            if (early != null) break
-                            val midProbe = evaluateJs(webView, PROBE_FOLDER_READY_JS)
-                            if (midProbe == "TURNSTILE_OPEN") {
+                val currentInteractiveSlot = interactiveEntryCount
+                interactiveEntryCount++
+                if (currentInteractiveSlot == 0) {
+                    log("[Mocha-Pasta] Aguardando ${MOCHA_PRE_CLICK_DELAY_MS / 1000}s antes do primeiro clique...")
+                    val preWait = withTimeoutOrNull(MOCHA_PRE_CLICK_DELAY_MS) { entryDeferred.await() }
+                    if (preWait == null) {
+                        for (clickIdx in 1..CONSECUTIVE_CLICK_COUNT) {
+                            if (entryDeferred.isCompleted) break
+                            val res = triggerFolderEntryClick()
+                            log("[Mocha-Pasta] Clique $clickIdx/$CONSECUTIVE_CLICK_COUNT (${entry.fileName}): $res")
+                            if (res == "TURNSTILE_ALREADY_OPEN") {
                                 turnstileOpenedForEntry = true
                                 break
                             }
-                            if (midProbe == "RATE_LIMITED") {
-                                entryDeferred.complete(WebViewOutcome.RateLimited("Slow down a little (pasta)"))
+                            if (res == "ENTRY_NOT_FOUND") break
+                            if (clickIdx < CONSECUTIVE_CLICK_COUNT) {
+                                val early = withTimeoutOrNull(CONSECUTIVE_CLICK_INTERVAL_MS) { entryDeferred.await() }
+                                if (early != null) break
+                            }
+                        }
+                    }
+                } else {
+                    val interEntryDelayMs = if (currentInteractiveSlot == 1) {
+                        MOCHA_FOLDER_SECOND_ITEM_DELAY_MS
+                    } else {
+                        MOCHA_FOLDER_NEXT_ITEM_DELAY_MS
+                    }
+                    val interWait = withTimeoutOrNull(interEntryDelayMs) { entryDeferred.await() }
+                    if (interWait == null) {
+                        val subsequentClicks = 2
+                        for (clickIdx in 1..subsequentClicks) {
+                            if (entryDeferred.isCompleted) break
+                            val res = triggerFolderEntryClick()
+                            log("[Mocha-Pasta] Clique $clickIdx/$subsequentClicks (${entry.fileName}): $res")
+                            if (res == "TURNSTILE_ALREADY_OPEN") {
+                                turnstileOpenedForEntry = true
                                 break
+                            }
+                            if (res == "ENTRY_NOT_FOUND") break
+                            if (clickIdx < subsequentClicks) {
+                                val early = withTimeoutOrNull(CONSECUTIVE_CLICK_INTERVAL_MS) { entryDeferred.await() }
+                                if (early != null) break
+                                val midProbe = evaluateJs(webView, PROBE_FOLDER_READY_JS)
+                                if (midProbe == "TURNSTILE_OPEN") {
+                                    turnstileOpenedForEntry = true
+                                    break
+                                }
+                                if (midProbe == "RATE_LIMITED") {
+                                    entryDeferred.complete(WebViewOutcome.RateLimited("Slow down a little (pasta)"))
+                                    break
+                                }
                             }
                         }
                     }
