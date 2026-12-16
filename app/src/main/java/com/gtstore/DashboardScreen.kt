@@ -70,20 +70,18 @@ fun Dashboard(
     }
 
     var catalogCount by remember { mutableIntStateOf(0) }
-    var autoUpdateEnabled by remember { mutableStateOf(AgentPreferences.isEnabled(context)) }
     val agentUiState by FormiguinhaRunManager.state.collectAsState()
 
     LaunchedEffect(Unit) {
         catalogCount = withContext(Dispatchers.IO) { catalogManager.getAll().size }
-        autoUpdateEnabled = AgentPreferences.isEnabled(context)
     }
 
-    val automationLabel = when {
-        agentUiState.running -> agentUiState.activeMode.ifBlank { "Formiguinha ativo" }
-        autoUpdateEnabled -> "Ciclo 10h ativo"
-        else -> "Em espera"
+    val automationLabel = if (agentUiState.running) {
+        agentUiState.activeMode.ifBlank { "Formiguinha ativo" }
+    } else {
+        "Em espera (manual)"
     }
-    val automationColor = if (agentUiState.running || autoUpdateEnabled) GreenLed else TextMuted
+    val automationColor = if (agentUiState.running) GreenLed else TextMuted
 
     Box(
         modifier = Modifier
@@ -222,7 +220,7 @@ fun Dashboard(
                     RedMenuButton(
                         text = "AGENTE & ATUALIZAÇÕES",
                         icon = Icons.Default.Refresh,
-                        badgeText = if (agentUiState.running || autoUpdateEnabled) "ATIVO" else null,
+                        badgeText = if (agentUiState.running) "ATIVO" else null,
                         onClick = { onNavigate(GTStoreScreen.AGENTE) },
                         modifier = Modifier.testTag("menu_agent")
                     )

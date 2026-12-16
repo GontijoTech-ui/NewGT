@@ -84,9 +84,10 @@ fun CatalogManagerScreen(
     var message by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var captureSourceUrl by remember { mutableStateOf<String?>(null) }
+    var showCaptureBackConfirm by remember { mutableStateOf(false) }
 
     BackHandler(enabled = captureSourceUrl != null) {
-        captureSourceUrl = null
+        showCaptureBackConfirm = true
     }
 
     var recentSources by remember {
@@ -177,8 +178,50 @@ fun CatalogManagerScreen(
                     }
                 }
             },
-            onCancel = { captureSourceUrl = null }
+            onCancel = {
+                showCaptureBackConfirm = false
+                captureSourceUrl = null
+            }
         )
+        if (showCaptureBackConfirm) {
+            AlertDialog(
+                onDismissRequest = { showCaptureBackConfirm = false },
+                containerColor = CardBlack,
+                title = {
+                    Text(
+                        text = "Captura em andamento",
+                        color = TextWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Deseja realmente voltar e fechar a captura manual?",
+                        color = TextMuted,
+                        fontSize = 13.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showCaptureBackConfirm = false
+                            captureSourceUrl = null
+                        },
+                        modifier = Modifier.testTag("capture_confirm_back_button")
+                    ) {
+                        Text("Sair", color = RedLed, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showCaptureBackConfirm = false },
+                        modifier = Modifier.testTag("capture_cancel_back_button")
+                    ) {
+                        Text("Permanecer", color = GreenLed, fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
+        }
         return
     }
 
@@ -634,6 +677,7 @@ fun RegisteredCatalogScreen(
 
     var allItems by remember { mutableStateOf<List<CatalogItem>>(emptyList()) }
     var captureSourceUrl by remember { mutableStateOf<String?>(null) }
+    var showCaptureBackConfirm by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var updating by remember { mutableStateOf(false) }
 
@@ -644,7 +688,7 @@ fun RegisteredCatalogScreen(
     val selectedRegionByGame = remember { mutableStateMapOf<String, String>() }
 
     BackHandler(enabled = captureSourceUrl != null) {
-        captureSourceUrl = null
+        showCaptureBackConfirm = true
     }
 
     LaunchedEffect(Unit) {
@@ -733,8 +777,50 @@ fun RegisteredCatalogScreen(
                     }
                 }
             },
-            onCancel = { captureSourceUrl = null }
+            onCancel = {
+                showCaptureBackConfirm = false
+                captureSourceUrl = null
+            }
         )
+        if (showCaptureBackConfirm) {
+            AlertDialog(
+                onDismissRequest = { showCaptureBackConfirm = false },
+                containerColor = CardBlack,
+                title = {
+                    Text(
+                        text = "Atualização em andamento",
+                        color = TextWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Deseja realmente voltar e fechar a tela de captura?",
+                        color = TextMuted,
+                        fontSize = 13.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showCaptureBackConfirm = false
+                            captureSourceUrl = null
+                        },
+                        modifier = Modifier.testTag("registered_capture_confirm_back_button")
+                    ) {
+                        Text("Sair", color = RedLed, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showCaptureBackConfirm = false },
+                        modifier = Modifier.testTag("registered_capture_cancel_back_button")
+                    ) {
+                        Text("Permanecer", color = GreenLed, fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
+        }
         return
     }
 

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -60,10 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
 import com.gtstore.AgentPreferences
-import com.gtstore.AgentScheduler
 import com.gtstore.AppLogger
 import com.gtstore.BorderDark
 import com.gtstore.CardBlack
@@ -75,11 +74,9 @@ import com.gtstore.RedLed
 import com.gtstore.TextMuted
 import com.gtstore.TextWhite
 import com.gtstore.gtStoreTextFieldColors
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun AgentScreen(
@@ -96,10 +93,9 @@ fun AgentScreen(
     var skipAlreadyCataloged by remember { mutableStateOf(true) }
     var captureAllRegions by remember { mutableStateOf(AgentPreferences.isCaptureAllRegions(context)) }
     var customStartUrl by remember { mutableStateOf("") }
-    var autoUpdateEnabled by remember { mutableStateOf(AgentPreferences.isEnabled(context)) }
     var forceUpdateAll by remember { mutableStateOf(AgentPreferences.isForceUpdateAll(context)) }
     var updateInfo by remember { mutableStateOf(AgentPreferences.lastSummary(context)) }
-    var isScheduledRunning by remember { mutableStateOf(false) }
+    var showBackConfirmDialog by remember { mutableStateOf(false) }
 
     val pageScrollState = rememberScrollState()
     val listState = rememberLazyListState()
@@ -130,51 +126,30 @@ fun AgentScreen(
         FormiguinhaRunManager.ensureInitialized(context)
     }
 
-    LaunchedEffect(autoUpdateEnabled, liveLogs.size, uiState.running) {
+    LaunchedEffect(liveLogs.size, uiState.running) {
         while (isActive) {
-            autoUpdateEnabled = AgentPreferences.isEnabled(context)
             val savedSummary = AgentPreferences.lastSummary(context)
-            val workState = withContext(Dispatchers.IO) {
-                runCatching {
-                    WorkManager.getInstance(context)
-                        .getWorkInfosForUniqueWork(AgentScheduler.UNIQUE_WORK_NAME)
-                        .get()
-                        .firstOrNull()
-                        ?.state
-                }.getOrNull()
-            }
-            isScheduledRunning = workState == WorkInfo.State.RUNNING
             val lastUpdateLine = liveLogs
-                .lastOrNull {
-                    it.contains("[Atualizador]") || it.contains("[FormiguinhaCatalogUpdateWorker]")
-                }
-                ?.let { line ->
-                    when {
-                        line.contains("[Atualizador]") -> line.substringAfter("[Atualizador]").trim()
-                        else -> line.substringAfter("[FormiguinhaCatalogUpdateWorker]").trim()
-                    }
-                }
+                .lastOrNull { it.contains("[Atualizador]") }
+                ?.substringAfter("[Atualizador]")
+                ?.trim()
             updateInfo = when {
                 uiState.running && uiState.activeMode.contains("Atualizador", ignoreCase = true) ->
                     lastUpdateLine ?: "Atualizando links SuperPSX do catálogo..."
-                workState == WorkInfo.State.RUNNING ->
-                    lastUpdateLine ?: "Ciclo 10h verificando links SuperPSX..."
-                workState == WorkInfo.State.ENQUEUED || workState == WorkInfo.State.BLOCKED ->
-                    "Aguardando conexão para iniciar atualização..."
-                !autoUpdateEnabled && savedSummary == "Ainda não executado" ->
-                    "Usa a origem superpsx.com já salva em cada item do catálogo."
-                !autoUpdateEnabled ->
-                    "$savedSummary · Ciclo 10h desativado"
                 savedSummary != "Ainda não executado" ->
-                    "$savedSummary · Ciclo 10h ativo"
-                else -> "Ciclo automático de 10h ativo."
+                    savedSummary
+                else ->
+                    "Usa a origem superpsx.com já salva em cada item do catálogo."
             }
             delay(1500L)
         }
     }
 
-    LaunchedEffect(uiState.running, isScheduledRunning) {
-        view.keepScreenOn = uiState.running || isScheduledRunning
+    LaunchedEffect(uiState.running) {
+        view.keepScreenOn = uiState.running
+        if (!uiState.running) {
+            showBackConfirmDialog = false
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -189,7 +164,19 @@ fun AgentScreen(
         }
     }
 
-    val isBusy = uiState.running || isScheduledRunning
+    val isBusy = uiState.running
+
+    val handleBackAttempt = {
+        if (isBusy) {
+            showBackConfirmDialog = true
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler(enabled = isBusy) {
+        showBackConfirmDialog = true
+    }
 
     Box(
         modifier = modifier
@@ -208,7 +195,7 @@ fun AgentScreen(
             GTStoreScreenHeader(
                 title = "FORMIGUINHA",
                 subtitle = "Captador & Atualizador SuperPSX (sem receitas)",
-                onBack = onBack
+                onBack = handleBackAttempt
             )
 
             // Cartão único unificado: Formiguinha (Captador + Atualizador de Catálogo)
@@ -236,8 +223,7 @@ fun AgentScreen(
 
                     val p = uiState.progress
                     if (p != null) {
-                        val isUpdateMode = uiState.activeMode.contains("Atualizador", ignoreCase = true) ||
-                            uiState.activeMode.contains("Ciclo 10h", ignoreCase = true)
+                        val isUpdateMode = uiState.activeMode.contains("Atualizador", ignoreCase = true)
                         Text(
                             text = if (isUpdateMode) {
                                 "Origem ${p.postIndexOnPage}/${p.totalPostsOnPage.coerceAtLeast(1)}: ${p.currentGameTitle.ifBlank { "-" }}\n" +
@@ -260,7 +246,7 @@ fun AgentScreen(
 
                     if (isBusy) {
                         Text(
-                            text = "Em execução (${uiState.activeMode.ifBlank { "em segundo plano" }}): você pode navegar sem interromper.",
+                            text = "Em execução (${uiState.activeMode.ifBlank { "em segundo plano" }}): tela sempre ativa e confirmação ativada ao voltar.",
                             color = TextMuted,
                             fontSize = 11.sp
                         )
@@ -436,7 +422,7 @@ fun AgentScreen(
 
                     Text(
                         text = updateInfo,
-                        color = if (autoUpdateEnabled) GreenLed else TextMuted,
+                        color = if (isBusy && uiState.activeMode.contains("Atualizador", ignoreCase = true)) GreenLed else TextMuted,
                         fontSize = 12.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -467,89 +453,40 @@ fun AgentScreen(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(
-                            onClick = {
-                                ensureNotificationPermission()
-                                FormiguinhaRunManager.startCatalogUpdate(
-                                    context = context,
-                                    forceAll = forceUpdateAll
-                                )
-                                Toast.makeText(
-                                    context,
-                                    if (forceUpdateAll) {
-                                        "Revalidando todos os links SuperPSX..."
-                                    } else {
-                                        "Verificando links expirados no catálogo..."
-                                    },
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            enabled = !isBusy,
-                            modifier = Modifier
-                                .weight(1.1f)
-                                .height(48.dp)
-                                .testTag("update_links_button"),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp)
-                        ) {
-                            Text(
-                                text = "ATUALIZAR CATÁLOGO",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TextWhite,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                    Button(
+                        onClick = {
+                            ensureNotificationPermission()
+                            FormiguinhaRunManager.startCatalogUpdate(
+                                context = context,
+                                forceAll = forceUpdateAll
                             )
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                if (autoUpdateEnabled) {
-                                    AgentScheduler.disable(context)
-                                    autoUpdateEnabled = false
-                                    Toast.makeText(
-                                        context,
-                                        "Ciclo automático de 10h desativado.",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                            Toast.makeText(
+                                context,
+                                if (forceUpdateAll) {
+                                    "Revalidando todos os links SuperPSX..."
                                 } else {
-                                    ensureNotificationPermission()
-                                    AgentScheduler.enableAutoCycle(
-                                        context = context,
-                                        forceAll = forceUpdateAll,
-                                        runImmediately = !isBusy
-                                    )
-                                    autoUpdateEnabled = true
-                                    Toast.makeText(
-                                        context,
-                                        "Ciclo automático de 10h ativado!",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(0.95f)
-                                .height(48.dp)
-                                .testTag("toggle_cycle_button"),
-                            border = BorderStroke(1.dp, if (autoUpdateEnabled) RedLed else GreenLed),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp)
-                        ) {
-                            Text(
-                                text = if (autoUpdateEnabled) "PARAR CICLO 10H" else "ATIVAR CICLO 10H",
-                                color = if (autoUpdateEnabled) RedLed else GreenLed,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                                    "Verificando links expirados no catálogo..."
+                                },
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        enabled = !isBusy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("update_links_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Text(
+                            text = "ATUALIZAR CATÁLOGO",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -658,6 +595,46 @@ fun AgentScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        if (showBackConfirmDialog) {
+            AlertDialog(
+                onDismissRequest = { showBackConfirmDialog = false },
+                containerColor = CardBlack,
+                title = {
+                    Text(
+                        text = "Execução em andamento",
+                        color = TextWhite,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Há uma captura ou atualização ativa no momento. Deseja realmente sair desta tela?",
+                        color = TextMuted,
+                        fontSize = 13.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showBackConfirmDialog = false
+                            onBack()
+                        },
+                        modifier = Modifier.testTag("agent_confirm_back_button")
+                    ) {
+                        Text("Sair mesmo assim", color = RedLed, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showBackConfirmDialog = false },
+                        modifier = Modifier.testTag("agent_cancel_back_button")
+                    ) {
+                        Text("Permanecer", color = GreenLed, fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
         }
     }
 }

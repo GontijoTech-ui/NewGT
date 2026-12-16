@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,8 +97,12 @@ fun PkgLinkCaptureScreen(
         }
     }
 
-    DisposableEffect(Unit) {
+    val view = LocalView.current
+
+    DisposableEffect(view) {
+        view.keepScreenOn = true
         onDispose {
+            view.keepScreenOn = false
             browser?.removeCallbacks(null)
             browser?.stopLoading()
             browser?.destroy()

@@ -1,6 +1,7 @@
 package com.gtstore
 
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -11,12 +12,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.gtstore.agent.AgentScreen
+import com.gtstore.agent.FormiguinhaRunManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -39,6 +43,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         AppLogger.init(this)
+        AgentScheduler.disable(applicationContext)
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -53,6 +58,19 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            val agentUiState by FormiguinhaRunManager.state.collectAsState()
+
+            DisposableEffect(agentUiState.running) {
+                if (agentUiState.running) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                onDispose {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+
             val colorScheme = darkColorScheme(
                 background = PureBlack,
                 surface = PureBlack,

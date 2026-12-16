@@ -359,45 +359,6 @@ object FormiguinhaRunManager {
         }
     }
 
-    suspend fun runScheduledCatalogUpdate(
-        context: Context,
-        forceAll: Boolean
-    ): FormiguinhaCatalogCrawler.FormiguinhaProgress? {
-        if (!executionMutex.tryLock()) {
-            appendLog(context.applicationContext, "[Atualizador 10h] Formiguinha já está em execução; pulando disparo duplicado.")
-            return null
-        }
-
-        val appCtx = context.applicationContext
-        ensureInitialized(appCtx)
-
-        _state.update {
-            it.copy(
-                running = true,
-                activeMode = "Ciclo 10h (SuperPSX)",
-                progress = null
-            )
-        }
-
-        val crawler = buildCrawler(
-            appCtx = appCtx,
-            notificationPrefix = "Formiguinha · Ciclo 10h",
-            updateForegroundService = false
-        )
-
-        return try {
-            crawler.updateCatalogFromSuperPsx(forceAll = forceAll)
-        } finally {
-            _state.update {
-                it.copy(
-                    running = false,
-                    activeMode = ""
-                )
-            }
-            executionMutex.unlock()
-        }
-    }
-
     @Synchronized
     fun stop(context: Context) {
         val appCtx = context.applicationContext
