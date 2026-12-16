@@ -185,7 +185,7 @@ object WorkerAdminClient {
     private fun sanitizeKeyPart(raw: String): String {
         return raw.trim()
             .uppercase(Locale.ROOT)
-            .replace(Regex("[^A-Z0-9._-]"), "_")
+            .replace(Regex("[^A-Z0-9_-]"), "_")
             .trim('_')
     }
 

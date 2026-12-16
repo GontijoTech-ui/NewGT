@@ -1,4 +1,9 @@
-// GtStore API Worker (Cloudflare Workers) — PS4 PKG (Licença Vitalícia + Teste 5x) + Android ECDSA + Admin
+// GtStore API Worker (Cloudflare Workers) — Worker Único (api.gontijotech.com.br)
+// - Trilha Legada (X-GtStore-Key sem licença): estritamente Modo Teste (catálogo <= 6 GiB, máx. 5 downloads, fail-closed)
+// - Trilha PS4 Vitalícia (/ps4/activate, /ps4/status, /ps4/refresh): chaves PS4-* vinculadas ao console + Bearer HMAC
+// - Trilha Android Vitalícia (/android/activate, /android/session, /android/refresh): chaves GT-* + ECDSA P-256 Keystore
+// - Trilha Admin (/admin/*): X-Admin-Key + opcional X-Admin-2FA (TOTP RFC 6238 ou estático)
+//
 // Variáveis / Secrets no Cloudflare:
 // - FIREBASE_URL          (ex: https://gtstore-ps4-default-rtdb.firebaseio.com)
 // - FIREBASE_CLIENT_EMAIL
@@ -6,17 +11,20 @@
 // - PS4_CLIENT_KEY        (chave fixa do PKG PS4 enviada em X-GtStore-Key)
 // - HMAC_SECRET           (segredo HMAC-SHA256 das sessões PS4 e tokens Android)
 // - ADMIN_KEY             (chave administrativa X-Admin-Key)
-// - ADMIN_2FA             (opcional: segredo adicional X-Admin-2FA quando configurado)
+// - ADMIN_TOTP_SECRET     (opcional: segredo Base32 RFC 6238 TOTP para X-Admin-2FA)
+// - ADMIN_2FA             (opcional: segredo estático X-Admin-2FA quando configurado)
 // - ANDROID_APK_SHA256    (opcional: SHA-256 esperado do APK Android)
 // - STRIP_CATALOG_URLS    (opcional: "false" para legado; padrão "true" remove URLs de /catalog)
 
+const WORKER_VERSION = "ps4-license-v3";
 const CATALOG_CACHE_TTL_SEC = 300;        // 5 minutos de cache na Edge
 const LICENSE_CACHE_TTL_SEC = 120;        // 2 minutos para propagar revogações
 const TOKEN_TTL_SEC = 60 * 60 * 24 * 7;   // 7 dias por sessão Android
 const PS4_SESSION_TTL_SEC = 60 * 60 * 24 * 365; // 1 ano por sessão PS4 vinculada ao console
 const PS4_TRIAL_MAX = 5;                  // Máximo de 5 downloads no Modo Teste PS4
-const PS4_TRIAL_MAX_BYTES = 6 * 1024 * 1024 * 1024; // 6 GiB para destaque do catálogo de teste
+const PS4_TRIAL_MAX_BYTES = 6 * 1024 * 1024 * 1024; // 6 GiB para catálogo do Modo Teste
 const CACHE_ORIGIN = "https://api.gontijotech.com.br";
+const DEVICE_ID_REGEX = /^[a-zA-Z0-9._:-]{4,128}$/;
 
 const ALLOWED_HOSTER_PATTERNS = [
   "filekeeper", "fkcdn", "fetchio", "dlproxy",
@@ -29,12 +37,17 @@ const ALLOWED_HOSTER_PATTERNS = [
 
 let cachedGoogleToken = { token: "", exp: 0 };
 
+function envTrim(env, key) {
+  return String((env && env[key]) || "").trim();
+}
+
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
       ...extraHeaders
     }
   });
@@ -51,6 +64,27 @@ function safeEqual(a, b) {
   return diff === 0;
 }
 
+function normalizeRequestPath(pathname) {
+  const cleaned = String(pathname || "/").replace(/\/+$/, "") || "/";
+  if (cleaned.startsWith("/api/")) {
+    const stripped = cleaned.slice(4);
+    if (
+      stripped === "/health" ||
+      stripped.startsWith("/ps4/") ||
+      stripped.startsWith("/android/") ||
+      stripped.startsWith("/admin/") ||
+      stripped === "/catalog" ||
+      stripped === "/packages.json" ||
+      stripped.startsWith("/pkg/") ||
+      stripped.startsWith("/packages/") ||
+      stripped.startsWith("/renew/")
+    ) {
+      return stripped;
+    }
+  }
+  return cleaned;
+}
+
 function b64urlEncode(bytes) {
   let bin = "";
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -63,6 +97,60 @@ function b64urlDecode(str) {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+
+async function generateTotpCodeForStep(base32Secret, stepCounter) {
+  const clean = String(base32Secret || "").trim().replace(/[\s=]/g, "").toUpperCase();
+  if (!clean) return null;
+
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let buffer = 0;
+  let bitsLeft = 0;
+  const bytes = [];
+
+  for (const ch of clean) {
+    const idx = alphabet.indexOf(ch);
+    if (idx < 0) return null;
+    buffer = (buffer << 5) | idx;
+    bitsLeft += 5;
+    if (bitsLeft >= 8) {
+      bitsLeft -= 8;
+      bytes.push((buffer >>> bitsLeft) & 0xff);
+    }
+  }
+  if (!bytes.length) return null;
+
+  const counterBytes = new Uint8Array(8);
+  const view = new DataView(counterBytes.buffer);
+  view.setUint32(0, Math.floor(stepCounter / 0x100000000), false);
+  view.setUint32(4, stepCounter >>> 0, false);
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new Uint8Array(bytes),
+    { name: "HMAC", hash: "SHA-1" },
+    false,
+    ["sign"]
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, counterBytes));
+  const offset = sig[sig.length - 1] & 0x0f;
+  const binary =
+    ((sig[offset] & 0x7f) << 24) |
+    ((sig[offset + 1] & 0xff) << 16) |
+    ((sig[offset + 2] & 0xff) << 8) |
+    (sig[offset + 3] & 0xff);
+  return String(binary % 1_000_000).padStart(6, "0");
+}
+
+async function verifyTotpCode(base32Secret, candidateCode) {
+  const code = String(candidateCode || "").trim();
+  if (!/^\d{6}$/.test(code)) return false;
+  const nowStep = Math.floor(Date.now() / 1000 / 30);
+  for (const delta of [-1, 0, 1]) {
+    const expected = await generateTotpCodeForStep(base32Secret, nowStep + delta);
+    if (expected && safeEqual(code, expected)) return true;
+  }
+  return false;
 }
 
 async function sha256Etag(text) {
@@ -127,8 +215,7 @@ function parsePkgSizeBytes(item) {
   return Math.round(val);
 }
 
-function filterTrialCatalogJson(rawText, stripUrls) {
-  const parsed = JSON.parse(rawText);
+function selectTrialCatalogEntries(parsed) {
   const entries = [];
   if (Array.isArray(parsed)) {
     parsed.forEach((it, i) => {
@@ -147,29 +234,117 @@ function filterTrialCatalogJson(rawText, stripUrls) {
   const pool = baseGames.length > 0 ? baseGames : entries;
   const withSizes = pool.map(([k, it]) => ({
     k,
-    it: stripUrls ? stripPkgSecrets(it) : it,
+    it,
     bytes: parsePkgSizeBytes(it)
   }));
 
   const light = withSizes.filter((x) => x.bytes > 0 && x.bytes <= PS4_TRIAL_MAX_BYTES);
-  let selected;
   if (light.length >= 10) {
-    selected = light;
-  } else {
-    withSizes.sort((a, b) => {
-      const ba = a.bytes > 0 ? a.bytes : Number.MAX_SAFE_INTEGER;
-      const bb = b.bytes > 0 ? b.bytes : Number.MAX_SAFE_INTEGER;
-      return ba - bb;
-    });
-    selected = withSizes.slice(0, 24);
+    return light;
   }
+  withSizes.sort((a, b) => {
+    const ba = a.bytes > 0 ? a.bytes : Number.MAX_SAFE_INTEGER;
+    const bb = b.bytes > 0 ? b.bytes : Number.MAX_SAFE_INTEGER;
+    return ba - bb;
+  });
+  return withSizes.slice(0, 24);
+}
 
+function filterTrialCatalogJson(rawText, stripUrls) {
+  const parsed = JSON.parse(rawText);
+  const selected = selectTrialCatalogEntries(parsed);
   if (Array.isArray(parsed)) {
-    return JSON.stringify(selected.map((x) => x.it));
+    return JSON.stringify(selected.map((x) => (stripUrls ? stripPkgSecrets(x.it) : x.it)));
   }
   const out = {};
-  for (const x of selected) out[x.k] = x.it;
+  for (const x of selected) {
+    out[x.k] = stripUrls ? stripPkgSecrets(x.it) : x.it;
+  }
   return JSON.stringify(out);
+}
+
+function collectTrialKeyTokens(entries) {
+  const keys = new Set();
+  for (const { k, it } of entries) {
+    if (k) keys.add(String(k));
+    const safeK = sanitizeFirebaseKey(k);
+    if (safeK) keys.add(safeK);
+    if (it && typeof it === "object") {
+      if (it.id !== undefined && it.id !== null && String(it.id).trim() !== "") {
+        keys.add(String(it.id).trim());
+      }
+      if (it.catalogIndex !== undefined && it.catalogIndex !== null && String(it.catalogIndex).trim() !== "") {
+        keys.add(String(it.catalogIndex).trim());
+      }
+      if (it.packageKey) {
+        keys.add(String(it.packageKey).trim());
+        keys.add(sanitizeFirebaseKey(it.packageKey));
+      }
+      if (it.stableId) {
+        keys.add(String(it.stableId).trim());
+        keys.add(sanitizeFirebaseKey(it.stableId));
+      }
+    }
+  }
+  return keys;
+}
+
+async function getTrialEligibleKeySet(env, ctx) {
+  const cache = caches.default;
+  const cacheKey = new Request(`${CACHE_ORIGIN}/__cache/trial_eligible_keys.json`);
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    try {
+      const list = await cached.json();
+      if (Array.isArray(list)) {
+        return { ok: true, keys: new Set(list) };
+      }
+    } catch {
+      // ignora cache corrompido
+    }
+  }
+
+  const upstream = await fbFetch(env, "/packages.json");
+  if (!upstream.ok) return { ok: false, keys: new Set() };
+  const rawText = await upstream.text();
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return { ok: false, keys: new Set() };
+  }
+  const selected = selectTrialCatalogEntries(parsed);
+  const keySet = collectTrialKeyTokens(selected);
+  const cacheResp = new Response(JSON.stringify(Array.from(keySet)), {
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": `public, max-age=${CATALOG_CACHE_TTL_SEC}`
+    }
+  });
+  ctx.waitUntil(cache.put(cacheKey, cacheResp));
+  return { ok: true, keys: keySet };
+}
+
+function isResolvedPackageInTrialSet(trialKeys, requestedIdx, resolvedKey, item) {
+  const candidates = [
+    String(requestedIdx || "").trim(),
+    sanitizeFirebaseKey(requestedIdx || ""),
+    String(resolvedKey || "").trim(),
+    sanitizeFirebaseKey(resolvedKey || "")
+  ];
+  if (item && typeof item === "object") {
+    if (item.id !== undefined && item.id !== null) candidates.push(String(item.id).trim());
+    if (item.catalogIndex !== undefined && item.catalogIndex !== null) candidates.push(String(item.catalogIndex).trim());
+    if (item.packageKey) {
+      candidates.push(String(item.packageKey).trim());
+      candidates.push(sanitizeFirebaseKey(item.packageKey));
+    }
+    if (item.stableId) {
+      candidates.push(String(item.stableId).trim());
+      candidates.push(sanitizeFirebaseKey(item.stableId));
+    }
+  }
+  return candidates.some((c) => c && trialKeys.has(c));
 }
 
 async function importServicePrivateKey(pem) {
@@ -201,7 +376,7 @@ async function getFirebaseAccessToken(env) {
   const claimB64 = b64urlEncode(
     enc.encode(
       JSON.stringify({
-        iss: env.FIREBASE_CLIENT_EMAIL,
+        iss: envTrim(env, "FIREBASE_CLIENT_EMAIL"),
         scope: "https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",
         aud: "https://oauth2.googleapis.com/token",
         iat: now,
@@ -235,17 +410,18 @@ async function getFirebaseAccessToken(env) {
 
 async function fbFetch(env, path, init = {}) {
   const token = await getFirebaseAccessToken(env);
-  const base = String(env.FIREBASE_URL || "").replace(/\/+$/, "");
+  const base = envTrim(env, "FIREBASE_URL").replace(/\/+$/, "");
   const headers = new Headers(init.headers || {});
   headers.set("Authorization", `Bearer ${token}`);
   return fetch(`${base}${path}`, { ...init, headers });
 }
 
 function getSigningSecret(env) {
-  return String(env.HMAC_SECRET || env.PS4_CLIENT_KEY || "").trim();
+  return envTrim(env, "HMAC_SECRET") || envTrim(env, "PS4_CLIENT_KEY");
 }
 
 async function signHmac(payloadObj, secret) {
+  if (!secret) throw new Error("missing_hmac_secret");
   const enc = new TextEncoder();
   const payloadB64 = b64urlEncode(enc.encode(JSON.stringify(payloadObj)));
   const key = await crypto.subtle.importKey(
@@ -344,10 +520,89 @@ function sanitizeFirebaseKey(raw) {
   return String(raw || "").trim().replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 128);
 }
 
+function sanitizeCatalogKeys(packagesObj) {
+  if (!packagesObj || typeof packagesObj !== "object" || Array.isArray(packagesObj)) {
+    return packagesObj;
+  }
+  const clean = {};
+  for (const [k, v] of Object.entries(packagesObj)) {
+    if (!v || typeof v !== "object") continue;
+    const safeKey = sanitizeFirebaseKey(k);
+    if (!safeKey) continue;
+    clean[safeKey] = v;
+  }
+  return clean;
+}
+
+async function resolvePackageEntry(env, rawIdx) {
+  const directCandidates = [];
+  const trimmed = String(rawIdx || "").trim();
+  if (trimmed) directCandidates.push(trimmed);
+  const sanitized = sanitizeFirebaseKey(trimmed);
+  if (sanitized && sanitized !== trimmed) directCandidates.push(sanitized);
+
+  for (const key of directCandidates) {
+    if (/[.#$\[\]\/]/.test(key)) continue;
+    const res = await fbFetch(env, `/packages/${encodeURIComponent(key)}.json`);
+    if (!res.ok) return { ok: false, key, item: null, rawText: "" };
+    const text = await res.text();
+    if (text && text.trim() !== "null") {
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === "object") {
+          return { ok: true, key, item: parsed, rawText: text };
+        }
+      } catch {
+        // segue para fallback
+      }
+    }
+  }
+
+  // Fallback: busca por id / catalogIndex / packageKey / stableId quando /packages usa chave estável
+  const allRes = await fbFetch(env, "/packages.json");
+  if (!allRes.ok) return { ok: false, key: sanitized || trimmed, item: null, rawText: "" };
+  const all = await allRes.json().catch(() => null);
+  if (Array.isArray(all)) {
+    for (let i = 0; i < all.length; i++) {
+      const it = all[i];
+      if (!it || typeof it !== "object") continue;
+      if (
+        String(i) === trimmed ||
+        String(it.id ?? "") === trimmed ||
+        String(it.catalogIndex ?? "") === trimmed ||
+        String(it.packageKey || "") === trimmed ||
+        String(it.stableId || "") === trimmed
+      ) {
+        return { ok: true, key: String(i), item: it, rawText: JSON.stringify(it) };
+      }
+    }
+  } else if (all && typeof all === "object") {
+    for (const [k, it] of Object.entries(all)) {
+      if (!it || typeof it !== "object") continue;
+      if (
+        k === trimmed ||
+        k === sanitized ||
+        String(it.id ?? "") === trimmed ||
+        String(it.catalogIndex ?? "") === trimmed ||
+        String(it.packageKey || "") === trimmed ||
+        String(it.stableId || "") === trimmed ||
+        sanitizeFirebaseKey(it.packageKey || "") === sanitized
+      ) {
+        return { ok: true, key: k, item: it, rawText: JSON.stringify(it) };
+      }
+    }
+  }
+  return { ok: true, key: sanitized || trimmed, item: null, rawText: "" };
+}
+
 async function fetchLicenseRecord(env, rawKey, withEtag = false) {
-  const candidates = [rawKey];
-  const upper = rawKey.toUpperCase();
-  if (upper !== rawKey) candidates.push(upper);
+  const candidates = [];
+  const trimmed = String(rawKey || "").trim();
+  if (trimmed) candidates.push(trimmed);
+  const upper = trimmed.toUpperCase();
+  if (upper && !candidates.includes(upper)) candidates.push(upper);
+  const lower = trimmed.toLowerCase();
+  if (lower && !candidates.includes(lower)) candidates.push(lower);
 
   for (const key of candidates) {
     const res = await fbFetch(env, `/licenses/${encodeURIComponent(key)}.json`, {
@@ -360,7 +615,7 @@ async function fetchLicenseRecord(env, rawKey, withEtag = false) {
       return { ok: true, key, etag, lic };
     }
   }
-  return { ok: true, key: rawKey, etag: "", lic: null };
+  return { ok: true, key: upper || trimmed, etag: "", lic: null };
 }
 
 async function importEcPublicKey(publicKeyB64) {
@@ -430,7 +685,7 @@ async function isAndroidLicenseStillActive(env, ctx, licenseKey, deviceId, bypas
   };
 }
 
-async function checkPs4SessionStatus(env, ctx, token, deviceId, bypassCache = false) {
+async function checkPs4SessionStatus(env, ctx, token, deviceId, bypassCache = false, failClosedOnDbError = false) {
   if (!token || !deviceId) return { licensed: false, revoked: false, wrongProduct: false, licenseKey: "" };
   const payload = await verifyHmac(token, getSigningSecret(env));
   if (!payload || payload.kind !== "ps4" || !payload.sub || !payload.deviceId) {
@@ -450,6 +705,9 @@ async function checkPs4SessionStatus(env, ctx, token, deviceId, bypassCache = fa
   if (!lic) {
     const fetched = await fetchLicenseRecord(env, payload.sub, false);
     if (!fetched.ok) {
+      if (failClosedOnDbError) {
+        return { licensed: false, revoked: false, wrongProduct: false, dbError: true, licenseKey: payload.sub };
+      }
       return { licensed: true, revoked: false, wrongProduct: false, licenseKey: payload.sub };
     }
     lic = fetched.lic;
@@ -497,35 +755,145 @@ async function purgeCatalogEdgeCaches() {
     caches.default.delete(new Request(`${CACHE_ORIGIN}/__cache/catalog_public_all.json`)),
     caches.default.delete(new Request(`${CACHE_ORIGIN}/__cache/catalog_public_trial.json`)),
     caches.default.delete(new Request(`${CACHE_ORIGIN}/__cache/catalog_full_all.json`)),
-    caches.default.delete(new Request(`${CACHE_ORIGIN}/__cache/catalog_full_trial.json`))
+    caches.default.delete(new Request(`${CACHE_ORIGIN}/__cache/catalog_full_trial.json`)),
+    caches.default.delete(new Request(`${CACHE_ORIGIN}/__cache/trial_eligible_keys.json`))
   ]);
 }
 
+function buildPs4RevokedResponse(client) {
+  if (client.wrongProduct) {
+    return json({
+      error: "wrong_product_license",
+      revoked: false,
+      wrongProduct: true,
+      message: "Chave incompatível com este PS4. Adquira uma licença PKG PS4 em loja.gontijotech.com.br."
+    }, 403);
+  }
+  return json({
+    error: "license_revoked",
+    revoked: true,
+    message: "Sua licença PS4 foi revogada, redefinida ou expirou. Reative ou use o Modo Teste."
+  }, 401);
+}
+
+async function enforcePs4TrialQuota(env, client) {
+  if (!DEVICE_ID_REGEX.test(client.deviceId || "")) {
+    return json({
+      error: "trial_device_required",
+      message: "Identificador do console (X-Device-Id) obrigatório no Modo Teste."
+    }, 403);
+  }
+
+  const trial = await getPs4TrialRecord(env, client.deviceId, false);
+  if (!trial.ok) {
+    return json({ error: "db_error", message: "Não foi possível validar a cota do Modo Teste." }, 502);
+  }
+  if (trial.downloadsUsed >= PS4_TRIAL_MAX) {
+    return json({
+      error: "trial_quota_reached",
+      quotaReached: true,
+      trialUsed: trial.downloadsUsed,
+      trialMax: PS4_TRIAL_MAX,
+      message: "Limite de 5 downloads do modo teste atingido. Adquira sua licença vitalícia em loja.gontijotech.com.br."
+    }, 403);
+  }
+  return null;
+}
+
+async function enforcePs4TrialPackageEligibility(env, ctx, requestedIdx, resolvedEntry) {
+  const eligible = await getTrialEligibleKeySet(env, ctx);
+  if (!eligible.ok) {
+    return json({ error: "upstream_error" }, 502);
+  }
+  if (!isResolvedPackageInTrialSet(eligible.keys, requestedIdx, resolvedEntry.key, resolvedEntry.item)) {
+    return json({
+      error: "trial_package_restricted",
+      trialOnly: true,
+      message: "Este título exige licença vitalícia PS4. Adquira em loja.gontijotech.com.br."
+    }, 403);
+  }
+  return null;
+}
+
 async function authorizeClient(request, env, ctx, path) {
-  // Trilha PS4 PKG: licença física embutida no PKG (X-GtStore-Key) + sessão Bearer PS4 opcional (Trial vs Vitalícia)
-  const ps4Key = request.headers.get("X-GtStore-Key") || "";
-  if (env.PS4_CLIENT_KEY && safeEqual(ps4Key, env.PS4_CLIENT_KEY)) {
+  // 1) Trilha PS4 PKG:
+  //    - Somente X-GtStore-Key (sem Bearer válido) => Modo Teste (estritamente catálogo leve + 5 downloads)
+  //    - X-GtStore-Key + Bearer PS4 válido => Licença Vitalícia PS4 (catálogo completo sem limite)
+  const configuredPs4Key = envTrim(env, "PS4_CLIENT_KEY");
+  const ps4Key = String(request.headers.get("X-GtStore-Key") || "").trim();
+  if (configuredPs4Key && safeEqual(ps4Key, configuredPs4Key)) {
     const devId = (request.headers.get("X-Device-Id") || "").trim();
     const auth = request.headers.get("Authorization") || "";
     const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+    const hadBearer = Boolean(bearer);
     let licensed = false;
     let licenseKey = "";
-    if (bearer && devId) {
-      const st = await checkPs4SessionStatus(env, ctx, bearer, devId, path === "/ps4/status");
-      licensed = st.licensed;
-      licenseKey = st.licenseKey;
+    let revoked = false;
+    let wrongProduct = false;
+
+    let dbError = false;
+
+    if (bearer) {
+      if (!devId) {
+        revoked = true;
+      } else {
+        const bypassCache = path === "/ps4/status" || path === "/ps4/refresh";
+        const failClosed = path === "/ps4/refresh";
+        const st = await checkPs4SessionStatus(env, ctx, bearer, devId, bypassCache, failClosed);
+        licensed = st.licensed;
+        licenseKey = st.licenseKey;
+        revoked = st.revoked;
+        wrongProduct = st.wrongProduct;
+        dbError = Boolean(st.dbError);
+      }
     }
-    return { kind: "ps4", deviceId: devId, licensed, licenseKey };
+
+    return {
+      kind: "ps4",
+      mode: licensed ? "licensed" : "trial",
+      deviceId: devId,
+      licensed,
+      licenseKey,
+      revoked,
+      wrongProduct,
+      dbError,
+      hadBearer
+    };
   }
 
-  // Trilha Android GtStoreClient: Bearer HMAC + Device Binding + ECDSA P-256 Proof-of-Possession
+  // 2) Fallback PS4 quando PS4_CLIENT_KEY não foi configurada, exigindo Bearer PS4 válido + X-Device-Id
   const auth = request.headers.get("Authorization") || "";
-  if (auth.startsWith("Bearer ") && env.HMAC_SECRET) {
+  if (!configuredPs4Key && auth.startsWith("Bearer ")) {
+    const devId = (request.headers.get("X-Device-Id") || "").trim();
+    const bearer = auth.slice(7).trim();
+    if (devId && bearer) {
+      const bypassCache = path === "/ps4/status" || path === "/ps4/refresh";
+      const failClosed = path === "/ps4/refresh";
+      const st = await checkPs4SessionStatus(env, ctx, bearer, devId, bypassCache, failClosed);
+      if (st.licensed) {
+        return {
+          kind: "ps4",
+          mode: "licensed",
+          deviceId: devId,
+          licensed: true,
+          licenseKey: st.licenseKey,
+          revoked: false,
+          wrongProduct: false,
+          dbError: false,
+          hadBearer: true
+        };
+      }
+    }
+  }
+
+  // 3) Trilha Android GtStoreClient: Bearer HMAC + Device Binding + ECDSA P-256 Proof-of-Possession
+  const hmacSecret = envTrim(env, "HMAC_SECRET");
+  if (auth.startsWith("Bearer ") && hmacSecret) {
     const token = auth.slice(7).trim();
-    const payload = await verifyHmac(token, env.HMAC_SECRET);
+    const payload = await verifyHmac(token, hmacSecret);
     if (!payload || !payload.deviceId || !payload.sub) return null;
     if (payload.kind === "ps4") return null;
-    const reqDev = request.headers.get("X-Device-Id") || "";
+    const reqDev = (request.headers.get("X-Device-Id") || "").trim();
     if (!reqDev || !safeEqual(payload.deviceId, reqDev)) {
       return null;
     }
@@ -533,8 +901,8 @@ async function authorizeClient(request, env, ctx, path) {
     const licInfo = await isAndroidLicenseStillActive(env, ctx, payload.sub, payload.deviceId, bypassCache);
     if (!licInfo || !licInfo.publicKey) return null;
 
-    const tsStr = request.headers.get("X-Device-Ts") || "";
-    const sigB64 = request.headers.get("X-Device-Sig") || "";
+    const tsStr = (request.headers.get("X-Device-Ts") || "").trim();
+    const sigB64 = (request.headers.get("X-Device-Sig") || "").trim();
     const validSig = await verifyAndroidKeystoreSig(
       licInfo.publicKey,
       request.method,
@@ -547,6 +915,7 @@ async function authorizeClient(request, env, ctx, path) {
 
     return {
       kind: "android",
+      mode: "licensed",
       licensed: true,
       payload,
       hardwareBound: true,
@@ -570,28 +939,49 @@ function isAllowedPkgUrl(rawUrl) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const path = url.pathname;
+    const path = normalizeRequestPath(url.pathname);
     const stripUrls = String(env.STRIP_CATALOG_URLS || "true").toLowerCase() !== "false";
-    const isTrialReq =
-      url.searchParams.get("mode") === "trial" ||
-      (request.headers.get("X-GtStore-Mode") || "").trim().toLowerCase() === "trial";
-    const catalogCacheKey = new Request(
-      `${CACHE_ORIGIN}/__cache/catalog_${stripUrls ? "public" : "full"}_${isTrialReq ? "trial" : "all"}.json`
-    );
+    const modeHeader = (request.headers.get("X-GtStore-Mode") || "").trim().toLowerCase();
+    const isTrialReq = url.searchParams.get("mode") === "trial" || modeHeader === "trial";
 
     if (request.method === "GET" && path === "/health") {
-      return json({ ok: true, service: "gtstore-api" });
+      return json({
+        ok: true,
+        service: "gtstore-api",
+        version: WORKER_VERSION,
+        features: [
+          "ps4_activate",
+          "ps4_status",
+          "ps4_refresh",
+          "ps4_trial_strict",
+          "android_ecdsa",
+          "admin_catalog"
+        ]
+      });
     }
 
     // ---- ADMIN ROUTES ------------------------------------------------------------------------
     if (path.startsWith("/admin/")) {
-      const adminKey = request.headers.get("X-Admin-Key") || "";
-      if (!env.ADMIN_KEY || !safeEqual(adminKey, env.ADMIN_KEY)) {
+      const configuredAdminKey = envTrim(env, "ADMIN_KEY");
+      const adminKey = String(request.headers.get("X-Admin-Key") || "").trim();
+      if (!configuredAdminKey || !safeEqual(adminKey, configuredAdminKey)) {
         return json({ error: "unauthorized" }, 401);
       }
-      if (env.ADMIN_2FA) {
-        const twoFa = request.headers.get("X-Admin-2FA") || "";
-        if (!safeEqual(twoFa, env.ADMIN_2FA)) {
+
+      const totpSecret = envTrim(env, "ADMIN_TOTP_SECRET");
+      const staticTwoFa = envTrim(env, "ADMIN_2FA");
+      if (totpSecret || staticTwoFa) {
+        const twoFa = String(request.headers.get("X-Admin-2FA") || "").trim();
+        let twoFaOk = false;
+        if (totpSecret && (await verifyTotpCode(totpSecret, twoFa))) {
+          twoFaOk = true;
+        }
+        if (!twoFaOk && staticTwoFa) {
+          if (safeEqual(twoFa, staticTwoFa) || (await verifyTotpCode(staticTwoFa, twoFa))) {
+            twoFaOk = true;
+          }
+        }
+        if (!twoFaOk) {
           return json({ error: "unauthorized_2fa" }, 401);
         }
       }
@@ -608,12 +998,16 @@ export default {
         } catch {
           return json({ error: "invalid_json" }, 400);
         }
-        const incomingPackages = body && typeof body === "object" && body.packages !== undefined
+        const rawIncoming = body && typeof body === "object" && body.packages !== undefined
           ? body.packages
           : body;
-        if (!incomingPackages || typeof incomingPackages !== "object") {
+        if (!rawIncoming || typeof rawIncoming !== "object") {
           return json({ error: "invalid_catalog" }, 400);
         }
+
+        const incomingPackages = Array.isArray(rawIncoming)
+          ? rawIncoming
+          : sanitizeCatalogKeys(rawIncoming);
 
         const preserveRenewals = body.preserveClientRenewals !== false && body.mergeMode !== "replace";
         let finalPackages = incomingPackages;
@@ -721,6 +1115,9 @@ export default {
           const reqProd = String(body.product || "").trim().toLowerCase() === "ps4" ? "ps4" : "android";
           licenseKey = generateReadableKey(reqProd);
         }
+        if (/^(ps4|gt)-/i.test(licenseKey)) {
+          licenseKey = licenseKey.toUpperCase();
+        }
         if (!/^[a-zA-Z0-9_-]{6,64}$/.test(licenseKey)) {
           return json({ error: "invalid_license_key" }, 400);
         }
@@ -772,8 +1169,10 @@ export default {
         return json({
           ok: true,
           licenseKey,
+          key: licenseKey,
           product: nextRecord.product || detectLicenseProduct(nextRecord, licenseKey),
-          active: nextRecord.active === true
+          active: nextRecord.active === true,
+          license: { key: licenseKey, ...nextRecord }
         });
       }
 
@@ -781,10 +1180,11 @@ export default {
     }
 
     // ---- PS4 LICENSE ACTIVATION (PER CONSOLE) -------------------------------------------------
-    if (request.method === "POST" && path === "/ps4/activate") {
-      const ps4Key = request.headers.get("X-GtStore-Key") || "";
-      if (env.PS4_CLIENT_KEY && !safeEqual(ps4Key, env.PS4_CLIENT_KEY)) {
-        return json({ error: "unauthorized" }, 401);
+    if (request.method === "POST" && (path === "/ps4/activate" || path === "/ps4/license/activate")) {
+      const configuredPs4Key = envTrim(env, "PS4_CLIENT_KEY");
+      const ps4Key = String(request.headers.get("X-GtStore-Key") || "").trim();
+      if (configuredPs4Key && !safeEqual(ps4Key, configuredPs4Key)) {
+        return json({ error: "unauthorized", message: "Chave do cliente PS4 inválida." }, 401);
       }
 
       let body;
@@ -794,11 +1194,11 @@ export default {
         return json({ error: "invalid_json" }, 400);
       }
 
-      const rawKey = String(body.key || body.licenseKey || "").trim();
-      const deviceId = String(body.deviceId || request.headers.get("X-Device-Id") || "").trim();
+      const rawKey = String(body.key || body.licenseKey || body.license || "").trim().replace(/\s+/g, "");
+      const deviceId = String(body.deviceId || body.consoleId || request.headers.get("X-Device-Id") || "").trim();
       const sfoSha256 = String(body.sfoSha256 || request.headers.get("X-Sfo-Sha256") || "").trim().toLowerCase();
 
-      if (!/^[a-zA-Z0-9_-]{6,64}$/.test(rawKey) || !/^[a-zA-Z0-9._:-]{6,128}$/.test(deviceId)) {
+      if (!/^[a-zA-Z0-9_-]{6,64}$/.test(rawKey) || !DEVICE_ID_REGEX.test(deviceId)) {
         return json({ error: "invalid_params", message: "Chave ou identificador do console inválido." }, 400);
       }
 
@@ -839,6 +1239,7 @@ export default {
         const nextRecord = {
           ...lic,
           product: "ps4",
+          itemId: lic.itemId || "gtstore_ps4_pkg",
           deviceId,
           activatedAt: lic.activatedAt || Date.now(),
           ...(sfoSha256 ? { sfoSha256 } : {}),
@@ -865,8 +1266,11 @@ export default {
         );
       }
 
-      const now = Math.floor(Date.now() / 1000);
       const secret = getSigningSecret(env);
+      if (!secret) {
+        return json({ error: "server_misconfigured", message: "HMAC_SECRET não configurado no Worker." }, 500);
+      }
+      const now = Math.floor(Date.now() / 1000);
       const sessionToken = await signHmac(
         { kind: "ps4", sub: actualKey, deviceId, iat: now, exp: now + PS4_SESSION_TTL_SEC },
         secret
@@ -874,9 +1278,13 @@ export default {
       return json({
         ok: true,
         product: "ps4",
+        mode: "licensed",
         deviceId,
         licenseKey: actualKey,
         sessionToken,
+        token: sessionToken,
+        expiresIn: PS4_SESSION_TTL_SEC,
+        expiresAt: now + PS4_SESSION_TTL_SEC,
         message: "Licença vitalícia ativada neste console!"
       });
     }
@@ -889,11 +1297,11 @@ export default {
       } catch {
         return json({ error: "invalid_json" }, 400);
       }
-      const rawKey = String(body.licenseKey || "").trim();
-      const deviceId = String(body.deviceId || "").trim();
+      const rawKey = String(body.licenseKey || body.key || "").trim().replace(/\s+/g, "");
+      const deviceId = String(body.deviceId || request.headers.get("X-Device-Id") || "").trim();
       const publicKey = String(body.publicKey || "").trim();
-      const tsStr = String(body.ts || "").trim();
-      const sigB64 = String(body.sig || "").trim();
+      const tsStr = String(body.ts || request.headers.get("X-Device-Ts") || "").trim();
+      const sigB64 = String(body.sig || request.headers.get("X-Device-Sig") || "").trim();
       const apkSha256 = String(body.apkSha256 || "").trim().toLowerCase();
 
       if (!/^[a-zA-Z0-9_-]{6,64}$/.test(rawKey) || !/^[a-zA-Z0-9._:-]{6,128}$/.test(deviceId)) {
@@ -929,7 +1337,8 @@ export default {
       if (detectLicenseProduct(lic, licenseKey) !== "android") {
         return json({ error: "wrong_product_license", message: "Esta chave é exclusiva para o PKG do PS4." }, 403);
       }
-      if (env.ANDROID_APK_SHA256 && (!apkSha256 || !safeEqual(apkSha256, String(env.ANDROID_APK_SHA256).trim().toLowerCase()))) {
+      const expectedApkHash = envTrim(env, "ANDROID_APK_SHA256").toLowerCase();
+      if (expectedApkHash && (!apkSha256 || !safeEqual(apkSha256, expectedApkHash))) {
         return json({ error: "apk_tampered" }, 403);
       }
       if (lic.deviceId && !safeEqual(lic.deviceId, deviceId)) {
@@ -942,10 +1351,12 @@ export default {
         const nextRecord = {
           ...lic,
           product: "android",
+          itemId: lic.itemId || "gtstore_cliente_apk",
           deviceId,
           publicKey,
           activatedAt: lic.activatedAt || Date.now(),
-          ...(apkSha256 ? { lastApkSha256: apkSha256 } : {})
+          ...(apkSha256 ? { lastApkSha256: apkSha256 } : {}),
+          updatedAt: Date.now()
         };
         const putHeaders = { "Content-Type": "application/json" };
         if (etag) putHeaders["If-Match"] = etag;
@@ -965,10 +1376,14 @@ export default {
         );
       }
 
+      const hmacSecret = envTrim(env, "HMAC_SECRET");
+      if (!hmacSecret) {
+        return json({ error: "server_misconfigured" }, 500);
+      }
       const now = Math.floor(Date.now() / 1000);
       const token = await signHmac(
         { kind: "android", sub: licenseKey, deviceId, iat: now, exp: now + TOKEN_TTL_SEC },
-        env.HMAC_SECRET
+        hmacSecret
       );
       return json({
         ok: true,
@@ -997,7 +1412,7 @@ export default {
       const [sess, trial] = await Promise.all([
         bearer && devId
           ? checkPs4SessionStatus(env, ctx, bearer, devId, true)
-          : Promise.resolve({ licensed: false, revoked: false, wrongProduct: false, licenseKey: "" }),
+          : Promise.resolve({ licensed: false, revoked: Boolean(bearer && !devId), wrongProduct: false, licenseKey: "" }),
         devId
           ? getPs4TrialRecord(env, devId, false)
           : Promise.resolve({ ok: true, downloadsUsed: 0 })
@@ -1005,6 +1420,7 @@ export default {
 
       return json({
         ok: true,
+        mode: sess.licensed ? "licensed" : "trial",
         licensed: sess.licensed,
         revoked: sess.revoked,
         wrongProduct: sess.wrongProduct,
@@ -1016,9 +1432,48 @@ export default {
       });
     }
 
+    if (request.method === "POST" && path === "/ps4/refresh") {
+      if (client.kind !== "ps4") {
+        return json({ error: "forbidden" }, 403);
+      }
+      if (client.dbError) {
+        return json({ error: "db_error" }, 502);
+      }
+      if (!client.licensed || !client.licenseKey || !client.deviceId) {
+        return buildPs4RevokedResponse(client);
+      }
+      const secret = getSigningSecret(env);
+      if (!secret) return json({ error: "server_misconfigured" }, 500);
+      const now = Math.floor(Date.now() / 1000);
+      const sessionToken = await signHmac(
+        { kind: "ps4", sub: client.licenseKey, deviceId: client.deviceId, iat: now, exp: now + PS4_SESSION_TTL_SEC },
+        secret
+      );
+      return json({
+        ok: true,
+        product: "ps4",
+        mode: "licensed",
+        deviceId: client.deviceId,
+        licenseKey: client.licenseKey,
+        sessionToken,
+        token: sessionToken,
+        expiresIn: PS4_SESSION_TTL_SEC,
+        expiresAt: now + PS4_SESSION_TTL_SEC
+      });
+    }
+
     if (request.method === "POST" && path === "/ps4/trial-consume") {
       if (client.kind !== "ps4") {
         return json({ error: "forbidden" }, 403);
+      }
+      if (client.licensed) {
+        return json({
+          ok: true,
+          licensed: true,
+          trialUsed: 0,
+          quotaUsed: 0,
+          trialMax: PS4_TRIAL_MAX
+        });
       }
       let body = {};
       try {
@@ -1026,57 +1481,74 @@ export default {
       } catch {
         body = {};
       }
-      const devId = String(body.deviceId || client.deviceId || "").trim();
+      const bodyDevId = String(body.deviceId || "").trim();
+      if (client.deviceId && bodyDevId && !safeEqual(client.deviceId, bodyDevId)) {
+        return json({ error: "device_mismatch", message: "Identificador do console divergente." }, 403);
+      }
+      const devId = client.deviceId || bodyDevId;
+      if (!DEVICE_ID_REGEX.test(devId)) {
+        return json({ error: "trial_device_required", message: "Identificador do console inválido." }, 400);
+      }
       const catalogIndex = String(body.catalogIndex || "").trim();
       const cusa = String(body.cusa || "").trim();
 
-      const trial = await getPs4TrialRecord(env, devId, true);
-      if (!trial.ok) return json({ error: "db_error" }, 502);
-      if (trial.downloadsUsed >= PS4_TRIAL_MAX) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const trial = await getPs4TrialRecord(env, devId, true);
+        if (!trial.ok) return json({ error: "db_error" }, 502);
+        if (trial.downloadsUsed >= PS4_TRIAL_MAX) {
+          return json({
+            error: "trial_quota_reached",
+            quotaReached: true,
+            trialUsed: trial.downloadsUsed,
+            trialMax: PS4_TRIAL_MAX
+          }, 403);
+        }
+
+        const nextUsed = Math.min(PS4_TRIAL_MAX, trial.downloadsUsed + 1);
+        const history = Array.isArray(trial.record && trial.record.history)
+          ? trial.record.history.slice(-15)
+          : [];
+        history.push({ index: catalogIndex, cusa, at: Date.now() });
+
+        const putHeaders = { "Content-Type": "application/json" };
+        if (trial.etag) putHeaders["If-Match"] = trial.etag;
+        const writeRes = await fbFetch(env, `/ps4_trials/${trial.safeDev}.json`, {
+          method: "PUT",
+          headers: putHeaders,
+          body: JSON.stringify({
+            deviceId: devId,
+            downloadsUsed: nextUsed,
+            lastIndex: catalogIndex,
+            lastCusa: cusa,
+            history,
+            updatedAt: Date.now()
+          })
+        });
+        if (writeRes.status === 412 && attempt === 0) {
+          continue;
+        }
+        if (!writeRes.ok) {
+          return json({ error: "db_write_failed" }, writeRes.status === 412 ? 409 : 502);
+        }
         return json({
-          error: "trial_quota_reached",
-          trialUsed: trial.downloadsUsed,
+          ok: true,
+          trialUsed: nextUsed,
+          quotaUsed: nextUsed,
           trialMax: PS4_TRIAL_MAX
-        }, 403);
+        });
       }
-
-      const nextUsed = Math.min(PS4_TRIAL_MAX, trial.downloadsUsed + 1);
-      const history = Array.isArray(trial.record && trial.record.history)
-        ? trial.record.history.slice(-15)
-        : [];
-      history.push({ index: catalogIndex, cusa, at: Date.now() });
-
-      const putHeaders = { "Content-Type": "application/json" };
-      if (trial.etag) putHeaders["If-Match"] = trial.etag;
-      const writeRes = await fbFetch(env, `/ps4_trials/${trial.safeDev}.json`, {
-        method: "PUT",
-        headers: putHeaders,
-        body: JSON.stringify({
-          deviceId: devId,
-          downloadsUsed: nextUsed,
-          lastIndex: catalogIndex,
-          lastCusa: cusa,
-          history,
-          updatedAt: Date.now()
-        })
-      });
-      if (!writeRes.ok && writeRes.status !== 412) {
-        return json({ error: "db_write_failed" }, 502);
-      }
-      return json({
-        ok: true,
-        trialUsed: nextUsed,
-        quotaUsed: nextUsed,
-        trialMax: PS4_TRIAL_MAX
-      });
+      return json({ error: "db_conflict" }, 409);
     }
 
     if (request.method === "GET" && path === "/android/session") {
+      if (client.kind !== "android" || !client.payload) {
+        return json({ error: "forbidden" }, 403);
+      }
       return json({
         ok: true,
         kind: client.kind,
-        licenseKey: client.payload ? client.payload.sub : null,
-        expiresAt: client.payload ? client.payload.exp : null,
+        licenseKey: client.payload.sub,
+        expiresAt: client.payload.exp,
         licenseExpiresAt: client.licenseExpiresAt || 0,
         hardwareBound: Boolean(client.hardwareBound)
       });
@@ -1086,10 +1558,12 @@ export default {
       if (client.kind !== "android" || !client.payload) {
         return json({ error: "forbidden" }, 403);
       }
+      const hmacSecret = envTrim(env, "HMAC_SECRET");
+      if (!hmacSecret) return json({ error: "server_misconfigured" }, 500);
       const now = Math.floor(Date.now() / 1000);
       const token = await signHmac(
         { kind: "android", sub: client.payload.sub, deviceId: client.payload.deviceId, iat: now, exp: now + TOKEN_TTL_SEC },
-        env.HMAC_SECRET
+        hmacSecret
       );
       return json({
         ok: true,
@@ -1101,7 +1575,17 @@ export default {
       });
     }
 
+    // Imposição estrita: PS4 sem licença vitalícia ativa fica SEMPRE preso ao Modo Teste
+    const isPs4Unlicensed = client.kind === "ps4" && !client.licensed;
+    if (isPs4Unlicensed && client.hadBearer && !isTrialReq) {
+      return buildPs4RevokedResponse(client);
+    }
+    const effectiveTrialMode = isTrialReq || isPs4Unlicensed;
+
     if (request.method === "GET" && (path === "/catalog" || path === "/packages.json")) {
+      const catalogCacheKey = new Request(
+        `${CACHE_ORIGIN}/__cache/catalog_${stripUrls ? "public" : "full"}_${effectiveTrialMode ? "trial" : "all"}.json`
+      );
       const cache = caches.default;
       const cached = await cache.match(catalogCacheKey);
       if (cached) {
@@ -1112,19 +1596,21 @@ export default {
             headers: {
               "ETag": cachedEtag,
               "Cache-Control": `public, max-age=${CATALOG_CACHE_TTL_SEC}`,
-              "X-Cache": "HIT-304"
+              "X-Cache": "HIT-304",
+              "X-GtStore-Mode": effectiveTrialMode ? "trial" : "full"
             }
           });
         }
         const hit = new Response(cached.body, cached);
         hit.headers.set("X-Cache", "HIT");
+        hit.headers.set("X-GtStore-Mode", effectiveTrialMode ? "trial" : "full");
         return hit;
       }
 
       const upstream = await fbFetch(env, "/packages.json");
       if (!upstream.ok) return json({ error: "upstream_error" }, 502);
       const rawText = await upstream.text();
-      const bodyText = isTrialReq
+      const bodyText = effectiveTrialMode
         ? filterTrialCatalogJson(rawText, stripUrls)
         : (stripUrls ? sanitizeCatalogJson(rawText) : rawText);
       const etag = await sha256Etag(bodyText);
@@ -1135,7 +1621,8 @@ export default {
           "Content-Type": "application/json; charset=utf-8",
           "Cache-Control": `public, max-age=${CATALOG_CACHE_TTL_SEC}`,
           "ETag": etag,
-          "X-Cache": "MISS"
+          "X-Cache": "MISS",
+          "X-GtStore-Mode": effectiveTrialMode ? "trial" : "full"
         }
       });
       ctx.waitUntil(cache.put(catalogCacheKey, resp.clone()));
@@ -1146,45 +1633,54 @@ export default {
           headers: {
             "ETag": etag,
             "Cache-Control": `public, max-age=${CATALOG_CACHE_TTL_SEC}`,
-            "X-Cache": "MISS-304"
+            "X-Cache": "MISS-304",
+            "X-GtStore-Mode": effectiveTrialMode ? "trial" : "full"
           }
         });
       }
       return resp;
     }
 
-    const pkgMatch = path.match(/^\/(?:pkg|packages)\/([a-zA-Z0-9_-]{1,32})(?:\.json)?$/);
+    const pkgMatch = path.match(/^\/(?:pkg|packages)\/([a-zA-Z0-9._-]{1,128})(?:\.json)?$/);
     if (request.method === "GET" && pkgMatch) {
-      if (client.kind === "ps4" && (!client.licensed || isTrialReq)) {
-        const trial = await getPs4TrialRecord(env, client.deviceId, false);
-        if (trial.ok && trial.downloadsUsed >= PS4_TRIAL_MAX) {
-          return json({
-            error: "trial_quota_reached",
-            quotaReached: true,
-            trialUsed: trial.downloadsUsed,
-            trialMax: PS4_TRIAL_MAX,
-            message: "Limite de 5 downloads do modo teste atingido. Adquira sua licença vitalícia em loja.gontijotech.com.br."
-          }, 403);
-        }
+      const idx = pkgMatch[1];
+
+      if (client.kind === "ps4" && effectiveTrialMode) {
+        const quotaGuard = await enforcePs4TrialQuota(env, client);
+        if (quotaGuard) return quotaGuard;
       }
 
-      const idx = pkgMatch[1];
-      const upstream = await fbFetch(env, `/packages/${idx}.json`);
-      if (!upstream.ok) return json({ error: "upstream_error" }, 502);
-      const text = await upstream.text();
-      if (!text || text.trim() === "null") {
+      const resolved = await resolvePackageEntry(env, idx);
+      if (!resolved.ok) return json({ error: "upstream_error" }, 502);
+      if (!resolved.item) {
         return json({ error: "not_found" }, 404);
       }
-      return new Response(text, {
+
+      if (client.kind === "ps4" && effectiveTrialMode) {
+        const eligibleGuard = await enforcePs4TrialPackageEligibility(env, ctx, idx, resolved);
+        if (eligibleGuard) return eligibleGuard;
+      }
+
+      return new Response(resolved.rawText || JSON.stringify(resolved.item), {
         status: 200,
-        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-GtStore-Mode": effectiveTrialMode ? "trial" : "full"
+        }
       });
     }
 
-    const renewMatch = path.match(/^\/renew\/([a-zA-Z0-9_-]{1,32})$/) ||
-                       (request.method === "PATCH" ? path.match(/^\/packages\/([a-zA-Z0-9_-]{1,32})\.json$/) : null);
+    const renewMatch = path.match(/^\/renew\/([a-zA-Z0-9._-]{1,128})$/) ||
+                       (request.method === "PATCH" ? path.match(/^\/packages\/([a-zA-Z0-9._-]{1,128})\.json$/) : null);
     if ((request.method === "POST" || request.method === "PATCH") && renewMatch) {
       const idx = renewMatch[1];
+
+      if (client.kind === "ps4" && effectiveTrialMode) {
+        const quotaGuard = await enforcePs4TrialQuota(env, client);
+        if (quotaGuard) return quotaGuard;
+      }
+
       let body;
       try {
         body = await request.json();
@@ -1196,12 +1692,18 @@ export default {
         return json({ error: "disallowed_url" }, 400);
       }
 
-      const existingRes = await fbFetch(env, `/packages/${idx}.json`);
-      if (!existingRes.ok) return json({ error: "upstream_error" }, 502);
-      const existing = await existingRes.json();
+      const resolved = await resolvePackageEntry(env, idx);
+      if (!resolved.ok) return json({ error: "upstream_error" }, 502);
+      const existing = resolved.item;
       if (!existing || typeof existing !== "object") {
         return json({ error: "pkg_not_found" }, 404);
       }
+
+      if (client.kind === "ps4" && effectiveTrialMode) {
+        const eligibleGuard = await enforcePs4TrialPackageEligibility(env, ctx, idx, resolved);
+        if (eligibleGuard) return eligibleGuard;
+      }
+
       if (body.cusa && existing.cusa && String(body.cusa).toUpperCase() !== String(existing.cusa).toUpperCase()) {
         return json({ error: "cusa_mismatch" }, 409);
       }
@@ -1209,16 +1711,16 @@ export default {
         return json({ error: "filename_mismatch" }, 409);
       }
 
-      const patchRes = await fbFetch(env, `/packages/${idx}.json`, {
+      const patchRes = await fbFetch(env, `/packages/${encodeURIComponent(resolved.key)}.json`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: nextUrl })
+        body: JSON.stringify({ url: nextUrl, urlUpdatedAt: Date.now() })
       });
       if (!patchRes.ok) return json({ error: "patch_failed" }, 502);
       if (!stripUrls) {
         ctx.waitUntil(purgeCatalogEdgeCaches());
       }
-      return json({ ok: true, idx });
+      return json({ ok: true, idx: resolved.key });
     }
 
     return json({ error: "not_found" }, 404);
