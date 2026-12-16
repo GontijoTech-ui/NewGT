@@ -1,7 +1,9 @@
 package com.gtstore
 
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -49,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class GTStoreScreen {
     DASHBOARD,
@@ -64,23 +67,38 @@ private const val OLED_SAVER_SHIFT_INTERVAL_MS = 120_000L
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        private val startupSyncScheduled = AtomicBoolean(false)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
         super.onCreate(savedInstanceState)
+
+        actionBar?.hide()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
 
         enableEdgeToEdge()
 
         AppLogger.init(this)
         AgentScheduler.disable(applicationContext)
 
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                delay(3000)
-                val catManager = CatalogManager(applicationContext)
-                val localItems = catManager.getAll()
-                if (localItems.isNotEmpty() && AdminSecurityStore.isWorkerConfigured(applicationContext)) {
-                    WorkerAdminClient.publishCatalogAndPurge(applicationContext, localItems, catManager)
+        if (startupSyncScheduled.compareAndSet(false, true)) {
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    delay(3000)
+                    val catManager = CatalogManager(applicationContext)
+                    val localItems = catManager.getAll()
+                    if (localItems.isNotEmpty() && AdminSecurityStore.isWorkerConfigured(applicationContext)) {
+                        WorkerAdminClient.publishCatalogAndPurge(applicationContext, localItems, catManager)
+                    }
+                } catch (_: Throwable) {
                 }
-            } catch (_: Throwable) {
             }
         }
 

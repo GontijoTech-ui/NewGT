@@ -15,6 +15,7 @@ import java.io.FileWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 object AppLogger {
 
@@ -24,16 +25,19 @@ object AppLogger {
     private const val MAX_LIVE_LINES = 400
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
     private val liveDateFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
+    private val sessionStarted = AtomicBoolean(false)
     private var logFile: File? = null
 
     private val _liveLines = MutableStateFlow<List<String>>(emptyList())
     val liveLines: StateFlow<List<String>> = _liveLines.asStateFlow()
 
     fun init(context: Context) {
+        if (!sessionStarted.compareAndSet(false, true)) return
         try {
             // Usa o diretório de dados do app (compatível com Android 10, 11, 12, 13, 14, 15)
             // Não precisa de permissão de escrita e nunca dá Permission Denied (EACCES)
-            val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
+            val appCtx = context.applicationContext
+            val baseDir = appCtx.getExternalFilesDir(null) ?: appCtx.filesDir
             val logsDir = File(baseDir, "logs")
             if (!logsDir.exists()) {
                 logsDir.mkdirs()
@@ -58,6 +62,7 @@ object AppLogger {
 
             log("=== INÍCIO DA SESSÃO DO APP ===")
         } catch (e: Exception) {
+            sessionStarted.set(false)
             Log.e(TAG, "Falha crítica ao iniciar arquivo de log: ${e.message}")
         }
     }
