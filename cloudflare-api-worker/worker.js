@@ -16,7 +16,7 @@
 // - ANDROID_APK_SHA256    (opcional: SHA-256 esperado do APK Android)
 // - STRIP_CATALOG_URLS    (opcional: "false" para legado; padrão "true" remove URLs de /catalog)
 
-const WORKER_VERSION = "ps4-license-v3";
+const WORKER_VERSION = "ps4-license-v4";
 const CATALOG_CACHE_TTL_SEC = 300;        // 5 minutos de cache na Edge
 const LICENSE_CACHE_TTL_SEC = 120;        // 2 minutos para propagar revogações
 const TOKEN_TTL_SEC = 60 * 60 * 24 * 7;   // 7 dias por sessão Android
@@ -448,6 +448,16 @@ async function importServicePrivateKey(pem) {
   }
   if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
     raw = raw.slice(1, -1).trim();
+  }
+  if (!raw.includes("BEGIN") && /^[A-Za-z0-9+/=\s]+$/.test(raw)) {
+    try {
+      const maybeDecoded = atob(raw.replace(/\s+/g, ""));
+      if (maybeDecoded.includes("BEGIN") && maybeDecoded.includes("PRIVATE KEY")) {
+        raw = maybeDecoded;
+      }
+    } catch {
+      // segue como base64 DER direto
+    }
   }
   const cleanB64 = raw
     .replace(/\\r/g, "")
@@ -1189,8 +1199,21 @@ async function handleRequest(request, env, ctx, reqState) {
 
       if (request.method === "GET" && path === "/admin/licenses") {
         const res = await fbFetch(env, "/licenses.json");
-        if (!res.ok) return json({ error: "db_error" }, 502);
-        const list = (await res.json()) || {};
+        if (!res.ok) {
+          return json({
+            error: `firebase_rtdb_${res.status}`,
+            message: `Firebase RTDB retornou HTTP ${res.status} ao ler /licenses.json.`
+          }, 502);
+        }
+        let list;
+        try {
+          list = (await res.json()) || {};
+        } catch {
+          return json({
+            error: "firebase_invalid_json",
+            message: "FIREBASE_URL não retornou JSON válido ao ler /licenses.json."
+          }, 502);
+        }
         return json({ ok: true, licenses: list });
       }
 

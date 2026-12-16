@@ -18,7 +18,7 @@ Código do Cloudflare Worker da API separado em diretório próprio para deploy 
    - `HMAC_SECRET`
    - `ADMIN_KEY`
    - *(Opcionais)*: `ADMIN_TOTP_SECRET`, `ADMIN_2FA`, `ANDROID_APK_SHA256`, `STRIP_CATALOG_URLS`
-5. Após o deploy, abra `https://api.gontijotech.com.br/health` no navegador e confirme se aparece `"version": "ps4-license-v3"` e `"ps4_activate"`, `"ps4_refresh"` e `"ps4_trial_strict"` em `features`.
+5. Após o deploy, abra `https://api.gontijotech.com.br/health` no navegador e confirme se aparece `"version": "ps4-license-v4"` e `"ps4_activate"`, `"ps4_refresh"` e `"ps4_trial_strict"` em `features`.
 
 ## Separação de trilhas no Worker único
 
