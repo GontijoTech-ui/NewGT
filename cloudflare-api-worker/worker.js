@@ -347,25 +347,144 @@ function isResolvedPackageInTrialSet(trialKeys, requestedIdx, resolvedKey, item)
   return candidates.some((c) => c && trialKeys.has(c));
 }
 
-async function importServicePrivateKey(pem) {
-  const cleanB64 = String(pem || "")
-    .replace(/\\n/g, "\n")
-    .replace(/-----BEGIN PRIVATE KEY-----/g, "")
-    .replace(/-----END PRIVATE KEY-----/g, "")
-    .replace(/\s+/g, "");
-  const bin = atob(cleanB64);
-  const der = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) der[i] = bin.charCodeAt(i);
-  return crypto.subtle.importKey(
-    "pkcs8",
-    der.buffer,
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    false,
-    ["sign"]
+class WorkerConfigError extends Error {
+  constructor(code, publicMessage, status = 500) {
+    super(code);
+    this.name = "WorkerConfigError";
+    this.code = code;
+    this.publicMessage = publicMessage;
+    this.status = status;
+  }
+}
+
+function resolveFirebaseConfig(env) {
+  let rawUrl =
+    envTrim(env, "FIREBASE_URL") ||
+    envTrim(env, "FIREBASE_DATABASE_URL") ||
+    envTrim(env, "FIREBASE_DB_URL") ||
+    envTrim(env, "RTDB_URL");
+
+  let clientEmail =
+    envTrim(env, "FIREBASE_CLIENT_EMAIL") ||
+    envTrim(env, "GOOGLE_CLIENT_EMAIL") ||
+    envTrim(env, "FIREBASE_SA_EMAIL");
+
+  let privateKey =
+    envTrim(env, "FIREBASE_PRIVATE_KEY") ||
+    envTrim(env, "GOOGLE_PRIVATE_KEY") ||
+    envTrim(env, "FIREBASE_SA_KEY");
+
+  const saJsonRaw =
+    envTrim(env, "FIREBASE_SERVICE_ACCOUNT") ||
+    envTrim(env, "FIREBASE_SERVICE_ACCOUNT_JSON") ||
+    envTrim(env, "GOOGLE_SERVICE_ACCOUNT") ||
+    (privateKey.startsWith("{") ? privateKey : "");
+
+  if (saJsonRaw && saJsonRaw.startsWith("{")) {
+    try {
+      const sa = JSON.parse(saJsonRaw);
+      if (sa && typeof sa === "object") {
+        if (!clientEmail && sa.client_email) clientEmail = String(sa.client_email).trim();
+        if (sa.private_key) privateKey = String(sa.private_key).trim();
+        if (!rawUrl && sa.databaseURL) rawUrl = String(sa.databaseURL).trim();
+      }
+    } catch {
+      // ignora JSON inválido e segue validação abaixo
+    }
+  }
+
+  const legacySecret =
+    envTrim(env, "FIREBASE_SECRET") ||
+    envTrim(env, "FIREBASE_DATABASE_SECRET") ||
+    envTrim(env, "FIREBASE_DB_SECRET") ||
+    envTrim(env, "FIREBASE_AUTH");
+
+  if (!rawUrl) {
+    throw new WorkerConfigError(
+      "firebase_missing_url",
+      "Variável FIREBASE_URL não configurada no Cloudflare Worker.",
+      500
+    );
+  }
+  if (!/^https?:\/\//i.test(rawUrl)) {
+    rawUrl = `https://${rawUrl}`;
+  }
+  let baseUrl;
+  try {
+    const parsedUrl = new URL(rawUrl);
+    if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
+      throw new Error("bad_protocol");
+    }
+    baseUrl = parsedUrl.toString().replace(/\/+$/, "");
+  } catch {
+    throw new WorkerConfigError(
+      "firebase_invalid_url",
+      "Variável FIREBASE_URL inválida no Cloudflare Worker.",
+      500
+    );
+  }
+
+  if (clientEmail && privateKey) {
+    return { mode: "service_account", baseUrl, clientEmail, privateKey, legacySecret: "" };
+  }
+  if (legacySecret) {
+    return { mode: "legacy_secret", baseUrl, clientEmail: "", privateKey: "", legacySecret };
+  }
+
+  const missing = [];
+  if (!clientEmail) missing.push("FIREBASE_CLIENT_EMAIL");
+  if (!privateKey) missing.push("FIREBASE_PRIVATE_KEY");
+  throw new WorkerConfigError(
+    `firebase_missing_${missing.join("_").toLowerCase()}`,
+    `Credenciais do Firebase ausentes no Cloudflare Worker: ${missing.join(", ")}.`,
+    500
   );
 }
 
-async function getFirebaseAccessToken(env) {
+async function importServicePrivateKey(pem) {
+  let raw = String(pem || "").trim();
+  if (raw.endsWith(",")) {
+    raw = raw.slice(0, -1).trim();
+  }
+  if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
+    raw = raw.slice(1, -1).trim();
+  }
+  const cleanB64 = raw
+    .replace(/\\r/g, "")
+    .replace(/\\n/g, "\n")
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----/g, "")
+    .replace(/-----END [A-Z ]*PRIVATE KEY-----/g, "")
+    .replace(/\s+/g, "");
+
+  if (!cleanB64 || !/^[A-Za-z0-9+/=]+$/.test(cleanB64)) {
+    throw new WorkerConfigError(
+      "firebase_invalid_private_key",
+      "FIREBASE_PRIVATE_KEY inválida no Cloudflare Worker (verifique quebras de linha, aspas ou formato PEM PKCS#8).",
+      500
+    );
+  }
+
+  try {
+    const bin = atob(cleanB64);
+    const der = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) der[i] = bin.charCodeAt(i);
+    return await crypto.subtle.importKey(
+      "pkcs8",
+      der.buffer,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+  } catch {
+    throw new WorkerConfigError(
+      "firebase_invalid_private_key",
+      "FIREBASE_PRIVATE_KEY rejeitada ao importar chave PKCS#8 no Cloudflare Worker.",
+      500
+    );
+  }
+}
+
+async function getFirebaseAccessToken(cfg) {
   const now = Math.floor(Date.now() / 1000);
   if (cachedGoogleToken.token && cachedGoogleToken.exp - 300 > now) {
     return cachedGoogleToken.token;
@@ -376,7 +495,7 @@ async function getFirebaseAccessToken(env) {
   const claimB64 = b64urlEncode(
     enc.encode(
       JSON.stringify({
-        iss: envTrim(env, "FIREBASE_CLIENT_EMAIL"),
+        iss: cfg.clientEmail,
         scope: "https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",
         aud: "https://oauth2.googleapis.com/token",
         iat: now,
@@ -385,7 +504,7 @@ async function getFirebaseAccessToken(env) {
     )
   );
   const signingInput = `${headerB64}.${claimB64}`;
-  const key = await importServicePrivateKey(env.FIREBASE_PRIVATE_KEY);
+  const key = await importServicePrivateKey(cfg.privateKey);
   const sig = new Uint8Array(
     await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc.encode(signingInput))
   );
@@ -397,10 +516,20 @@ async function getFirebaseAccessToken(env) {
     body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${encodeURIComponent(jwt)}`
   });
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`google_oauth_${res.status}: ${errText}`);
+    throw new WorkerConfigError(
+      `firebase_oauth_${res.status}`,
+      `Falha ao autenticar Service Account no Google OAuth (HTTP ${res.status}). Confira FIREBASE_CLIENT_EMAIL e FIREBASE_PRIVATE_KEY.`,
+      502
+    );
   }
   const data = await res.json();
+  if (!data || !data.access_token) {
+    throw new WorkerConfigError(
+      "firebase_oauth_no_token",
+      "Google OAuth não retornou access_token para o Firebase.",
+      502
+    );
+  }
   cachedGoogleToken = {
     token: data.access_token,
     exp: now + (Number(data.expires_in) || 3600)
@@ -409,11 +538,18 @@ async function getFirebaseAccessToken(env) {
 }
 
 async function fbFetch(env, path, init = {}) {
-  const token = await getFirebaseAccessToken(env);
-  const base = envTrim(env, "FIREBASE_URL").replace(/\/+$/, "");
+  const cfg = resolveFirebaseConfig(env);
   const headers = new Headers(init.headers || {});
+  if (cfg.mode === "legacy_secret") {
+    const sep = path.includes("?") ? "&" : "?";
+    return fetch(`${cfg.baseUrl}${path}${sep}auth=${encodeURIComponent(cfg.legacySecret)}`, {
+      ...init,
+      headers
+    });
+  }
+  const token = await getFirebaseAccessToken(cfg);
   headers.set("Authorization", `Bearer ${token}`);
-  return fetch(`${base}${path}`, { ...init, headers });
+  return fetch(`${cfg.baseUrl}${path}`, { ...init, headers });
 }
 
 function getSigningSecret(env) {
@@ -936,8 +1072,7 @@ function isAllowedPkgUrl(rawUrl) {
   }
 }
 
-export default {
-  async fetch(request, env, ctx) {
+async function handleRequest(request, env, ctx, reqState) {
     const url = new URL(request.url);
     const path = normalizeRequestPath(url.pathname);
     const stripUrls = String(env.STRIP_CATALOG_URLS || "true").toLowerCase() !== "false";
@@ -985,6 +1120,7 @@ export default {
           return json({ error: "unauthorized_2fa" }, 401);
         }
       }
+      reqState.adminAuthed = true;
 
       if (request.method === "POST" && path === "/admin/purge-catalog") {
         await purgeCatalogEdgeCaches();
@@ -1724,5 +1860,28 @@ export default {
     }
 
     return json({ error: "not_found" }, 404);
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const reqState = { adminAuthed: false };
+    try {
+      return await handleRequest(request, env, ctx, reqState);
+    } catch (err) {
+      if (err instanceof WorkerConfigError) {
+        if (reqState.adminAuthed) {
+          return json({ error: err.code, message: err.publicMessage }, err.status || 500);
+        }
+        return json({
+          error: "service_unavailable",
+          message: "Serviço temporariamente indisponível."
+        }, 503);
+      }
+      console.error("gtstore_worker_unhandled", err && err.name ? err.name : "Error");
+      return json({
+        error: "worker_internal_error",
+        message: "Erro interno ao processar requisição no Worker."
+      }, 500);
+    }
   }
 };
