@@ -16,6 +16,7 @@ import java.io.ByteArrayOutputStream
 import java.net.Proxy
 import java.net.URI
 import java.net.URLEncoder
+import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -31,9 +32,12 @@ data class WorkerCatalogSyncResult(
 data class LicenseRecord(
     val key: String,
     val active: Boolean = true,
+    val product: String = "",
+    val itemId: String = "",
     val deviceId: String = "",
     val hardwareBound: Boolean = false,
     val customerName: String = "",
+    val customerEmail: String = "",
     val whatsapp: String = "",
     val orderId: String = "",
     val note: String = "",
@@ -41,6 +45,18 @@ data class LicenseRecord(
     val lastActivityAt: Long = 0L,
     val lastActivityRaw: String = ""
 ) {
+    val resolvedProduct: String
+        get() = when {
+            product.equals("ps4", ignoreCase = true) -> "ps4"
+            product.equals("android", ignoreCase = true) -> "android"
+            itemId.contains("ps4", ignoreCase = true) -> "ps4"
+            key.trim().uppercase(Locale.ROOT).startsWith("PS4-") -> "ps4"
+            else -> "android"
+        }
+
+    val productLabel: String
+        get() = if (resolvedProduct == "ps4") "PKG PS4" else "APK Android"
+
     val statusLabel: String
         get() = when {
             !active -> "REVOGADA"
@@ -341,19 +357,37 @@ object WorkerAdminClient {
         }
     }
 
+    private val keyAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    private val secureRandom = SecureRandom()
+
+    fun generateLicenseKey(product: String): String {
+        val prefix = if (product.equals("ps4", ignoreCase = true)) "PS4" else "GT"
+        fun block(len: Int = 4): String = buildString(len) {
+            repeat(len) {
+                append(keyAlphabet[secureRandom.nextInt(keyAlphabet.length)])
+            }
+        }
+        return "$prefix-${block()}-${block()}-${block()}"
+    }
+
     fun createLicense(
         context: Context,
         customerName: String,
         whatsapp: String,
         orderId: String,
-        note: String = ""
+        note: String = "",
+        product: String = "ps4"
     ): LicenseMutationResult {
         return try {
+            val cleanProduct = if (product.equals("ps4", ignoreCase = true)) "ps4" else "android"
+            val itemId = if (cleanProduct == "ps4") "gtstore_ps4_pkg" else "gtstore_cliente_apk"
+            val generatedKey = generateLicenseKey(cleanProduct)
             val cleanName = customerName.trim()
             val cleanWhats = whatsapp.trim()
             val cleanOrder = orderId.trim()
             val combinedNote = note.trim().ifBlank {
                 listOfNotNull(
+                    if (cleanProduct == "ps4") "PKG PS4" else "APK Android",
                     cleanName.takeIf { it.isNotBlank() },
                     cleanWhats.takeIf { it.isNotBlank() }?.let { "WA: $it" },
                     cleanOrder.takeIf { it.isNotBlank() }?.let { "Pedido: $it" }
@@ -361,6 +395,10 @@ object WorkerAdminClient {
             }
 
             val body = JSONObject().apply {
+                put("licenseKey", generatedKey)
+                put("key", generatedKey)
+                put("product", cleanProduct)
+                put("itemId", itemId)
                 put("customerName", cleanName)
                 put("whatsapp", cleanWhats)
                 put("orderId", cleanOrder)
@@ -381,15 +419,31 @@ object WorkerAdminClient {
                 )
             }
 
-            val created = parseSingleLicenseResponse(resp.body)
+            val created = parseSingleLicenseResponse(resp.body)?.let { rec ->
+                rec.copy(
+                    product = rec.product.ifBlank { cleanProduct },
+                    itemId = rec.itemId.ifBlank { itemId },
+                    customerName = rec.customerName.ifBlank { cleanName },
+                    whatsapp = rec.whatsapp.ifBlank { cleanWhats },
+                    orderId = rec.orderId.ifBlank { cleanOrder },
+                    note = rec.note.ifBlank { combinedNote }
+                )
+            } ?: LicenseRecord(
+                key = generatedKey,
+                active = true,
+                product = cleanProduct,
+                itemId = itemId,
+                customerName = cleanName,
+                whatsapp = cleanWhats,
+                orderId = cleanOrder,
+                note = combinedNote,
+                createdAt = System.currentTimeMillis()
+            )
+
             LicenseMutationResult(
                 success = true,
                 license = created,
-                message = if (created != null) {
-                    "Licença ${created.key} gerada com sucesso!"
-                } else {
-                    "Licença gerada com sucesso!"
-                }
+                message = "Licença ${created.key} gerada com sucesso!"
             )
         } catch (e: Exception) {
             LicenseMutationResult(
@@ -401,15 +455,32 @@ object WorkerAdminClient {
 
     fun resetLicenseDevice(context: Context, licenseKey: String): LicenseMutationResult {
         return try {
-            val encodedKey = encodePathSegment(licenseKey.trim())
-            val resetPayload = JSONObject().put("resetPublicKey", true).toString()
+            val cleanKey = licenseKey.trim()
+            val resetBody = JSONObject().apply {
+                put("licenseKey", cleanKey)
+                put("key", cleanKey)
+                put("resetPublicKey", true)
+            }.toString()
+
             var resp = executeAdminRequest(
                 context = context,
-                path = "/admin/licenses/$encodedKey/reset-device",
+                path = "/admin/license/reset-device",
                 method = "POST",
-                body = resetPayload
+                body = resetBody
             )
+
             if (resp.code == 404 || resp.code == 405) {
+                val encodedKey = encodePathSegment(cleanKey)
+                resp = executeAdminRequest(
+                    context = context,
+                    path = "/admin/licenses/$encodedKey/reset-device",
+                    method = "POST",
+                    body = resetBody
+                )
+            }
+
+            if (resp.code == 404 || resp.code == 405) {
+                val encodedKey = encodePathSegment(cleanKey)
                 val patchBody = JSONObject().apply {
                     put("deviceId", JSONObject.NULL)
                     put("publicKey", JSONObject.NULL)
@@ -423,6 +494,7 @@ object WorkerAdminClient {
                     body = patchBody.toString()
                 )
             }
+
             if (resp.code !in 200..299) {
                 return LicenseMutationResult(
                     success = false,
@@ -432,7 +504,7 @@ object WorkerAdminClient {
             LicenseMutationResult(
                 success = true,
                 license = parseSingleLicenseResponse(resp.body),
-                message = "Dispositivo da licença $licenseKey resetado!"
+                message = "Dispositivo da licença $cleanKey resetado!"
             )
         } catch (e: Exception) {
             LicenseMutationResult(
@@ -444,15 +516,41 @@ object WorkerAdminClient {
 
     fun setLicenseActive(context: Context, licenseKey: String, active: Boolean): LicenseMutationResult {
         return try {
-            val encodedKey = encodePathSegment(licenseKey.trim())
-            val actionPath = if (active) "reactivate" else "revoke"
-            var resp = executeAdminRequest(
-                context = context,
-                path = "/admin/licenses/$encodedKey/$actionPath",
-                method = "POST",
-                body = JSONObject().put("active", active).toString()
-            )
+            val cleanKey = licenseKey.trim()
+            val payload = JSONObject().apply {
+                put("licenseKey", cleanKey)
+                put("key", cleanKey)
+                put("active", active)
+            }.toString()
+
+            var resp = if (!active) {
+                executeAdminRequest(
+                    context = context,
+                    path = "/admin/license/revoke",
+                    method = "POST",
+                    body = payload
+                )
+            } else {
+                executeAdminRequest(
+                    context = context,
+                    path = "/admin/licenses",
+                    method = "POST",
+                    body = payload
+                )
+            }
+
             if (resp.code == 404 || resp.code == 405) {
+                val encodedKey = encodePathSegment(cleanKey)
+                val actionPath = if (active) "reactivate" else "revoke"
+                resp = executeAdminRequest(
+                    context = context,
+                    path = "/admin/licenses/$encodedKey/$actionPath",
+                    method = "POST",
+                    body = JSONObject().put("active", active).toString()
+                )
+            }
+            if (resp.code == 404 || resp.code == 405) {
+                val encodedKey = encodePathSegment(cleanKey)
                 resp = executeAdminRequest(
                     context = context,
                     path = "/admin/licenses/$encodedKey",
@@ -469,13 +567,36 @@ object WorkerAdminClient {
             LicenseMutationResult(
                 success = true,
                 license = parseSingleLicenseResponse(resp.body),
-                message = if (active) "Licença $licenseKey reativada!" else "Licença $licenseKey revogada!"
+                message = if (active) "Licença $cleanKey reativada!" else "Licença $cleanKey revogada!"
             )
         } catch (e: Exception) {
             LicenseMutationResult(
                 success = false,
                 message = e.message ?: "Erro ao atualizar status da licença."
             )
+        }
+    }
+
+    fun resetPs4Trial(context: Context, deviceId: String): Pair<Boolean, String> {
+        return try {
+            val cleanDev = deviceId.trim()
+            if (cleanDev.isBlank()) {
+                return false to "Informe o Device ID do console PS4 (ex.: ps4-...)."
+            }
+            val body = JSONObject().put("deviceId", cleanDev).toString()
+            val resp = executeAdminRequest(
+                context = context,
+                path = "/admin/ps4-trial/reset",
+                method = "POST",
+                body = body
+            )
+            if (resp.code in 200..299) {
+                true to "Cota do Modo Teste resetada para $cleanDev (0/5)."
+            } else {
+                false to "Falha ao resetar cota (HTTP ${resp.code}): ${extractErrorDetail(resp.body)}"
+            }
+        } catch (e: Exception) {
+            false to (e.message ?: "Erro ao resetar cota do Modo Teste.")
         }
     }
 
@@ -620,24 +741,43 @@ object WorkerAdminClient {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return emptyList()
 
-        val array = when {
-            trimmed.startsWith("[") -> JSONArray(trimmed)
-            trimmed.startsWith("{") -> {
-                val root = JSONObject(trimmed)
-                root.optJSONArray("licenses")
-                    ?: root.optJSONArray("items")
-                    ?: root.optJSONArray("data")
-                    ?: JSONArray()
-            }
-            else -> JSONArray()
-        }
-
-        return buildList {
+        val result = mutableListOf<LicenseRecord>()
+        if (trimmed.startsWith("[")) {
+            val array = JSONArray(trimmed)
             for (i in 0 until array.length()) {
                 val obj = array.optJSONObject(i) ?: continue
-                parseLicenseObject(obj)?.let { add(it) }
+                parseLicenseObject(obj)?.let { result.add(it) }
+            }
+            return result.sortedByDescending { it.createdAt }
+        }
+
+        if (trimmed.startsWith("{")) {
+            val root = JSONObject(trimmed)
+            val arrayCandidate = root.optJSONArray("licenses")
+                ?: root.optJSONArray("items")
+                ?: root.optJSONArray("data")
+            if (arrayCandidate != null) {
+                for (i in 0 until arrayCandidate.length()) {
+                    val obj = arrayCandidate.optJSONObject(i) ?: continue
+                    parseLicenseObject(obj)?.let { result.add(it) }
+                }
+                return result.sortedByDescending { it.createdAt }
+            }
+
+            val mapCandidate = root.optJSONObject("licenses")
+                ?: root.optJSONObject("items")
+                ?: root.optJSONObject("data")
+            if (mapCandidate != null) {
+                val keys = mapCandidate.keys()
+                while (keys.hasNext()) {
+                    val mapKey = keys.next()
+                    val obj = mapCandidate.optJSONObject(mapKey) ?: continue
+                    parseLicenseObject(obj, fallbackKey = mapKey)?.let { result.add(it) }
+                }
+                return result.sortedByDescending { it.createdAt }
             }
         }
+        return result
     }
 
     private fun parseSingleLicenseResponse(raw: String): LicenseRecord? {
@@ -654,10 +794,11 @@ object WorkerAdminClient {
         }
     }
 
-    private fun parseLicenseObject(obj: JSONObject): LicenseRecord? {
+    private fun parseLicenseObject(obj: JSONObject, fallbackKey: String = ""): LicenseRecord? {
         val key = obj.optString("key")
             .ifBlank { obj.optString("licenseKey") }
             .ifBlank { obj.optString("id") }
+            .ifBlank { fallbackKey }
             .trim()
         if (key.isBlank()) return null
 
@@ -666,6 +807,9 @@ object WorkerAdminClient {
         } else {
             obj.optBoolean("enabled", true)
         }
+
+        val product = obj.optString("product").takeIf { it != "null" }.orEmpty()
+        val itemId = obj.optString("itemId").takeIf { it != "null" }.orEmpty()
 
         val deviceId = obj.optString("deviceId")
             .takeIf { it != "null" }
@@ -681,6 +825,10 @@ object WorkerAdminClient {
 
         val customerName = obj.optString("customerName")
             .ifBlank { obj.optString("name") }
+            .takeIf { it != "null" }
+            .orEmpty()
+
+        val customerEmail = obj.optString("customerEmail")
             .takeIf { it != "null" }
             .orEmpty()
 
@@ -709,9 +857,12 @@ object WorkerAdminClient {
         return LicenseRecord(
             key = key,
             active = active,
+            product = product,
+            itemId = itemId,
             deviceId = deviceId,
             hardwareBound = hardwareBound,
             customerName = customerName,
+            customerEmail = customerEmail,
             whatsapp = whatsapp,
             orderId = orderId,
             note = note,

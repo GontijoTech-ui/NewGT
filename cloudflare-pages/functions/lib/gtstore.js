@@ -1,7 +1,24 @@
-export const DEFAULT_PRICE_CENTS = 4990;
+export const PRODUCTS = {
+  gtstore_ps4_pkg: {
+    itemId: "gtstore_ps4_pkg",
+    product: "ps4",
+    prefix: "PS4",
+    title: "PKG PS4 — Licença Vitalícia",
+    priceCents: 1999,
+    description: "Exclusiva para 1 console PS4 — desbloqueia toda a biblioteca de jogos, updates e DLCs sem limite de downloads."
+  },
+  gtstore_cliente_apk: {
+    itemId: "gtstore_cliente_apk",
+    product: "android",
+    prefix: "GT",
+    title: "APK Android — Licença Vitalícia",
+    priceCents: 4999,
+    description: "Exclusiva para 1 aparelho Android — catálogo completo e envio direto para o PS4 na rede local."
+  }
+};
+
 export const DEFAULT_WORKER_URL = "https://api.gontijotech.com.br";
 export const DEFAULT_APK_URL = "https://drive.google.com/file/d/1tgDN_nZfXSWsqyCcBd-CY6ZtqECHah_O/view?usp=drivesdk";
-export const FREE_PKG_GITHUB_URL = "https://drive.google.com/file/d/1dHMzcpacnq2b3wdt2_HUuxKADUyd8Bmg/view?usp=drivesdk";
 
 const INFINITEPAY_CHECKOUT_URL = "https://api.infinitepay.io/invoices/public/checkout/links";
 const INFINITEPAY_CHECK_URL = "https://api.infinitepay.io/invoices/public/checkout/payment_check";
@@ -31,33 +48,70 @@ export function sanitizeHttpsUrl(raw, fallback) {
   return fallback;
 }
 
-export function getProductConfig(env) {
-  const rawPrice = Number.parseInt(String(env?.PRODUCT_PRICE_CENTS || ""), 10);
-  const priceCents = Number.isFinite(rawPrice) && rawPrice >= 100 ? rawPrice : DEFAULT_PRICE_CENTS;
-  const workerUrl = sanitizeHttpsUrl(env?.GTSTORE_WORKER_URL, DEFAULT_WORKER_URL);
-  const apkDownloadUrl = sanitizeHttpsUrl(env?.APK_DOWNLOAD_URL, DEFAULT_APK_URL);
-  const supportWhatsapp = String(env?.SUPPORT_WHATSAPP || "").replace(/\D/g, "").slice(0, 15);
-  const publicBaseUrl = sanitizeHttpsUrl(env?.PUBLIC_BASE_URL, "");
-  const freePkgUrl = sanitizeHttpsUrl(env?.FREE_PKG_URL, FREE_PKG_GITHUB_URL);
-
-  return {
-    itemId: "gtstore_cliente_apk",
-    planName: "GTStore Cliente APK — Vitalício",
-    priceCents,
-    priceFormatted: formatBrlFromCents(priceCents),
-    workerUrl,
-    apkDownloadUrl,
-    supportWhatsapp,
-    publicBaseUrl,
-    freePkgUrl
-  };
-}
-
 export function formatBrlFromCents(cents) {
   return (cents / 100).toLocaleString("pt-BR", {
     style: "currency",
     currency: "BRL"
   });
+}
+
+export function getCatalogProducts(env) {
+  const ps4Override = Number.parseInt(String(env?.PS4_PRICE_CENTS || ""), 10);
+  const apkOverride = Number.parseInt(String(env?.APK_PRICE_CENTS || ""), 10);
+
+  const ps4PriceCents = Number.isFinite(ps4Override) && ps4Override >= 100
+    ? ps4Override
+    : PRODUCTS.gtstore_ps4_pkg.priceCents;
+
+  const apkPriceCents = Number.isFinite(apkOverride) && apkOverride >= 100
+    ? apkOverride
+    : PRODUCTS.gtstore_cliente_apk.priceCents;
+
+  return {
+    gtstore_ps4_pkg: {
+      ...PRODUCTS.gtstore_ps4_pkg,
+      priceCents: ps4PriceCents,
+      priceFormatted: formatBrlFromCents(ps4PriceCents)
+    },
+    gtstore_cliente_apk: {
+      ...PRODUCTS.gtstore_cliente_apk,
+      priceCents: apkPriceCents,
+      priceFormatted: formatBrlFromCents(apkPriceCents)
+    }
+  };
+}
+
+export function getProductById(env, rawItemId) {
+  const catalog = getCatalogProducts(env);
+  const itemId = String(rawItemId || "").trim();
+  return catalog[itemId] || null;
+}
+
+export function getProductConfig(env) {
+  const catalog = getCatalogProducts(env);
+  const workerUrl = sanitizeHttpsUrl(env?.GTSTORE_WORKER_URL, DEFAULT_WORKER_URL);
+  const apkDownloadUrl = sanitizeHttpsUrl(env?.APK_DOWNLOAD_URL, DEFAULT_APK_URL);
+  const supportWhatsapp = String(env?.SUPPORT_WHATSAPP || "").replace(/\D/g, "").slice(0, 15);
+  const publicBaseUrl = sanitizeHttpsUrl(env?.PUBLIC_BASE_URL, "");
+
+  return {
+    products: catalog,
+    workerUrl,
+    apkDownloadUrl,
+    supportWhatsapp,
+    publicBaseUrl
+  };
+}
+
+export function generateLicenseKey(itemId) {
+  const prod = PRODUCTS[itemId] || PRODUCTS.gtstore_ps4_pkg;
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const randBlock = (len) => {
+    const arr = new Uint8Array(len);
+    crypto.getRandomValues(arr);
+    return Array.from(arr, (b) => alphabet[b % alphabet.length]).join("");
+  };
+  return `${prod.prefix}-${randBlock(4)}-${randBlock(4)}-${randBlock(4)}`;
 }
 
 export function normalizeCustomerName(raw) {
@@ -66,6 +120,13 @@ export function normalizeCustomerName(raw) {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 80);
+}
+
+export function normalizeCustomerEmail(raw) {
+  const cleaned = String(raw || "").trim().toLowerCase().slice(0, 120);
+  if (!cleaned) return "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) return "";
+  return cleaned;
 }
 
 export function normalizeWhatsapp(raw) {
@@ -90,7 +151,7 @@ export function resolvePublicOrigin(request, env) {
 export async function createInfinitePayLink(env, { orderNsu, amountCents, redirectUrl, webhookUrl, description }) {
   const handle = String(env?.INFINITEPAY_HANDLE || "").trim().replace(/^\$/, "");
   if (!handle) {
-    throw new Error("INFINITEPAY_HANDLE não configurado nas variáveis do Cloudflare Pages.");
+    throw new Error("INFINITEPAY_HANDLE não configurado nas variáveis do Cloudflare.");
   }
 
   const headers = {
@@ -235,7 +296,7 @@ async function generateTotpCode(base32Secret) {
 async function buildWorkerAdminHeaders(env) {
   const adminKey = String(env?.GTSTORE_ADMIN_KEY || "").trim();
   if (!adminKey) {
-    throw new Error("GTSTORE_ADMIN_KEY não configurada nas variáveis do Cloudflare Pages.");
+    throw new Error("GTSTORE_ADMIN_KEY não configurada nas variáveis do Cloudflare.");
   }
 
   const headers = {
@@ -264,7 +325,23 @@ async function buildWorkerAdminHeaders(env) {
 
 function extractLicenseKeyFromObject(obj) {
   if (!obj || typeof obj !== "object") return "";
-  return String(obj.key || obj.licenseKey || obj.id || "").trim();
+  return String(obj.licenseKey || obj.key || obj.id || "").trim();
+}
+
+function normalizeLicensesCollection(payload) {
+  if (Array.isArray(payload)) {
+    return payload.filter((item) => item && typeof item === "object");
+  }
+  const source = payload?.licenses ?? payload?.items ?? payload?.data ?? null;
+  if (Array.isArray(source)) {
+    return source.filter((item) => item && typeof item === "object");
+  }
+  if (source && typeof source === "object") {
+    return Object.entries(source)
+      .filter(([, item]) => item && typeof item === "object")
+      .map(([key, item]) => ({ ...item, key: item.key || item.licenseKey || key }));
+  }
+  return [];
 }
 
 async function findExistingLicenseByOrderId(workerUrl, headers, orderNsu) {
@@ -275,15 +352,7 @@ async function findExistingLicenseByOrderId(workerUrl, headers, orderNsu) {
     });
     if (!resp.ok) return "";
     const payload = await resp.json();
-    const list = Array.isArray(payload)
-      ? payload
-      : Array.isArray(payload?.licenses)
-        ? payload.licenses
-        : Array.isArray(payload?.items)
-          ? payload.items
-          : Array.isArray(payload?.data)
-            ? payload.data
-            : [];
+    const list = normalizeLicensesCollection(payload);
 
     const match = list.find((item) => {
       const itemOrder = String(item?.orderId || item?.order || "").trim();
@@ -300,35 +369,53 @@ export async function provisionGtStoreLicense(env, pedido, { transactionNsu = ""
   const cfg = getProductConfig(env);
   const headers = await buildWorkerAdminHeaders(env);
 
+  const prod =
+    getProductById(env, pedido.itemId) ||
+    (pedido.product === "android" ? cfg.products.gtstore_cliente_apk : cfg.products.gtstore_ps4_pkg);
+
+  const buildResult = (licenseKey) => ({
+    licenseKey,
+    orderId: pedido.orderNsu,
+    itemId: prod.itemId,
+    product: prod.product,
+    planTitle: prod.title,
+    amountCents: pedido.amountCents || prod.priceCents,
+    priceFormatted: formatBrlFromCents(pedido.amountCents || prod.priceCents),
+    apkDownloadUrl: prod.product === "android" ? cfg.apkDownloadUrl : "",
+    supportWhatsapp: cfg.supportWhatsapp,
+    receiptUrl: receiptUrl || "",
+    issuedAt: Date.now()
+  });
+
   // Proteção contra concorrência entre webhook e retorno: reaproveita chave se já existir para este order_nsu
   const existingKey = await findExistingLicenseByOrderId(cfg.workerUrl, headers, pedido.orderNsu);
   if (existingKey) {
-    return {
-      licenseKey: existingKey,
-      orderId: pedido.orderNsu,
-      plan: "Vitalício",
-      support24h: true,
-      apkDownloadUrl: cfg.apkDownloadUrl,
-      supportWhatsapp: cfg.supportWhatsapp,
-      receiptUrl: receiptUrl || "",
-      issuedAt: Date.now()
-    };
+    return buildResult(existingKey);
   }
 
+  const licenseKey = generateLicenseKey(prod.itemId);
   const noteParts = [
     "Compra Loja Pix InfinitePay",
-    "Plano Vitalicio R$ 49,90",
+    `${prod.title} (${prod.priceFormatted})`,
     pedido.customerName,
     pedido.whatsapp ? `WA: ${pedido.whatsapp}` : "",
+    pedido.customerEmail ? `Email: ${pedido.customerEmail}` : "",
     transactionNsu ? `NSU: ${transactionNsu}` : ""
   ].filter(Boolean);
 
   const createPayload = {
-    customerName: pedido.customerName,
-    whatsapp: pedido.whatsapp,
+    licenseKey,
+    key: licenseKey,
+    active: true,
+    product: prod.product,
+    itemId: prod.itemId,
     orderId: pedido.orderNsu,
+    customerName: pedido.customerName,
+    customerEmail: pedido.customerEmail || "",
+    whatsapp: pedido.whatsapp || "",
+    deviceId: "",
     note: noteParts.join(" | "),
-    active: true
+    createdAt: Date.now()
   };
 
   const resp = await fetch(`${cfg.workerUrl}/admin/licenses`, {
@@ -351,19 +438,6 @@ export async function provisionGtStoreLicense(env, pedido, { transactionNsu = ""
   }
 
   const target = data?.license || data?.data || data;
-  const licenseKey = extractLicenseKeyFromObject(target);
-  if (!licenseKey) {
-    throw new Error("Worker GTSTORE não retornou a chave de licença criada.");
-  }
-
-  return {
-    licenseKey,
-    orderId: pedido.orderNsu,
-    plan: "Vitalício",
-    support24h: true,
-    apkDownloadUrl: cfg.apkDownloadUrl,
-    supportWhatsapp: cfg.supportWhatsapp,
-    receiptUrl: receiptUrl || "",
-    issuedAt: Date.now()
-  };
+  const confirmedKey = extractLicenseKeyFromObject(target) || licenseKey;
+  return buildResult(confirmedKey);
 }

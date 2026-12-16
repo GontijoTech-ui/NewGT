@@ -1,0 +1,7 @@
+# Ajuste `name` abaixo se o seu Worker da API no painel do Cloudflare tiver outro nome (ex.: "gtstore-api" ou "api-gontijotech").
+name = "gtstore-api"
+main = "worker.js"
+compatibility_date = "2026-12-13"
+
+[vars]
+STRIP_CATALOG_URLS = "true"

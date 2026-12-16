@@ -1,6 +1,6 @@
 # GTSTORE Web — `loja.gontijotech.com.br`
 
-Portal oficial de divulgação da **GTStore PKG Gratuita** (`GtsPkg`) e venda com liberação automática do **GTStore Cliente APK (R$ 49,90 Vitalício + Suporte 24h)** via **InfinitePay Pix** no seu Worker `gtstore` com Static Assets.
+Portal oficial de venda com liberação automática das licenças vitalícias **PKG PS4 (`PS4-`)** por **R$ 19,99** e **APK Android (`GT-`)** por **R$ 49,99** via **InfinitePay Pix** no seu Worker `gtstore` com Static Assets.
 
 ## 1. Como configurar no painel do Worker `gtstore` (Cloudflare)
 
@@ -24,7 +24,7 @@ Se o painel mostrar *"Variables/Bindings cannot be added to a Worker that only h
 
 ## 2. Rotas Disponíveis
 
-- `GET /api/config`: retorna preço e metadados públicos da vitrine (sem segredos).
-- `POST /api/criar-pix`: valida Nome e WhatsApp, fixa o valor no servidor (`4990` centavos) e cria link da InfinitePay com retorno para `/retorno.html` e webhook em `/api/webhook`.
-- `POST /api/webhook`: recebe notificação da InfinitePay, realiza `payment_check`, valida valor e cria a licença automaticamente em `POST https://api.gontijotech.com.br/admin/licenses`.
-- `GET /api/status?id=<order_nsu>`: retorna `PENDENTE` ou `PAGO` com a chave gerada para o cliente copiar e baixar o APK.
+- `GET /api/config`: retorna os planos disponíveis (`gtstore_ps4_pkg` R$ 19,99 e `gtstore_cliente_apk` R$ 49,99) e metadados públicos da vitrine (sem segredos).
+- `POST /api/criar-pix`: valida `itemId`, Nome e WhatsApp, fixa o valor no servidor (`1999` ou `4999` centavos) e cria link da InfinitePay com retorno para `/retorno.html` e webhook em `/api/webhook`.
+- `POST /api/webhook`: recebe notificação da InfinitePay, realiza `payment_check`, valida valor e cria a licença (`PS4-XXXX-XXXX-XXXX` ou `GT-XXXX-XXXX-XXXX`) em `POST https://api.gontijotech.com.br/admin/licenses`.
+- `GET /api/status?id=<order_nsu>`: retorna `PENDENTE` ou `PAGO` com a chave gerada e as instruções específicas para PS4 ou Android.

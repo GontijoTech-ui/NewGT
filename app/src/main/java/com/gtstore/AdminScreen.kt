@@ -174,8 +174,12 @@ fun AdminScreen(
     var customerNameInput by remember { mutableStateOf("") }
     var whatsappInput by remember { mutableStateOf("") }
     var orderIdInput by remember { mutableStateOf("") }
+    var selectedProduct by remember { mutableStateOf("ps4") }
     var creatingLicense by remember { mutableStateOf(false) }
     var lastCreatedLicense by remember { mutableStateOf<LicenseRecord?>(null) }
+
+    var trialDeviceInput by remember { mutableStateOf("") }
+    var resettingTrial by remember { mutableStateOf(false) }
 
     var confirmResetLicense by remember { mutableStateOf<LicenseRecord?>(null) }
     var confirmRevokeLicense by remember { mutableStateOf<LicenseRecord?>(null) }
@@ -229,8 +233,9 @@ fun AdminScreen(
             containerColor = CardBlack,
             title = { Text("Resetar Dispositivo?", color = TextWhite, fontWeight = FontWeight.Bold) },
             text = {
+                val targetDeviceType = if (target.resolvedProduct == "ps4") "console PS4" else "celular Android"
                 Text(
-                    "Desvincular o dispositivo atual (${target.deviceId.ifBlank { "N/D" }}) e a chave de hardware (Keystore) da licença ${target.key}? O cliente poderá ativar em um novo celular.",
+                    "Desvincular o dispositivo atual (${target.deviceId.ifBlank { "N/D" }}) da licença ${target.key}? O cliente poderá ativar em um novo $targetDeviceType.",
                     color = TextMuted,
                     fontSize = 13.sp
                 )
@@ -489,6 +494,54 @@ fun AdminScreen(
                                 fontWeight = FontWeight.Bold
                             )
 
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val ps4Selected = selectedProduct == "ps4"
+                                Button(
+                                    onClick = { selectedProduct = "ps4" },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("select_product_ps4_button"),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (ps4Selected) Color(0xFF2563EB) else Color(0xFF161616)
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                ) {
+                                    Text(
+                                        text = "PKG PS4 (PS4-)",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextWhite,
+                                        maxLines = 1
+                                    )
+                                }
+
+                                Button(
+                                    onClick = { selectedProduct = "android" },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("select_product_android_button"),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (!ps4Selected) Color(0xFF10B981) else Color(0xFF161616)
+                                    ),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                ) {
+                                    Text(
+                                        text = "APK ANDROID (GT-)",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (!ps4Selected) Color.Black else TextWhite,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
                             OutlinedTextField(
                                 value = customerNameInput,
                                 onValueChange = { customerNameInput = it },
@@ -552,7 +605,8 @@ fun AdminScreen(
                                                 context = context,
                                                 customerName = customerNameInput,
                                                 whatsapp = whatsappInput,
-                                                orderId = orderIdInput
+                                                orderId = orderIdInput,
+                                                product = selectedProduct
                                             )
                                         }
                                         creatingLicense = false
@@ -575,7 +629,13 @@ fun AdminScreen(
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Text(
-                                    text = if (creatingLicense) "GERANDO..." else "GERAR CHAVE ÚNICA",
+                                    text = if (creatingLicense) {
+                                        "GERANDO..."
+                                    } else if (selectedProduct == "ps4") {
+                                        "GERAR CHAVE PKG PS4 (PS4-)"
+                                    } else {
+                                        "GERAR CHAVE APK ANDROID (GT-)"
+                                    },
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                     color = TextWhite
@@ -634,6 +694,74 @@ fun AdminScreen(
                                             Text("WHATSAPP", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = CardBlack),
+                        border = BorderStroke(1.dp, BorderDark),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "RESETAR MODO TESTE PS4 (5 DOWNLOADS)",
+                                color = TextWhite,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = trialDeviceInput,
+                                    onValueChange = { trialDeviceInput = it },
+                                    label = { Text("Device ID do PS4", fontSize = 12.sp) },
+                                    placeholder = { Text("ps4-...", fontSize = 12.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("ps4_trial_device_input"),
+                                    colors = gtStoreTextFieldColors()
+                                )
+                                Button(
+                                    onClick = {
+                                        if (!workerConfigured) {
+                                            showCredentialsDialog = true
+                                            return@Button
+                                        }
+                                        resettingTrial = true
+                                        scope.launch {
+                                            val (ok, msg) = withContext(Dispatchers.IO) {
+                                                WorkerAdminClient.resetPs4Trial(context, trialDeviceInput)
+                                            }
+                                            resettingTrial = false
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                            if (ok) trialDeviceInput = ""
+                                        }
+                                    },
+                                    enabled = !resettingTrial && trialDeviceInput.isNotBlank(),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("reset_ps4_trial_button"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (resettingTrial) "..." else "RESETAR",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextWhite
+                                    )
                                 }
                             }
                         }
@@ -832,18 +960,35 @@ private fun LicenseItemCard(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Surface(
-                    color = badgeBg,
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, badgeBorder)
-                ) {
-                    Text(
-                        text = license.statusLabel,
-                        color = badgeText,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val isPs4 = license.resolvedProduct == "ps4"
+                    Surface(
+                        color = if (isPs4) Color(0xFF0F1D3A) else Color(0xFF0B291E),
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, if (isPs4) Color(0xFF2563EB) else Color(0xFF10B981))
+                    ) {
+                        Text(
+                            text = license.productLabel,
+                            color = if (isPs4) Color(0xFF60A5FA) else Color(0xFF34D399),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Surface(
+                        color = badgeBg,
+                        shape = RoundedCornerShape(6.dp),
+                        border = BorderStroke(1.dp, badgeBorder)
+                    ) {
+                        Text(
+                            text = license.statusLabel,
+                            color = badgeText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
@@ -1174,17 +1319,23 @@ private fun copyToClipboard(context: Context, label: String, text: String) {
 }
 
 private fun shareLicenseViaWhatsApp(context: Context, license: LicenseRecord) {
+    val isPs4 = license.resolvedProduct == "ps4"
     val msg = buildString {
         append("Olá")
         if (license.customerName.isNotBlank()) {
             append(", *${license.customerName}*")
         }
-        append("! Sua chave de acesso *GTSTORE* está pronta:\n\n")
+        append("! Sua licença vitalícia *GTSTORE (${license.productLabel})* está pronta:\n\n")
         append("🔑 *Chave:* `${license.key}`\n")
         if (license.orderId.isNotBlank()) {
             append("🧾 *Pedido:* ${license.orderId}\n")
         }
-        append("\n⚠️ Essa chave é pessoal e vinculada a 1 dispositivo.")
+        append("\n")
+        if (isPs4) {
+            append("🎮 *Como ativar:* Abra a GtStore no seu PS4 -> Licença Vitalícia -> digite esta chave (vinculada exclusivamente a 1 console PS4).")
+        } else {
+            append("📱 *Como ativar:* Abra o app GtStore Android -> Ativar Licença -> cole esta chave (vinculada a 1 aparelho Android).")
+        }
     }
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

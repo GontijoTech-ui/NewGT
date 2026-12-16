@@ -26,6 +26,9 @@ export async function onRequestGet({ request, env }) {
       return jsonResponse({
         status: "PAGO",
         orderNsu,
+        itemId: pedido.itemId || pedido.liberacao.itemId,
+        product: pedido.product || pedido.liberacao.product,
+        planTitle: pedido.planTitle || pedido.liberacao.planTitle,
         customerName: pedido.customerName,
         amountCents: pedido.amountCents,
         liberacao: pedido.liberacao
@@ -45,7 +48,7 @@ export async function onRequestGet({ request, env }) {
         slug
       });
 
-      const expectedAmount = Number(pedido.amountCents || 0);
+      const expectedAmount = Number(pedido.amountCents || pedido.priceCents || 0);
       const amountValid = !check.paidAmount || !expectedAmount || check.paidAmount >= expectedAmount;
 
       if (check.ok && check.paid && amountValid) {
@@ -70,6 +73,9 @@ export async function onRequestGet({ request, env }) {
         return jsonResponse({
           status: "PAGO",
           orderNsu,
+          itemId: pedido.itemId || liberacao.itemId,
+          product: pedido.product || liberacao.product,
+          planTitle: pedido.planTitle || liberacao.planTitle,
           customerName: pedido.customerName,
           amountCents: pedido.amountCents,
           liberacao
@@ -80,6 +86,9 @@ export async function onRequestGet({ request, env }) {
     return jsonResponse({
       status: "PENDENTE",
       orderNsu,
+      itemId: pedido.itemId,
+      product: pedido.product,
+      planTitle: pedido.planTitle,
       customerName: pedido.customerName,
       amountCents: pedido.amountCents,
       createdAt: pedido.createdAt

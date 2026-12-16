@@ -1,7 +1,8 @@
 import {
   createInfinitePayLink,
-  getProductConfig,
+  getProductById,
   jsonResponse,
+  normalizeCustomerEmail,
   normalizeCustomerName,
   normalizeWhatsapp,
   resolvePublicOrigin
@@ -11,7 +12,7 @@ export async function onRequestPost({ request, env }) {
   try {
     if (!env?.PIX_KV) {
       return jsonResponse(
-        { error: "Armazenamento PIX_KV não vinculado no Cloudflare Pages." },
+        { error: "Armazenamento PIX_KV não vinculado no Cloudflare." },
         500
       );
     }
@@ -23,10 +24,13 @@ export async function onRequestPost({ request, env }) {
       return jsonResponse({ error: "Corpo JSON inválido." }, 400);
     }
 
-    const cfg = getProductConfig(env);
-    const requestedItem = String(body?.itemId || cfg.itemId).trim();
-    if (requestedItem !== cfg.itemId) {
-      return jsonResponse({ error: "Produto inválido." }, 400);
+    const requestedItemId = String(body?.itemId || "").trim();
+    const prod = getProductById(env, requestedItemId);
+    if (!prod) {
+      return jsonResponse(
+        { error: "Plano inválido. Escolha PKG PS4 (gtstore_ps4_pkg) ou APK Android (gtstore_cliente_apk)." },
+        400
+      );
     }
 
     const customerName = normalizeCustomerName(body?.customerName);
@@ -45,6 +49,15 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
+    const rawEmail = String(body?.customerEmail || body?.email || "").trim();
+    const customerEmail = normalizeCustomerEmail(rawEmail);
+    if (rawEmail && !customerEmail) {
+      return jsonResponse(
+        { error: "Informe um e-mail válido ou deixe o campo em branco." },
+        400
+      );
+    }
+
     const orderNsu = crypto.randomUUID();
     const origin = resolvePublicOrigin(request, env);
     const redirectUrl = `${origin}/retorno.html?order_nsu=${encodeURIComponent(orderNsu)}`;
@@ -52,18 +65,22 @@ export async function onRequestPost({ request, env }) {
 
     const checkoutUrl = await createInfinitePayLink(env, {
       orderNsu,
-      amountCents: cfg.priceCents,
+      amountCents: prod.priceCents,
       redirectUrl,
       webhookUrl,
-      description: `GTStore Cliente APK - Licenca Vitalicia (${customerName})`
+      description: `${prod.title} (${customerName})`
     });
 
     const pedido = {
       orderNsu,
       status: "PENDENTE",
-      itemId: cfg.itemId,
-      amountCents: cfg.priceCents,
+      itemId: prod.itemId,
+      product: prod.product,
+      planTitle: prod.title,
+      priceCents: prod.priceCents,
+      amountCents: prod.priceCents,
       customerName,
+      customerEmail,
       whatsapp,
       checkoutUrl,
       createdAt: Date.now()
@@ -76,8 +93,11 @@ export async function onRequestPost({ request, env }) {
     return jsonResponse({
       orderNsu,
       checkoutUrl,
-      amountCents: cfg.priceCents,
-      priceFormatted: cfg.priceFormatted
+      itemId: prod.itemId,
+      product: prod.product,
+      planTitle: prod.title,
+      amountCents: prod.priceCents,
+      priceFormatted: prod.priceFormatted
     });
   } catch (error) {
     return jsonResponse(
