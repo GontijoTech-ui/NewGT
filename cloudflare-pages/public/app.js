@@ -126,11 +126,6 @@
     const manualLink = document.getElementById("checkout-manual-link");
     const statusLink = document.getElementById("checkout-status-link");
 
-    const resumeBanner = document.getElementById("resume-order-banner");
-    const resumeOrderId = document.getElementById("resume-order-id");
-    const resumeOrderLink = document.getElementById("resume-order-link");
-    const clearSavedOrderBtn = document.getElementById("btn-clear-saved-order");
-
     let currentItemId = "gtstore_ps4_pkg";
 
     function updatePayButtonLabel(prod) {
@@ -187,21 +182,6 @@
           plansSection.scrollIntoView({ behavior: "smooth", block: "start" });
         }
       }
-    }
-
-    const savedOrder = localStorage.getItem(STORAGE_ORDER_KEY);
-    if (savedOrder && resumeBanner && resumeOrderId && resumeOrderLink) {
-      resumeOrderId.textContent = savedOrder;
-      resumeOrderLink.href = `/retorno.html?order_nsu=${encodeURIComponent(savedOrder)}`;
-      resumeBanner.classList.remove("hidden");
-      openPlansStep(false);
-    }
-
-    if (clearSavedOrderBtn && resumeBanner) {
-      clearSavedOrderBtn.addEventListener("click", () => {
-        localStorage.removeItem(STORAGE_ORDER_KEY);
-        resumeBanner.classList.add("hidden");
-      });
     }
 
     if (heroCtaBtn) {
