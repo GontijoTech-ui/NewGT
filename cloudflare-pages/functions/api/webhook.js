@@ -3,6 +3,7 @@ import {
   jsonResponse,
   provisionGtStoreLicense,
   sanitizeHttpsUrl,
+  upsertCustomerAccountFromPurchase,
   verifyInfinitePayPayment
 } from "../lib/gtstore.js";
 
@@ -37,6 +38,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     if (pedido.status === "PAGO" && pedido.liberacao?.licenseKey) {
+      await upsertCustomerAccountFromPurchase(env, pedido, pedido.liberacao).catch(() => {});
       return jsonResponse({ received: true, alreadyProcessed: true });
     }
 
@@ -77,9 +79,12 @@ export async function onRequestPost({ request, env }) {
       liberacao
     };
 
-    await env.PIX_KV.put(orderNsu, JSON.stringify(updatedOrder), {
-      expirationTtl: 86400
-    });
+    await Promise.all([
+      env.PIX_KV.put(orderNsu, JSON.stringify(updatedOrder), {
+        expirationTtl: 86400
+      }),
+      upsertCustomerAccountFromPurchase(env, updatedOrder, liberacao)
+    ]);
 
     return jsonResponse({ received: true });
   } catch (error) {

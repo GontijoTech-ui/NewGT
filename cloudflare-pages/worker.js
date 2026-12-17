@@ -2,6 +2,8 @@ import { onRequestGet as handleConfigGet } from "./functions/api/config.js";
 import { onRequestPost as handleCriarPixPost } from "./functions/api/criar-pix.js";
 import { onRequestPost as handleWebhookPost } from "./functions/api/webhook.js";
 import { onRequestGet as handleStatusGet } from "./functions/api/status.js";
+import { onRequestPost as handleUsuarioLoginPost } from "./functions/api/usuario/login.js";
+import { onRequestGet as handleUsuarioChavesGet } from "./functions/api/usuario/chaves.js";
 import { jsonResponse } from "./functions/lib/gtstore.js";
 
 export default {
@@ -36,6 +38,20 @@ export default {
         return jsonResponse({ error: "Method Not Allowed" }, 405);
       }
       return handleStatusGet({ request, env, ctx });
+    }
+
+    if (path === "/api/usuario/login") {
+      if (method !== "POST") {
+        return jsonResponse({ error: "Method Not Allowed" }, 405);
+      }
+      return handleUsuarioLoginPost({ request, env, ctx });
+    }
+
+    if (path === "/api/usuario/chaves") {
+      if (method !== "GET") {
+        return jsonResponse({ error: "Method Not Allowed" }, 405);
+      }
+      return handleUsuarioChavesGet({ request, env, ctx });
     }
 
     if (path.startsWith("/api/")) {

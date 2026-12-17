@@ -458,8 +458,13 @@
           : "Abra o app GtStore Android -> Ativar Licença -> cole esta chave.";
       }
 
-      if (!isPs4 && isSafeHttpsUrl(lib.apkDownloadUrl)) {
-        downloadBtn.href = lib.apkDownloadUrl;
+      const targetDownloadUrl = isPs4
+        ? (lib.pkgDownloadUrl || lib.downloadUrl || "")
+        : (lib.apkDownloadUrl || lib.downloadUrl || "");
+
+      if (isSafeHttpsUrl(targetDownloadUrl)) {
+        downloadBtn.href = targetDownloadUrl;
+        downloadBtn.textContent = isPs4 ? "Baixar PKG PS4" : "Baixar Cliente APK";
         downloadBtn.classList.remove("hidden");
         paidActionsRow?.classList.remove("single-action");
       } else {
@@ -563,11 +568,384 @@
     startPolling();
   }
 
+  // ========================================================
+  // ABA USUÁRIO (LOGIN POR TELEFONE + CHAVES E DOWNLOADS)
+  // ========================================================
+  function formatDisplayDate(ts) {
+    const n = Number(ts || 0);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    try {
+      return new Date(n).toLocaleDateString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric"
+      });
+    } catch {
+      return "";
+    }
+  }
+
+  function formatDisplayPhone(digits) {
+    const clean = String(digits || "").replace(/\D/g, "");
+    if (clean.length === 13 && clean.startsWith("55")) {
+      return `+55 (${clean.slice(2, 4)}) ${clean.slice(4, 9)}-${clean.slice(9)}`;
+    }
+    if (clean.length === 12 && clean.startsWith("55")) {
+      return `+55 (${clean.slice(2, 4)}) ${clean.slice(4, 8)}-${clean.slice(8)}`;
+    }
+    return formatWhatsappInput(clean);
+  }
+
+  function initUserTab() {
+    const tabLojaBtn = document.getElementById("tab-btn-loja");
+    const tabUsuarioBtn = document.getElementById("tab-btn-usuario");
+    const viewLoja = document.getElementById("view-loja");
+    const viewUsuario = document.getElementById("aba-usuario");
+    if (!tabLojaBtn || !tabUsuarioBtn || !viewLoja || !viewUsuario) return;
+
+    const loginPanel = document.getElementById("user-login-panel");
+    const dashboardPanel = document.getElementById("user-dashboard-panel");
+    const loginForm = document.getElementById("user-login-form");
+    const phoneInput = document.getElementById("user-login-phone");
+    const passInput = document.getElementById("user-login-password");
+    const togglePassBtn = document.getElementById("btn-toggle-user-pass");
+    const loginBtn = document.getElementById("btn-user-login");
+    const loginErrorEl = document.getElementById("user-login-error");
+
+    const welcomeNameEl = document.getElementById("user-welcome-name");
+    const welcomePhoneEl = document.getElementById("user-welcome-phone");
+    const refreshBtn = document.getElementById("btn-refresh-keys");
+    const logoutBtn = document.getElementById("btn-user-logout");
+    const feedbackEl = document.getElementById("user-dashboard-feedback");
+    const dashErrorEl = document.getElementById("user-dashboard-error");
+    const keysListEl = document.getElementById("user-keys-list");
+    const keysEmptyEl = document.getElementById("user-keys-empty");
+    const emptyGoStoreBtn = document.getElementById("btn-empty-go-store");
+
+    // Token de sessão mantido exclusivamente em memória JS (nunca salvo em localStorage/sessionStorage)
+    let userSessionToken = "";
+    let feedbackTimer = null;
+
+    function switchTab(tabName) {
+      const isUser = tabName === "usuario";
+      viewLoja.classList.toggle("hidden", isUser);
+      viewUsuario.classList.toggle("hidden", !isUser);
+
+      tabLojaBtn.classList.toggle("active", !isUser);
+      tabLojaBtn.setAttribute("aria-selected", !isUser ? "true" : "false");
+      tabUsuarioBtn.classList.toggle("active", isUser);
+      tabUsuarioBtn.setAttribute("aria-selected", isUser ? "true" : "false");
+
+      try {
+        const nextUrl = new URL(window.location.href);
+        if (isUser) {
+          nextUrl.searchParams.set("aba", "usuario");
+        } else {
+          nextUrl.searchParams.delete("aba");
+        }
+        window.history.replaceState({}, "", nextUrl.toString());
+      } catch {
+        // ignora ambientes sem history API
+      }
+
+      if (isUser) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+
+    tabLojaBtn.addEventListener("click", () => switchTab("loja"));
+    tabUsuarioBtn.addEventListener("click", () => switchTab("usuario"));
+    emptyGoStoreBtn?.addEventListener("click", () => switchTab("loja"));
+
+    const initialParams = new URLSearchParams(window.location.search);
+    if (
+      initialParams.get("aba") === "usuario" ||
+      window.location.hash === "#usuario" ||
+      window.location.hash === "#aba-usuario"
+    ) {
+      switchTab("usuario");
+    }
+
+    if (phoneInput) {
+      phoneInput.addEventListener("input", () => {
+        phoneInput.value = formatWhatsappInput(phoneInput.value);
+      });
+    }
+
+    if (togglePassBtn && passInput) {
+      togglePassBtn.addEventListener("click", () => {
+        const showing = passInput.type === "text";
+        passInput.type = showing ? "password" : "text";
+        togglePassBtn.textContent = showing ? "Mostrar" : "Ocultar";
+      });
+    }
+
+    function showLoginError(msg) {
+      if (!loginErrorEl) return;
+      loginErrorEl.textContent = msg;
+      loginErrorEl.classList.remove("hidden");
+    }
+
+    function clearLoginError() {
+      if (!loginErrorEl) return;
+      loginErrorEl.textContent = "";
+      loginErrorEl.classList.add("hidden");
+    }
+
+    function showDashboardFeedback(msg) {
+      if (!feedbackEl) return;
+      feedbackEl.textContent = msg;
+      feedbackEl.classList.remove("hidden");
+      if (feedbackTimer) clearTimeout(feedbackTimer);
+      feedbackTimer = setTimeout(() => {
+        feedbackEl.classList.add("hidden");
+      }, 3500);
+    }
+
+    function clearDashboardError() {
+      if (!dashErrorEl) return;
+      dashErrorEl.textContent = "";
+      dashErrorEl.classList.add("hidden");
+    }
+
+    function showDashboardError(msg) {
+      if (!dashErrorEl) return;
+      dashErrorEl.textContent = msg;
+      dashErrorEl.classList.remove("hidden");
+    }
+
+    function clearSessionToLogin() {
+      userSessionToken = "";
+      if (keysListEl) keysListEl.replaceChildren();
+      keysEmptyEl?.classList.add("hidden");
+      clearDashboardError();
+      dashboardPanel?.classList.add("hidden");
+      loginPanel?.classList.remove("hidden");
+      if (passInput) passInput.value = "";
+    }
+
+    function renderLicenseCard(lic) {
+      const isPs4 = lic.product === "ps4";
+
+      const card = document.createElement("article");
+      card.className = "user-key-card";
+
+      const topGroup = document.createElement("div");
+      topGroup.style.display = "grid";
+      topGroup.style.gap = "12px";
+
+      const header = document.createElement("div");
+      header.className = "user-key-header";
+
+      const prodPill = document.createElement("span");
+      prodPill.className = isPs4 ? "pill pill-cobalt" : "pill pill-emerald";
+      prodPill.textContent = isPs4 ? "PKG PS4 · Vitalício" : "APK Android · Vitalício";
+
+      const statusPill = document.createElement("span");
+      statusPill.className = lic.active ? "pill pill-emerald" : "pill pill-danger";
+      statusPill.textContent = lic.statusLabel || (lic.active ? "Ativa" : "Revogada");
+
+      header.append(prodPill, statusPill);
+
+      const title = document.createElement("h3");
+      title.className = "user-key-title";
+      title.textContent = lic.planTitle || (isPs4 ? "PKG PS4 — Licença Vitalícia" : "APK Android — Licença Vitalícia");
+
+      const codeBox = document.createElement("div");
+      codeBox.className = "user-key-code-box";
+      codeBox.textContent = lic.licenseKey;
+
+      const meta = document.createElement("div");
+      meta.className = "user-key-meta";
+      if (lic.orderId) {
+        const orderRow = document.createElement("div");
+        orderRow.textContent = `Pedido: ${lic.orderId}`;
+        meta.appendChild(orderRow);
+      }
+      const createdLabel = formatDisplayDate(lic.createdAt);
+      if (createdLabel) {
+        const dateRow = document.createElement("div");
+        dateRow.textContent = `Emitida em: ${createdLabel}`;
+        meta.appendChild(dateRow);
+      }
+
+      const instruction = document.createElement("p");
+      instruction.className = "user-key-instruction";
+      instruction.textContent = isPs4
+        ? "No PS4: abra a GtStore -> Licença Vitalícia -> digite esta chave."
+        : "No Android: instale o APK GtStore -> Ativar Licença -> cole esta chave.";
+
+      topGroup.append(header, title, codeBox);
+      if (meta.childNodes.length > 0) topGroup.appendChild(meta);
+      topGroup.appendChild(instruction);
+
+      const actions = document.createElement("div");
+      actions.className = "action-row";
+
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn btn-emerald";
+      copyBtn.textContent = "Copiar chave";
+      copyBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(lic.licenseKey);
+          showDashboardFeedback(`Chave ${lic.licenseKey} copiada!`);
+        } catch {
+          showDashboardFeedback("Selecione o código no cartão e copie manualmente.");
+        }
+      });
+      actions.appendChild(copyBtn);
+
+      if (isSafeHttpsUrl(lic.downloadUrl)) {
+        const dlLink = document.createElement("a");
+        dlLink.href = lic.downloadUrl;
+        dlLink.target = "_blank";
+        dlLink.rel = "noopener noreferrer";
+        dlLink.className = "btn btn-cobalt";
+        dlLink.textContent = lic.downloadLabel || (isPs4 ? "Baixar PKG PS4" : "Baixar APK Android");
+        actions.appendChild(dlLink);
+      } else {
+        actions.classList.add("single-action");
+      }
+
+      card.append(topGroup, actions);
+      return card;
+    }
+
+    function renderDashboard(data) {
+      const user = data?.user || {};
+      const licenses = Array.isArray(data?.licenses) ? data.licenses : [];
+
+      if (welcomeNameEl) {
+        welcomeNameEl.textContent = user.customerName
+          ? `Olá, ${user.customerName}`
+          : "Suas licenças GtStore";
+      }
+      if (welcomePhoneEl) {
+        welcomePhoneEl.textContent = user.phone
+          ? `Telefone cadastrado: ${formatDisplayPhone(user.phone)} · ${licenses.length} licença(s)`
+          : `${licenses.length} licença(s)`;
+      }
+
+      if (keysListEl) {
+        keysListEl.replaceChildren();
+        licenses.forEach((lic) => {
+          keysListEl.appendChild(renderLicenseCard(lic));
+        });
+      }
+
+      if (keysEmptyEl) {
+        keysEmptyEl.classList.toggle("hidden", licenses.length > 0);
+      }
+
+      loginPanel?.classList.add("hidden");
+      dashboardPanel?.classList.remove("hidden");
+    }
+
+    async function refreshKeys() {
+      if (!userSessionToken) {
+        clearSessionToLogin();
+        return;
+      }
+      clearDashboardError();
+      if (refreshBtn) {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = "Atualizando...";
+      }
+      try {
+        const resp = await fetch("/api/usuario/chaves", {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${userSessionToken}`
+          },
+          cache: "no-store"
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.status === 401) {
+          clearSessionToLogin();
+          showLoginError(data?.error || "Sua sessão expirou. Faça login novamente.");
+          return;
+        }
+        if (!resp.ok) {
+          throw new Error(data?.error || `Falha ao carregar chaves (HTTP ${resp.status}).`);
+        }
+        renderDashboard(data);
+        showDashboardFeedback("Lista de chaves atualizada!");
+      } catch (err) {
+        showDashboardError(err?.message || "Erro ao consultar suas chaves.");
+      } finally {
+        if (refreshBtn) {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = "Atualizar chaves";
+        }
+      }
+    }
+
+    refreshBtn?.addEventListener("click", refreshKeys);
+    logoutBtn?.addEventListener("click", clearSessionToLogin);
+
+    loginForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      clearLoginError();
+
+      const rawPhone = String(phoneInput?.value || "").trim();
+      const rawPassword = String(passInput?.value || "").trim();
+      const phoneDigits = rawPhone.replace(/\D/g, "");
+
+      if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+        showLoginError("Informe um telefone válido com DDD no login.");
+        phoneInput?.focus();
+        return;
+      }
+      if (!rawPassword) {
+        showLoginError("Digite sua senha (o telefone cadastrado na compra).");
+        passInput?.focus();
+        return;
+      }
+
+      if (loginBtn) {
+        loginBtn.disabled = true;
+        loginBtn.textContent = "Validando acesso...";
+      }
+
+      try {
+        const resp = await fetch("/api/usuario/login", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json"
+          },
+          body: JSON.stringify({
+            telefone: rawPhone,
+            senha: rawPassword
+          })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data?.token) {
+          throw new Error(data?.error || `Não foi possível entrar (HTTP ${resp.status}).`);
+        }
+
+        userSessionToken = data.token;
+        if (passInput) passInput.value = "";
+        renderDashboard(data);
+      } catch (err) {
+        showLoginError(err?.message || "Erro de comunicação ao tentar entrar.");
+      } finally {
+        if (loginBtn) {
+          loginBtn.disabled = false;
+          loginBtn.textContent = "Entrar e ver minhas chaves";
+        }
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", async () => {
     const publicCfg = await loadPublicConfig();
     const products = mergeProducts(publicCfg);
     applyPublicConfigToDom(publicCfg, products);
     initLandingPage(products);
+    initUserTab();
     initReturnPage(publicCfg);
   });
 })();

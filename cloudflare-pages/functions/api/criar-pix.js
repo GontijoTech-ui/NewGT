@@ -1,11 +1,13 @@
 import {
   createInfinitePayLink,
   getProductById,
+  getUserKvKey,
   jsonResponse,
   normalizeCustomerEmail,
   normalizeCustomerName,
   normalizeWhatsapp,
-  resolvePublicOrigin
+  resolvePublicOrigin,
+  upsertCustomerAccountFromPurchase
 } from "../lib/gtstore.js";
 
 export async function onRequestPost({ request, env }) {
@@ -89,6 +91,12 @@ export async function onRequestPost({ request, env }) {
     await env.PIX_KV.put(orderNsu, JSON.stringify(pedido), {
       expirationTtl: 7200
     });
+
+    // Cadastra conta do cliente na hora da compra (login = telefone, senha = telefone) sem sobrescrever contas já existentes
+    const existingUser = await env.PIX_KV.get(getUserKvKey(whatsapp), "json").catch(() => null);
+    if (!existingUser) {
+      await upsertCustomerAccountFromPurchase(env, pedido).catch(() => {});
+    }
 
     return jsonResponse({
       orderNsu,

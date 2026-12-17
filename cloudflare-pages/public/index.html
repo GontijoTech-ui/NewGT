@@ -22,14 +22,39 @@
         </span>
       </a>
 
-      <nav class="nav-links" aria-label="Navegação">
-        <a href="#topo">Diferenciais</a>
-        <a id="nav-support-link" href="#etapa-planos" class="hidden">Suporte</a>
-      </nav>
+      <div class="topbar-right">
+        <div class="topbar-tabs" role="tablist" aria-label="Seções da loja">
+          <button
+            type="button"
+            id="tab-btn-loja"
+            class="tab-btn active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="view-loja"
+          >
+            Loja
+          </button>
+          <button
+            type="button"
+            id="tab-btn-usuario"
+            class="tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="aba-usuario"
+          >
+            Usuário
+          </button>
+        </div>
+
+        <nav class="nav-links" aria-label="Navegação">
+          <a id="nav-support-link" href="#etapa-planos" class="hidden">Suporte</a>
+        </nav>
+      </div>
     </div>
   </header>
 
   <main>
+    <div id="view-loja" role="tabpanel" aria-labelledby="tab-btn-loja">
     <section id="topo" class="hero">
       <div class="container">
         <div class="hero-shell">
@@ -241,7 +266,7 @@
                 maxlength="20"
                 required
               >
-              <span class="field-hint">Usado para vincular seu pedido e atendimento no suporte.</span>
+              <span class="field-hint">Este telefone será seu login e senha na aba Usuário para acessar suas chaves quando quiser.</span>
             </div>
 
             <div class="field-group">
@@ -271,6 +296,114 @@
               </div>
             </div>
           </form>
+        </div>
+      </div>
+    </section>
+    </div>
+
+    <!-- Aba Usuário (Área do Cliente) -->
+    <section id="aba-usuario" class="section hidden" role="tabpanel" aria-labelledby="tab-btn-usuario">
+      <div class="container">
+        <!-- Login do Cliente -->
+        <div id="user-login-panel" class="user-login-card">
+          <div style="margin-bottom: 16px;">
+            <span class="pill pill-cobalt">
+              <span class="led-dot"></span>
+              Área do Usuário
+            </span>
+          </div>
+
+          <h2 class="section-title">Acesse suas chaves e downloads</h2>
+          <p class="section-subtitle" style="margin-bottom: 22px;">
+            Entre usando o telefone com DDD cadastrado na hora da compra como <strong>login</strong> e <strong>senha</strong>.
+          </p>
+
+          <form id="user-login-form" class="form-grid" novalidate>
+            <div class="field-group">
+              <label for="user-login-phone">Login (Telefone com DDD)</label>
+              <input
+                type="tel"
+                id="user-login-phone"
+                name="telefone"
+                class="input-control"
+                placeholder="Ex.: (31) 99999-9999"
+                autocomplete="username"
+                inputmode="tel"
+                maxlength="20"
+                required
+              >
+            </div>
+
+            <div class="field-group">
+              <label for="user-login-password">Senha (seu telefone com DDD)</label>
+              <div class="password-wrap">
+                <input
+                  type="password"
+                  id="user-login-password"
+                  name="senha"
+                  class="input-control"
+                  placeholder="Digite o mesmo telefone da compra"
+                  autocomplete="current-password"
+                  inputmode="tel"
+                  maxlength="24"
+                  required
+                >
+                <button
+                  type="button"
+                  id="btn-toggle-user-pass"
+                  class="btn-toggle-pass"
+                  aria-label="Mostrar ou ocultar senha"
+                >
+                  Mostrar
+                </button>
+              </div>
+              <span class="field-hint">Use o mesmo número de WhatsApp informado ao realizar o pedido.</span>
+            </div>
+
+            <div id="user-login-error" class="alert-box alert-error hidden" role="alert"></div>
+
+            <button type="submit" id="btn-user-login" class="btn btn-cobalt btn-full">
+              Entrar e ver minhas chaves
+            </button>
+          </form>
+        </div>
+
+        <!-- Painel Autenticado do Cliente -->
+        <div id="user-dashboard-panel" class="user-dashboard-card hidden">
+          <div class="user-dashboard-header">
+            <div>
+              <span class="pill pill-emerald" style="margin-bottom: 10px;">
+                <span class="led-dot"></span>
+                Sessão Ativa
+              </span>
+              <h2 id="user-welcome-name" class="section-title">Suas licenças GtStore</h2>
+              <p id="user-welcome-phone" class="section-subtitle"></p>
+            </div>
+
+            <div class="user-dashboard-actions">
+              <button type="button" id="btn-refresh-keys" class="btn btn-outline">
+                Atualizar chaves
+              </button>
+              <button type="button" id="btn-user-logout" class="btn btn-outline">
+                Sair
+              </button>
+            </div>
+          </div>
+
+          <div id="user-dashboard-feedback" class="alert-box alert-success hidden" style="margin-bottom: 16px;"></div>
+          <div id="user-dashboard-error" class="alert-box alert-error hidden" style="margin-bottom: 16px;" role="alert"></div>
+
+          <div id="user-keys-list" class="user-keys-grid"></div>
+
+          <div id="user-keys-empty" class="alert-box alert-info hidden">
+            <strong>Nenhuma chave confirmada encontrada para este telefone ainda.</strong>
+            <p style="margin: 8px 0 12px; color: var(--text-muted);">
+              Se você acabou de gerar um Pix, aguarde a confirmação do pagamento e clique em "Atualizar chaves".
+            </p>
+            <button type="button" id="btn-empty-go-store" class="btn btn-cobalt">
+              Ir para a Loja
+            </button>
+          </div>
         </div>
       </div>
     </section>

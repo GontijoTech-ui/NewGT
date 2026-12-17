@@ -18,7 +18,8 @@ export const PRODUCTS = {
 };
 
 export const DEFAULT_WORKER_URL = "https://api.gontijotech.com.br";
-export const DEFAULT_APK_URL = "https://drive.google.com/file/d/1tgDN_nZfXSWsqyCcBd-CY6ZtqECHah_O/view?usp=drivesdk";
+export const DEFAULT_APK_URL = "https://drive.google.com/file/d/1i79FTBG62YBaKGiF5PtoqZf2pQVwADFU/view?usp=drivesdk";
+export const DEFAULT_PKG_URL = "https://drive.google.com/file/d/1s_oMQZaJf6pMiKl9_cF2Lte4DLw5sMrd/view?usp=drivesdk";
 
 const INFINITEPAY_CHECKOUT_URL = "https://api.infinitepay.io/invoices/public/checkout/links";
 const INFINITEPAY_CHECK_URL = "https://api.infinitepay.io/invoices/public/checkout/payment_check";
@@ -91,6 +92,7 @@ export function getProductConfig(env) {
   const catalog = getCatalogProducts(env);
   const workerUrl = sanitizeHttpsUrl(env?.GTSTORE_WORKER_URL, DEFAULT_WORKER_URL);
   const apkDownloadUrl = sanitizeHttpsUrl(env?.APK_DOWNLOAD_URL, DEFAULT_APK_URL);
+  const pkgDownloadUrl = sanitizeHttpsUrl(env?.PKG_DOWNLOAD_URL, DEFAULT_PKG_URL);
   const supportWhatsapp = String(env?.SUPPORT_WHATSAPP || "").replace(/\D/g, "").slice(0, 15);
   const publicBaseUrl = sanitizeHttpsUrl(env?.PUBLIC_BASE_URL, "");
 
@@ -98,6 +100,7 @@ export function getProductConfig(env) {
     products: catalog,
     workerUrl,
     apkDownloadUrl,
+    pkgDownloadUrl,
     supportWhatsapp,
     publicBaseUrl
   };
@@ -382,6 +385,8 @@ export async function provisionGtStoreLicense(env, pedido, { transactionNsu = ""
     amountCents: pedido.amountCents || prod.priceCents,
     priceFormatted: formatBrlFromCents(pedido.amountCents || prod.priceCents),
     apkDownloadUrl: prod.product === "android" ? cfg.apkDownloadUrl : "",
+    pkgDownloadUrl: prod.product === "ps4" ? cfg.pkgDownloadUrl : "",
+    downloadUrl: prod.product === "ps4" ? cfg.pkgDownloadUrl : cfg.apkDownloadUrl,
     supportWhatsapp: cfg.supportWhatsapp,
     receiptUrl: receiptUrl || "",
     issuedAt: Date.now()
@@ -441,3 +446,323 @@ export async function provisionGtStoreLicense(env, pedido, { transactionNsu = ""
   const confirmedKey = extractLicenseKeyFromObject(target) || licenseKey;
   return buildResult(confirmedKey);
 }
+
+// ============================================================================
+// ÁREA DO USUÁRIO — AUTENTICAÇÃO POR TELEFONE + SESSÃO HMAC + CONSULTA DE CHAVES
+// ============================================================================
+
+const USER_SESSION_TTL_SEC = 60 * 60 * 2; // 2 horas
+const PBKDF2_ITERATIONS = 100000;
+
+function b64urlEncodeBytes(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function b64urlDecodeBytes(str) {
+  const clean = String(str || "");
+  const pad = clean.length % 4 === 0 ? "" : "=".repeat(4 - (clean.length % 4));
+  const bin = atob(clean.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function safeEqualStrings(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const enc = new TextEncoder();
+  const ba = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ba.length !== bb.length || ba.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < ba.length; i++) diff |= ba[i] ^ bb[i];
+  return diff === 0;
+}
+
+async function derivePasswordHash(passwordPlain, saltB64) {
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(String(passwordPlain)),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const saltBytes = b64urlDecodeBytes(saltB64);
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      hash: "SHA-256",
+      salt: saltBytes,
+      iterations: PBKDF2_ITERATIONS
+    },
+    keyMaterial,
+    256
+  );
+  return b64urlEncodeBytes(new Uint8Array(bits));
+}
+
+export async function createPasswordDigest(passwordPlain) {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const saltB64 = b64urlEncodeBytes(salt);
+  const hashB64 = await derivePasswordHash(passwordPlain, saltB64);
+  return { salt: saltB64, hash: hashB64 };
+}
+
+export async function verifyPasswordDigest(passwordPlain, saltB64, expectedHashB64) {
+  if (!passwordPlain || !saltB64 || !expectedHashB64) return false;
+  try {
+    const computed = await derivePasswordHash(passwordPlain, saltB64);
+    return safeEqualStrings(computed, expectedHashB64);
+  } catch {
+    return false;
+  }
+}
+
+function getUserSessionSecret(env) {
+  return String(env?.USER_SESSION_SECRET || env?.GTSTORE_ADMIN_KEY || "").trim();
+}
+
+export async function signUserSessionToken(env, { phone, customerName = "" }) {
+  const secret = getUserSessionSecret(env);
+  if (!secret) {
+    throw new Error("Segredo de sessão não configurado no servidor.");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const payload = {
+    kind: "customer",
+    sub: phone,
+    name: normalizeCustomerName(customerName),
+    iat: now,
+    exp: now + USER_SESSION_TTL_SEC
+  };
+  const enc = new TextEncoder();
+  const payloadB64 = b64urlEncodeBytes(enc.encode(JSON.stringify(payload)));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(payloadB64)));
+  return {
+    token: `${payloadB64}.${b64urlEncodeBytes(sig)}`,
+    expiresIn: USER_SESSION_TTL_SEC,
+    expiresAt: payload.exp
+  };
+}
+
+export async function verifyUserSessionToken(env, token) {
+  const secret = getUserSessionSecret(env);
+  if (!secret || !token) return null;
+  const parts = String(token).trim().split(".");
+  if (parts.length !== 2) return null;
+  const [payloadB64, sigB64] = parts;
+  try {
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      enc.encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      b64urlDecodeBytes(sigB64),
+      enc.encode(payloadB64)
+    );
+    if (!valid) return null;
+    const payload = JSON.parse(new TextDecoder().decode(b64urlDecodeBytes(payloadB64)));
+    if (
+      !payload ||
+      payload.kind !== "customer" ||
+      !payload.sub ||
+      typeof payload.exp !== "number" ||
+      Date.now() / 1000 > payload.exp
+    ) {
+      return null;
+    }
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+export function getUserKvKey(normalizedPhone) {
+  return `user:${normalizedPhone}`;
+}
+
+/**
+ * Garante o cadastro do cliente no PIX_KV na hora da compra (login = telefone, senha inicial = telefone com hash PBKDF2).
+ */
+export async function upsertCustomerAccountFromPurchase(env, pedido, liberacao = null) {
+  if (!env?.PIX_KV) return null;
+  const phone = normalizeWhatsapp(pedido?.whatsapp);
+  if (!phone) return null;
+
+  const kvKey = getUserKvKey(phone);
+  const existing = (await env.PIX_KV.get(kvKey, "json").catch(() => null)) || null;
+  const now = Date.now();
+  const customerName = normalizeCustomerName(pedido?.customerName || existing?.customerName || "");
+  const customerEmail = normalizeCustomerEmail(pedido?.customerEmail || existing?.customerEmail || "");
+
+  let passwordSalt = existing?.passwordSalt || "";
+  let passwordHash = existing?.passwordHash || "";
+  if (!passwordSalt || !passwordHash) {
+    const digest = await createPasswordDigest(phone);
+    passwordSalt = digest.salt;
+    passwordHash = digest.hash;
+  }
+
+  const knownLicenses = Array.isArray(existing?.licenses) ? [...existing.licenses] : [];
+  if (liberacao?.licenseKey) {
+    const idx = knownLicenses.findIndex((item) => item?.licenseKey === liberacao.licenseKey);
+    const entry = {
+      licenseKey: liberacao.licenseKey,
+      product: liberacao.product || pedido?.product || "ps4",
+      itemId: liberacao.itemId || pedido?.itemId || "gtstore_ps4_pkg",
+      planTitle: liberacao.planTitle || pedido?.planTitle || "",
+      orderId: liberacao.orderId || pedido?.orderNsu || "",
+      createdAt: liberacao.issuedAt || now
+    };
+    if (idx >= 0) {
+      knownLicenses[idx] = { ...knownLicenses[idx], ...entry };
+    } else {
+      knownLicenses.unshift(entry);
+    }
+  }
+
+  const record = {
+    phone,
+    customerName,
+    customerEmail,
+    passwordSalt,
+    passwordHash,
+    licenses: knownLicenses.slice(0, 50),
+    createdAt: existing?.createdAt || now,
+    updatedAt: now
+  };
+
+  await env.PIX_KV.put(kvKey, JSON.stringify(record));
+  return record;
+}
+
+function extractPhoneCandidatesFromLicense(item) {
+  const candidates = [];
+  const direct = normalizeWhatsapp(item?.whatsapp || item?.phone || item?.telefone);
+  if (direct) candidates.push(direct);
+
+  const note = String(item?.note || "");
+  const waMatch = note.match(/WA:\s*([0-9+\s()-]{10,20})/i);
+  if (waMatch && waMatch[1]) {
+    const fromNote = normalizeWhatsapp(waMatch[1]);
+    if (fromNote && !candidates.includes(fromNote)) {
+      candidates.push(fromNote);
+    }
+  }
+  return candidates;
+}
+
+function resolveLicenseProduct(item, key) {
+  const prod = String(item?.product || "").trim().toLowerCase();
+  if (prod === "ps4" || prod === "android") return prod;
+  const itemId = String(item?.itemId || "").trim().toLowerCase();
+  if (itemId.includes("ps4")) return "ps4";
+  if (itemId.includes("apk") || itemId.includes("android") || itemId.includes("cliente")) return "android";
+  return String(key || "").trim().toUpperCase().startsWith("GT-") ? "android" : "ps4";
+}
+
+/**
+ * Consulta as licenças vinculadas exclusivamente ao telefone autenticado (combinando Worker API + cache KV do cliente).
+ */
+export async function fetchCustomerLicensesByPhone(env, normalizedPhone) {
+  const cfg = getProductConfig(env);
+  const byKey = new Map();
+  let resolvedName = "";
+
+  // 1) Busca fonte oficial no Worker da API (/admin/licenses) filtrando estritamente pelo telefone do usuário
+  try {
+    const headers = await buildWorkerAdminHeaders(env);
+    const resp = await fetch(`${cfg.workerUrl}/admin/licenses`, {
+      method: "GET",
+      headers
+    });
+    if (resp.ok) {
+      const payload = await resp.json().catch(() => null);
+      const list = normalizeLicensesCollection(payload);
+      for (const item of list) {
+        const key = extractLicenseKeyFromObject(item);
+        if (!key) continue;
+        const phones = extractPhoneCandidatesFromLicense(item);
+        if (!phones.includes(normalizedPhone)) continue;
+
+        const product = resolveLicenseProduct(item, key);
+        const isPs4 = product === "ps4";
+        const active = item.active !== false;
+        const bound = Boolean(String(item.deviceId || item.boundDeviceId || "").trim());
+        if (!resolvedName && item.customerName) {
+          resolvedName = normalizeCustomerName(item.customerName);
+        }
+
+        byKey.set(key, {
+          licenseKey: key,
+          product,
+          planTitle: isPs4 ? PRODUCTS.gtstore_ps4_pkg.title : PRODUCTS.gtstore_cliente_apk.title,
+          active,
+          bound,
+          statusLabel: !active ? "Revogada" : (bound ? "Ativa · Vinculada" : "Ativa · Livre"),
+          orderId: String(item.orderId || "").trim(),
+          createdAt: Number(item.createdAt || 0) || 0,
+          downloadUrl: isPs4 ? cfg.pkgDownloadUrl : cfg.apkDownloadUrl,
+          downloadLabel: isPs4 ? "Baixar PKG PS4" : "Baixar APK Android"
+        });
+      }
+    }
+  } catch {
+    // Fallback silencioso para registros em PIX_KV caso API esteja temporariamente indisponível
+  }
+
+  // 2) Complementa com licenças salvas no registro do cliente em PIX_KV (caso a API oscile)
+  if (env?.PIX_KV) {
+    const userRec = await env.PIX_KV.get(getUserKvKey(normalizedPhone), "json").catch(() => null);
+    if (userRec) {
+      if (!resolvedName && userRec.customerName) {
+        resolvedName = normalizeCustomerName(userRec.customerName);
+      }
+      if (Array.isArray(userRec.licenses)) {
+        for (const lic of userRec.licenses) {
+          const key = String(lic?.licenseKey || "").trim();
+          if (!key || byKey.has(key)) continue;
+          const product = resolveLicenseProduct(lic, key);
+          const isPs4 = product === "ps4";
+          byKey.set(key, {
+            licenseKey: key,
+            product,
+            planTitle: lic.planTitle || (isPs4 ? PRODUCTS.gtstore_ps4_pkg.title : PRODUCTS.gtstore_cliente_apk.title),
+            active: true,
+            bound: false,
+            statusLabel: "Ativa",
+            orderId: String(lic.orderId || "").trim(),
+            createdAt: Number(lic.createdAt || 0) || 0,
+            downloadUrl: isPs4 ? cfg.pkgDownloadUrl : cfg.apkDownloadUrl,
+            downloadLabel: isPs4 ? "Baixar PKG PS4" : "Baixar APK Android"
+          });
+        }
+      }
+    }
+  }
+
+  const licenses = Array.from(byKey.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return {
+    customerName: resolvedName,
+    licenses,
+    apkDownloadUrl: cfg.apkDownloadUrl,
+    pkgDownloadUrl: cfg.pkgDownloadUrl
+  };
+}
+

@@ -1,9 +1,23 @@
 import {
+  getProductConfig,
   isValidOrderNsu,
   jsonResponse,
   provisionGtStoreLicense,
+  upsertCustomerAccountFromPurchase,
   verifyInfinitePayPayment
 } from "../lib/gtstore.js";
+
+function enrichLiberacaoUrls(env, pedido, liberacao) {
+  const cfg = getProductConfig(env);
+  const prod = String(liberacao?.product || pedido?.product || "").toLowerCase();
+  const isPs4 = prod === "ps4";
+  return {
+    ...liberacao,
+    apkDownloadUrl: isPs4 ? "" : (liberacao?.apkDownloadUrl || cfg.apkDownloadUrl),
+    pkgDownloadUrl: isPs4 ? (liberacao?.pkgDownloadUrl || cfg.pkgDownloadUrl) : "",
+    downloadUrl: liberacao?.downloadUrl || (isPs4 ? cfg.pkgDownloadUrl : cfg.apkDownloadUrl)
+  };
+}
 
 export async function onRequestGet({ request, env }) {
   try {
@@ -23,15 +37,16 @@ export async function onRequestGet({ request, env }) {
     }
 
     if (pedido.status === "PAGO" && pedido.liberacao?.licenseKey) {
+      const liberacao = enrichLiberacaoUrls(env, pedido, pedido.liberacao);
       return jsonResponse({
         status: "PAGO",
         orderNsu,
-        itemId: pedido.itemId || pedido.liberacao.itemId,
-        product: pedido.product || pedido.liberacao.product,
-        planTitle: pedido.planTitle || pedido.liberacao.planTitle,
+        itemId: pedido.itemId || liberacao.itemId,
+        product: pedido.product || liberacao.product,
+        planTitle: pedido.planTitle || liberacao.planTitle,
         customerName: pedido.customerName,
         amountCents: pedido.amountCents,
-        liberacao: pedido.liberacao
+        liberacao
       });
     }
 
@@ -66,9 +81,12 @@ export async function onRequestGet({ request, env }) {
           liberacao
         };
 
-        await env.PIX_KV.put(orderNsu, JSON.stringify(updatedOrder), {
-          expirationTtl: 86400
-        });
+        await Promise.all([
+          env.PIX_KV.put(orderNsu, JSON.stringify(updatedOrder), {
+            expirationTtl: 86400
+          }),
+          upsertCustomerAccountFromPurchase(env, updatedOrder, liberacao)
+        ]);
 
         return jsonResponse({
           status: "PAGO",

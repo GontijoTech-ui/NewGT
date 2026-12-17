@@ -672,6 +672,184 @@ a {
   grid-template-columns: 1fr;
 }
 
+/* Topbar Tabs & Área do Usuário */
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.topbar-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-bright);
+}
+
+.tab-btn {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tab-btn:hover {
+  color: var(--text-main);
+}
+
+.tab-btn.active {
+  background: linear-gradient(135deg, var(--cobalt), var(--cobalt-bright));
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.32);
+}
+
+.nav-links-always {
+  display: flex !important;
+}
+
+.pill-danger {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(127, 29, 29, 0.3);
+  color: #FCA5A5;
+}
+
+.user-login-card {
+  max-width: 520px;
+  margin: 12px auto 28px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-lg);
+  padding: 30px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.user-dashboard-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.user-dashboard-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 20px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.user-dashboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-wrap .input-control {
+  padding-right: 92px;
+}
+
+.btn-toggle-pass {
+  position: absolute;
+  right: 8px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-bright);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-toggle-pass:hover {
+  color: var(--text-main);
+  border-color: var(--cobalt-bright);
+}
+
+.user-keys-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.user-key-card {
+  background: var(--bg-pure);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.user-key-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.user-key-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.user-key-code-box {
+  padding: 14px;
+  border-radius: 10px;
+  background: #071914;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #fff;
+  text-align: center;
+  word-break: break-all;
+}
+
+.user-key-meta {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  display: grid;
+  gap: 4px;
+}
+
+.user-key-instruction {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
 /* Footer */
 .footer {
   border-top: 1px solid var(--border);
@@ -692,7 +870,8 @@ a {
 @media (max-width: 880px) {
   .hero-shell,
   .plans-grid,
-  .checkout-wrapper {
+  .checkout-wrapper,
+  .user-keys-grid {
     grid-template-columns: 1fr;
   }
 
@@ -712,7 +891,19 @@ a {
 
   .checkout-wrapper,
   .return-card,
-  .plan-card {
+  .plan-card,
+  .user-login-card,
+  .user-dashboard-card {
     padding: 20px;
   }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .tab-btn {
+    padding: 8px 12px;
+    font-size: 0.84rem;
+  }
 }
+
