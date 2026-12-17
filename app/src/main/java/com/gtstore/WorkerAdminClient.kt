@@ -156,8 +156,13 @@ object WorkerAdminClient {
         val type = item.type.trim().uppercase(Locale.ROOT).ifBlank { "OTHER" }
         val version = sanitizeKeyPart(item.version.trim().ifBlank { "01.00" })
         val contentIdUpper = item.contentId.trim().uppercase(Locale.ROOT)
+        val variantSuffix = CatalogMetadataHelper
+            .variantSignature(item.fileName, item.versionLabel, item.title)
+            .takeIf { it.isNotBlank() }
+            ?.let { sanitizeKeyPart(it) }
+            .orEmpty()
 
-        return if (cusa.isNotBlank()) {
+        val baseKey = if (cusa.isNotBlank()) {
             if (type == PkgCatalogItem.TYPE_DLC || type == PkgCatalogItem.TYPE_OTHER) {
                 val productSuffix = contentIdUpper.substringAfterLast('-', "")
                     .let { sanitizeKeyPart(it) }
@@ -173,6 +178,12 @@ object WorkerAdminClient {
             "${sanitizeKeyPart(contentIdUpper)}_${type}_${version}"
         } else {
             "PKG_${item.indexString}_${type}_${version}"
+        }
+
+        return if (variantSuffix.isNotBlank()) {
+            "${baseKey}_${variantSuffix}".take(120)
+        } else {
+            baseKey.take(120)
         }
     }
 
@@ -216,9 +227,21 @@ object WorkerAdminClient {
             val targetIconWidth = if (largeCatalog) 160 else 220
             val jpegQuality = if (largeCatalog) 65 else 72
             val packagesObj = JSONObject()
+            val usedKeys = HashSet<String>()
 
             items.forEach { item ->
-                val stableKey = buildStablePackageKey(item)
+                val rawStableKey = buildStablePackageKey(item)
+                val stableKey = if (usedKeys.add(rawStableKey)) {
+                    rawStableKey
+                } else {
+                    var unique = "${rawStableKey.take(110)}_${item.indexString}"
+                    var seq = 2
+                    while (!usedKeys.add(unique)) {
+                        unique = "${rawStableKey.take(104)}_${item.indexString}_$seq"
+                        seq++
+                    }
+                    unique
+                }
                 val cusa = extractCusa(item)
                 val digest = if (item.digest.length == 64) {
                     item.digest.uppercase(Locale.ROOT)
@@ -244,6 +267,7 @@ object WorkerAdminClient {
                     put("gameName", item.resolvedGameName())
                     put("region", item.resolvedRegion())
                     put("versionLabel", item.versionLabel.trim())
+                    put("variantSignature", CatalogMetadataHelper.variantSignature(item.fileName, item.versionLabel, item.title))
                     put("contentId", item.contentId.trim().uppercase(Locale.ROOT))
                     put("cusa", cusa)
                     put("category", item.category.trim().lowercase(Locale.ROOT))

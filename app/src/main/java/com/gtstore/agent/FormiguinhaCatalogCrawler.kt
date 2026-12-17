@@ -1674,9 +1674,25 @@ class FormiguinhaCatalogCrawler(
             }
 
             val originDoc = Jsoup.parse(originHtml, originUrl)
-            val originPageTitle = originDoc.selectFirst("h1.entry-title, h1")?.text()?.trim().orEmpty()
+            val rawOriginHeading = originDoc.selectFirst("h1.entry-title, h1")?.text()?.trim().orEmpty()
                 .let { CatalogMetadataHelper.cleanGameName(it) }
-                .ifBlank { groupItems.firstOrNull()?.resolvedGameName().orEmpty() }
+                .takeUnless { CatalogMetadataHelper.isGenericGameName(it) }
+                .orEmpty()
+            val originIsDllPage = originUrl.contains("/dll-", ignoreCase = true)
+            fun resolveItemSafeGameName(item: CatalogItem?): String {
+                val existingValid = item?.gameName?.trim().orEmpty()
+                    .let { CatalogMetadataHelper.cleanGameName(it) }
+                    .takeUnless { CatalogMetadataHelper.isGenericGameName(it) }
+                    .orEmpty()
+                if (existingValid.isNotBlank()) return existingValid
+                if (!originIsDllPage && rawOriginHeading.isNotBlank()) return rawOriginHeading
+                val fallbackResolved = item?.resolvedGameName().orEmpty()
+                    .let { CatalogMetadataHelper.cleanGameName(it) }
+                    .takeUnless { CatalogMetadataHelper.isGenericGameName(it) }
+                    .orEmpty()
+                return fallbackResolved.ifBlank { rawOriginHeading }
+            }
+            val originPageTitle = resolveItemSafeGameName(groupItems.firstOrNull())
 
             val extractedDownloadPageUrl = extractDownloadPageUrl(originHtml, originUrl)
             val downloadPageUrl: String
@@ -1789,7 +1805,7 @@ class FormiguinhaCatalogCrawler(
                                                 sourceUrl = matched.sourceUrl,
                                                 directUrl = attempt.download.directUrl,
                                                 fileName = attempt.download.fileName.ifBlank { matched.fileName },
-                                                gameName = originPageTitle,
+                                                gameName = resolveItemSafeGameName(matched),
                                                 region = blockRegion,
                                                 versionLabel = blockTitle
                                             )
@@ -1846,7 +1862,7 @@ class FormiguinhaCatalogCrawler(
                                                 sourceUrl = matched.sourceUrl,
                                                 directUrl = attempt.download.directUrl,
                                                 fileName = attempt.download.fileName.ifBlank { matched.fileName },
-                                                gameName = originPageTitle,
+                                                gameName = resolveItemSafeGameName(matched),
                                                 region = blockRegion,
                                                 versionLabel = blockTitle
                                             )
@@ -1908,7 +1924,7 @@ class FormiguinhaCatalogCrawler(
                                                     sourceUrl = matched?.sourceUrl ?: originUrl,
                                                     directUrl = folderCaptured.directUrl,
                                                     fileName = folderCaptured.fileName.ifBlank { matched?.fileName.orEmpty() },
-                                                    gameName = originPageTitle,
+                                                    gameName = if (matched != null) resolveItemSafeGameName(matched) else originPageTitle,
                                                     region = blockRegion,
                                                     versionLabel = blockTitle
                                                 )
@@ -1953,7 +1969,7 @@ class FormiguinhaCatalogCrawler(
                             sourceUrlForCatalog = directMatch.sourceUrl,
                             fallbackTitle = directMatch.title,
                             fallbackFileName = directMatch.fileName,
-                            gameName = originPageTitle,
+                            gameName = resolveItemSafeGameName(directMatch),
                             region = blockRegion,
                             versionLabel = blockTitle,
                             mochaCache = mochaPrecheckCache
@@ -2220,8 +2236,14 @@ class FormiguinhaCatalogCrawler(
             return progress
         }
 
-        val cleanGameName = CatalogMetadataHelper.cleanGameName(post.title).ifBlank { post.title.trim() }
-        log("Versões detectadas (${targetVersions.size}) para '$cleanGameName': ${targetVersions.joinToString(" | ") { "${it.regionTag}: ${it.title}" }}")
+        val postDoc = Jsoup.parse(postHtml, post.postUrl)
+        val h1Candidate = postDoc.selectFirst("h1.entry-title, h1")?.text()?.trim().orEmpty()
+        val cleanGameName = CatalogMetadataHelper.cleanGameName(post.title)
+            .takeUnless { CatalogMetadataHelper.isGenericGameName(it) }
+            ?: CatalogMetadataHelper.cleanGameName(h1Candidate)
+                .takeUnless { CatalogMetadataHelper.isGenericGameName(it) }
+            ?: ""
+        log("Versões detectadas (${targetVersions.size}) para '${cleanGameName.ifBlank { post.title }}': ${targetVersions.joinToString(" | ") { "${it.regionTag}: ${it.title}" }}")
         val ptBrCapturedExtraKeys = HashSet<String>()
 
         for ((verIdx, selectedVersion) in targetVersions.withIndex()) {
@@ -2263,9 +2285,28 @@ class FormiguinhaCatalogCrawler(
                     orderedFiles.joinToString(" -> ") { "${it.kind.label}: ${it.name}" }
             )
 
+            val baseAlreadyCatalogedForVersion = hasVersionBaseGameInCatalog(
+                postTitle = post.title,
+                originUrl = downloadPageUrl,
+                versionCusa = versionCusa,
+                versionRegion = versionRegion
+            )
+            if (orderedFiles.none { it.kind == FileKind.GAME } && !baseAlreadyCatalogedForVersion) {
+                val hadUnsupportedGame = selectedVersion.files.any { it.kind == FileKind.GAME }
+                val reason = if (hadUnsupportedGame) {
+                    "Game Base sem servidor suportado na versão [$versionRegion] (${selectedVersion.title})"
+                } else {
+                    "Versão [$versionRegion] (${selectedVersion.title}) sem Game Base disponível nem catalogado"
+                }
+                log("$reason; pulando ${orderedFiles.size} Update/DLC(s) órfão(s).")
+                progress = progress.copy(skippedItems = progress.skippedItems + orderedFiles.size)
+                onProgress(progress)
+                continue
+            }
+
             val kindCounts = orderedFiles.groupingBy { it.kind }.eachCount()
             var baseFailed = false
-            var baseSucceeded = false
+            var baseSucceeded = baseAlreadyCatalogedForVersion
 
             for (file in orderedFiles) {
                 currentCoroutineContext().ensureActive()
@@ -2405,16 +2446,39 @@ class FormiguinhaCatalogCrawler(
                                 }
 
                                 handledViaFolder = true
-                                if (pendingEntries.isEmpty()) {
-                                    log("Todos os PKGs da pasta Filekeeper '${fkCheck.folderTitle}' já estão catalogados.")
-                                    if (file.kind == FileKind.GAME) baseSucceeded = true
+                                val fkHasGameInSorted = sortedPkgs.any { classifyFileKind(it.fileName, "") == FileKind.GAME }
+                                var fkFolderBaseOk = baseSucceeded ||
+                                    hasVersionBaseGameInCatalog(post.title, downloadPageUrl, versionCusa, versionRegion) ||
+                                    sortedPkgs.any { entry ->
+                                        classifyFileKind(entry.fileName, "") == FileKind.GAME && entry !in pendingEntries
+                                    }
+
+                                if (!fkFolderBaseOk && !fkHasGameInSorted) {
+                                    log("[Filekeeper-Pasta] Pasta '${fkCheck.folderTitle}' sem PKG de Game Base (ex.: base em .rar) e sem base catalogada; pulando ${pendingEntries.size} extra(s).")
+                                    progress = progress.copy(skippedItems = progress.skippedItems + pendingEntries.size)
+                                    onProgress(progress)
+                                    if (file.kind == FileKind.GAME) baseFailed = true
                                     break
                                 }
 
-                                var fkFolderCapturedAny = false
+                                if (pendingEntries.isEmpty()) {
+                                    log("Todos os PKGs da pasta Filekeeper '${fkCheck.folderTitle}' já estão catalogados.")
+                                    if (file.kind == FileKind.GAME && fkFolderBaseOk) baseSucceeded = true
+                                    break
+                                }
+
                                 for ((entryIdx, entry) in pendingEntries.withIndex()) {
                                     currentCoroutineContext().ensureActive()
                                     val entryKind = classifyFileKind(entry.fileName, "")
+                                    if (entryKind != FileKind.GAME && !fkFolderBaseOk) {
+                                        log("[Filekeeper-Pasta] Game Base da pasta falhou ou não foi capturado; abortando extras órfãos (${entry.fileName}).")
+                                        val remainingSkip = pendingEntries.size - entryIdx
+                                        if (remainingSkip > 0) {
+                                            progress = progress.copy(skippedItems = progress.skippedItems + remainingSkip)
+                                            onProgress(progress)
+                                        }
+                                        break
+                                    }
                                     if (shouldSkipEnUsAfterPtBr(entryKind, entry.fileName, "", ptBrCapturedExtraKeys, versionLangScope)) {
                                         log("[Filekeeper-Pasta] Pulando ${entry.fileName} (versão PT-BR equivalente já capturada/catalogada).")
                                         progress = progress.copy(skippedItems = progress.skippedItems + 1)
@@ -2443,7 +2507,9 @@ class FormiguinhaCatalogCrawler(
                                                 }.getOrNull()
                                             }
                                             if (reg?.success == true) {
-                                                fkFolderCapturedAny = true
+                                                if (entryKind == FileKind.GAME || reg.item?.type.equals("GAME", ignoreCase = true)) {
+                                                    fkFolderBaseOk = true
+                                                }
                                                 if (entryKind != FileKind.GAME &&
                                                     (extraLanguagePreferenceWeight(entry.fileName, "") == 0 ||
                                                         extraLanguagePreferenceWeight(entryDl.fileName, "") == 0)
@@ -2487,7 +2553,7 @@ class FormiguinhaCatalogCrawler(
                                 }
 
                                 if (file.kind == FileKind.GAME) {
-                                    if (fkFolderCapturedAny) baseSucceeded = true else baseFailed = true
+                                    if (fkFolderBaseOk) baseSucceeded = true else baseFailed = true
                                 }
                                 break
                             }
@@ -2601,13 +2667,27 @@ class FormiguinhaCatalogCrawler(
                                 }
 
                                 handledViaFolder = true
-                                if (pendingEntries.isEmpty()) {
-                                    log("Todos os PKGs da pasta '${mochaPrecheck.folderName}' já estão catalogados.")
-                                    if (file.kind == FileKind.GAME) baseSucceeded = true
+                                val mochaHasGameInSorted = sortedMochaEntries.any { classifyFileKind(it.fileName, "") == FileKind.GAME }
+                                var mochaFolderBaseOk = baseSucceeded ||
+                                    hasVersionBaseGameInCatalog(post.title, downloadPageUrl, versionCusa, versionRegion) ||
+                                    sortedMochaEntries.any { entry ->
+                                        classifyFileKind(entry.fileName, "") == FileKind.GAME && entry !in pendingEntries
+                                    }
+
+                                if (!mochaFolderBaseOk && !mochaHasGameInSorted) {
+                                    log("[Mocha-Pasta] Pasta '${mochaPrecheck.folderName}' sem PKG de Game Base (ex.: base em .rar) e sem base catalogada; pulando ${pendingEntries.size} extra(s).")
+                                    progress = progress.copy(skippedItems = progress.skippedItems + pendingEntries.size)
+                                    onProgress(progress)
+                                    if (file.kind == FileKind.GAME) baseFailed = true
                                     break
                                 }
 
-                                var folderCapturedAny = false
+                                if (pendingEntries.isEmpty()) {
+                                    log("Todos os PKGs da pasta '${mochaPrecheck.folderName}' já estão catalogados.")
+                                    if (file.kind == FileKind.GAME && mochaFolderBaseOk) baseSucceeded = true
+                                    break
+                                }
+
                                 progress = resolveMochaFolderInWebView(
                                     mochaUrl = mochaPrecheck.resolvedUrl,
                                     originUrl = downloadPageUrl,
@@ -2616,12 +2696,14 @@ class FormiguinhaCatalogCrawler(
                                     pendingEntries = pendingEntries,
                                     initialProgress = progress,
                                     shouldSkipEntry = { entry ->
-                                        shouldSkipEnUsAfterPtBr(
-                                            kind = classifyFileKind(entry.fileName, ""),
-                                            name = entry.fileName,
-                                            ptBrCapturedKeys = ptBrCapturedExtraKeys,
-                                            scopeKey = versionLangScope
-                                        )
+                                        val entryKind = classifyFileKind(entry.fileName, "")
+                                        (entryKind != FileKind.GAME && !mochaFolderBaseOk) ||
+                                            shouldSkipEnUsAfterPtBr(
+                                                kind = entryKind,
+                                                name = entry.fileName,
+                                                ptBrCapturedKeys = ptBrCapturedExtraKeys,
+                                                scopeKey = versionLangScope
+                                            )
                                     }
                                 ) { entry, folderCaptured ->
                                     val regResult = withContext(Dispatchers.IO) {
@@ -2637,8 +2719,10 @@ class FormiguinhaCatalogCrawler(
                                         }.getOrNull()
                                     }
                                     if (regResult?.success == true) {
-                                        folderCapturedAny = true
                                         val entryKind = classifyFileKind(entry.fileName, "")
+                                        if (entryKind == FileKind.GAME || regResult.item?.type.equals("GAME", ignoreCase = true)) {
+                                            mochaFolderBaseOk = true
+                                        }
                                         if (entryKind != FileKind.GAME &&
                                             (extraLanguagePreferenceWeight(entry.fileName, "") == 0 ||
                                                 extraLanguagePreferenceWeight(folderCaptured.fileName, "") == 0)
@@ -2657,7 +2741,7 @@ class FormiguinhaCatalogCrawler(
                                 }
 
                                 if (file.kind == FileKind.GAME) {
-                                    if (folderCapturedAny) baseSucceeded = true else baseFailed = true
+                                    if (mochaFolderBaseOk) baseSucceeded = true else baseFailed = true
                                 }
                                 break
                             } else {
@@ -2825,16 +2909,39 @@ class FormiguinhaCatalogCrawler(
                                 }
 
                                 handledViaFolder = true
-                                if (pendingEntries.isEmpty()) {
-                                    log("Todos os PKGs da pasta Akirabox '${akiraPrecheck.folderName}' já estão catalogados.")
-                                    if (file.kind == FileKind.GAME) baseSucceeded = true
+                                val akiraHasGameInSorted = sortedAkiraEntries.any { classifyFileKind(it.fileName, "") == FileKind.GAME }
+                                var akiraFolderBaseOk = baseSucceeded ||
+                                    hasVersionBaseGameInCatalog(post.title, downloadPageUrl, versionCusa, versionRegion) ||
+                                    sortedAkiraEntries.any { entry ->
+                                        classifyFileKind(entry.fileName, "") == FileKind.GAME && entry !in pendingEntries
+                                    }
+
+                                if (!akiraFolderBaseOk && !akiraHasGameInSorted) {
+                                    log("[Akirabox-Pasta] Pasta '${akiraPrecheck.folderName}' sem PKG de Game Base (ex.: base em .rar) e sem base catalogada; pulando ${pendingEntries.size} extra(s).")
+                                    progress = progress.copy(skippedItems = progress.skippedItems + pendingEntries.size)
+                                    onProgress(progress)
+                                    if (file.kind == FileKind.GAME) baseFailed = true
                                     break
                                 }
 
-                                var akiraFolderCapturedAny = false
+                                if (pendingEntries.isEmpty()) {
+                                    log("Todos os PKGs da pasta Akirabox '${akiraPrecheck.folderName}' já estão catalogados.")
+                                    if (file.kind == FileKind.GAME && akiraFolderBaseOk) baseSucceeded = true
+                                    break
+                                }
+
                                 for ((entryIdx, entry) in pendingEntries.withIndex()) {
                                     currentCoroutineContext().ensureActive()
                                     val entryKind = classifyFileKind(entry.fileName, "")
+                                    if (entryKind != FileKind.GAME && !akiraFolderBaseOk) {
+                                        log("[Akirabox-Pasta] Game Base da pasta falhou ou não foi capturado; abortando extras órfãos (${entry.fileName}).")
+                                        val remainingSkip = pendingEntries.size - entryIdx
+                                        if (remainingSkip > 0) {
+                                            progress = progress.copy(skippedItems = progress.skippedItems + remainingSkip)
+                                            onProgress(progress)
+                                        }
+                                        break
+                                    }
                                     if (shouldSkipEnUsAfterPtBr(entryKind, entry.fileName, "", ptBrCapturedExtraKeys, versionLangScope)) {
                                         log("[Akirabox-Pasta] Pulando ${entry.fileName} (versão PT-BR equivalente já capturada/catalogada).")
                                         progress = progress.copy(skippedItems = progress.skippedItems + 1)
@@ -2864,7 +2971,9 @@ class FormiguinhaCatalogCrawler(
                                                 }.getOrNull()
                                             }
                                             if (reg?.success == true) {
-                                                akiraFolderCapturedAny = true
+                                                if (entryKind == FileKind.GAME || reg.item?.type.equals("GAME", ignoreCase = true)) {
+                                                    akiraFolderBaseOk = true
+                                                }
                                                 if (entryKind != FileKind.GAME &&
                                                     (extraLanguagePreferenceWeight(entry.fileName, "") == 0 ||
                                                         extraLanguagePreferenceWeight(entryDl.fileName, "") == 0)
@@ -2908,7 +3017,7 @@ class FormiguinhaCatalogCrawler(
                                 }
 
                                 if (file.kind == FileKind.GAME) {
-                                    if (akiraFolderCapturedAny) baseSucceeded = true else baseFailed = true
+                                    if (akiraFolderBaseOk) baseSucceeded = true else baseFailed = true
                                 }
                                 break
                             }
@@ -3106,6 +3215,9 @@ class FormiguinhaCatalogCrawler(
                 "h2.entry-title a[href]"
         )
         for (a in articleLinks) {
+            if (a.closest("header, nav, footer, aside, #sidebar, .penci-sidebar-content, .penci-related-posts, .post-share-box, .spsx-hdr") != null) {
+                continue
+            }
             val href = a.absUrl("href").trim()
             val title = a.text().trim()
             if (href.isBlank() || title.isBlank()) continue
@@ -3181,23 +3293,56 @@ class FormiguinhaCatalogCrawler(
         return canonical(a) == canonical(b)
     }
 
+    private fun isExcludedLayoutChrome(el: org.jsoup.nodes.Element): Boolean {
+        return el.closest(
+            "header, nav, footer, aside, #sidebar, .penci-sidebar-content, .penci-related-posts, " +
+                ".post-share-box, .spsx-hdr, .comments-area, #comments, .penci-pagination"
+        ) != null
+    }
+
     private fun extractDownloadPageUrl(postHtml: String, postUrl: String): String? {
         val doc = Jsoup.parse(postHtml, postUrl)
-        val dllLink = doc.select("a[href]")
-            .map { it to it.absUrl("href").trim() }
-            .firstOrNull { (el, href) ->
+        val scopedAnchors = doc.select(
+            ".entry-content a[href], article .post-entry a[href], .post-content a[href], main article a[href]"
+        ).ifEmpty { doc.select("a[href]") }
+
+        val eligibleAnchors = scopedAnchors
+            .filterNot { isExcludedLayoutChrome(it) }
+            .mapNotNull { el ->
+                val href = el.absUrl("href").trim()
                 if (href.isBlank() || isSameSuperPsxUrl(href, postUrl) || isHosterRedirectOrShareUrl(href)) {
-                    return@firstOrNull false
+                    return@mapNotNull null
                 }
-                if (href.contains("/category/", ignoreCase = true) || href.contains("/tag/", ignoreCase = true)) {
-                    return@firstOrNull false
+                val lower = href.lowercase()
+                if (lower.contains("/category/") ||
+                    lower.contains("/tag/") ||
+                    lower.contains("/author/") ||
+                    lower.contains("/page/") ||
+                    lower.contains("?s=")
+                ) {
+                    return@mapNotNull null
                 }
-                href.contains("superpsx.com/dll-", ignoreCase = true) ||
-                    (href.contains("superpsx.com/", ignoreCase = true) &&
-                        el.text().trim().equals("Download", ignoreCase = true))
-            }?.second
-        if (!dllLink.isNullOrBlank()) return dllLink
-        if (doc.select(".spsx-ver, .spsx-file").isNotEmpty()) return postUrl
+                val parsed = runCatching { Uri.parse(href) }.getOrNull() ?: return@mapNotNull null
+                val host = parsed.host?.lowercase().orEmpty()
+                val path = parsed.path?.trim('/').orEmpty()
+                if (!host.contains("superpsx.com") || path.isBlank()) {
+                    return@mapNotNull null
+                }
+                el to href
+            }
+
+        val explicitDllLink = eligibleAnchors.firstOrNull { (_, href) ->
+            href.contains("superpsx.com/dll-", ignoreCase = true)
+        }?.second
+        if (!explicitDllLink.isNullOrBlank()) return explicitDllLink
+
+        val downloadTextLink = eligibleAnchors.firstOrNull { (el, _) ->
+            el.text().trim().equals("Download", ignoreCase = true)
+        }?.second
+        if (!downloadTextLink.isNullOrBlank()) return downloadTextLink
+
+        val hasMainVersionBlocks = doc.select(".spsx-ver, .spsx-file").any { !isExcludedLayoutChrome(it) }
+        if (hasMainVersionBlocks) return postUrl
         return null
     }
 
@@ -3252,7 +3397,7 @@ class FormiguinhaCatalogCrawler(
 
     private fun pickAllVersionsWithSupportedHosters(dllHtml: String): List<VersionBlock> {
         val doc = Jsoup.parse(dllHtml)
-        val versionElements = doc.select(".spsx-ver")
+        val versionElements = doc.select(".spsx-ver").filterNot { isExcludedLayoutChrome(it) }
         val candidates = ArrayList<VersionBlock>()
 
         if (versionElements.isNotEmpty()) {
@@ -3266,7 +3411,8 @@ class FormiguinhaCatalogCrawler(
                 }
             }
         } else {
-            val files = parseFilesInContainer(doc.body())
+            val mainContainer = doc.selectFirst(".entry-content, article .post-entry, .post-content, main article") ?: doc.body()
+            val files = parseFilesInContainer(mainContainer)
             if (files.any { it.hasSupportedHoster() }) {
                 candidates.add(VersionBlock("Versão Única", RegionRank.OTHER, files))
             }
@@ -3281,7 +3427,7 @@ class FormiguinhaCatalogCrawler(
 
     private fun parseFilesInContainer(container: org.jsoup.nodes.Element): List<DownloadFileEntry> {
         val files = ArrayList<DownloadFileEntry>()
-        val fileRows = container.select(".spsx-file")
+        val fileRows = container.select(".spsx-file").filterNot { isExcludedLayoutChrome(it) }
         for (row in fileRows) {
             val name = row.selectFirst(".spsx-file-name")?.text()?.trim().orEmpty()
                 .ifBlank { row.selectFirst("strong, b")?.text()?.trim().orEmpty() }
@@ -3348,7 +3494,10 @@ class FormiguinhaCatalogCrawler(
 
     private fun classifyFileKind(name: String, note: String): FileKind {
         val lowerName = name.trim().lowercase()
-        if (lowerName == "game" || Regex("^game\\s+v?\\d").containsMatchIn(lowerName)) {
+        if (lowerName == "game" ||
+            Regex("^game\\s+v?\\d").containsMatchIn(lowerName) ||
+            Regex("^(?:base\\s+game|game\\s*[+&])").containsMatchIn(lowerName)
+        ) {
             return FileKind.GAME
         }
         val combined = "$name $note".lowercase()
@@ -3528,6 +3677,27 @@ class FormiguinhaCatalogCrawler(
         return ""
     }
 
+    private fun hasVersionBaseGameInCatalog(
+        postTitle: String,
+        originUrl: String,
+        versionCusa: String,
+        versionRegion: String
+    ): Boolean {
+        val cleanTitle = CatalogMetadataHelper.cleanGameName(postTitle)
+        val targetTitleKey = CatalogMetadataHelper.normalizedGameKey(cleanTitle)
+        val hasValidTitleKey = targetTitleKey.isNotBlank() && !CatalogMetadataHelper.isGenericGameName(cleanTitle)
+        val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
+        return items.any { item ->
+            val isGame = FileKind.GAME.matchesCatalogType(item.type, item.category)
+            if (!isGame) return@any false
+            val sameSource = item.sourceUrl.isNotBlank() && isSameSuperPsxUrl(item.sourceUrl, originUrl)
+            val sameTitle = hasValidTitleKey &&
+                CatalogMetadataHelper.normalizedGameKey(item.resolvedGameName()) == targetTitleKey
+            val sameScope = isItemInVersionScope(item, versionCusa, versionRegion)
+            (sameSource || sameTitle) && sameScope
+        }
+    }
+
     private fun isFileAlreadyCataloged(
         postTitle: String,
         originUrl: String,
@@ -3539,6 +3709,8 @@ class FormiguinhaCatalogCrawler(
         allBlockFiles: List<DownloadFileEntry> = emptyList()
     ): Boolean {
         val cleanTitle = CatalogMetadataHelper.cleanGameName(postTitle)
+        val targetTitleKey = CatalogMetadataHelper.normalizedGameKey(cleanTitle)
+        val hasValidTitleKey = targetTitleKey.isNotBlank() && !CatalogMetadataHelper.isGenericGameName(cleanTitle)
         val urlHint = extractPkgFilenameHint(file)
         val expectedVariant = CatalogMetadataHelper.variantSignature(
             file.name,
@@ -3551,7 +3723,8 @@ class FormiguinhaCatalogCrawler(
         val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
         val matchingItems = items.filter { item ->
             val sameSource = item.sourceUrl.isNotBlank() && isSameSuperPsxUrl(item.sourceUrl, originUrl)
-            val sameTitle = cleanTitle.length >= 3 && item.resolvedGameName().contains(cleanTitle, ignoreCase = true)
+            val sameTitle = hasValidTitleKey &&
+                CatalogMetadataHelper.normalizedGameKey(item.resolvedGameName()) == targetTitleKey
             val sameScope = isItemInVersionScope(item, versionCusa, versionRegion)
             val sameKind = file.kind.matchesCatalogType(item.type, item.category)
             if (!((sameSource || sameTitle) && sameScope && sameKind)) {
@@ -3617,10 +3790,13 @@ class FormiguinhaCatalogCrawler(
     ): Boolean {
         val expectedFile = entry.fileName.trim()
         val cleanTitle = CatalogMetadataHelper.cleanGameName(postTitle)
+        val targetTitleKey = CatalogMetadataHelper.normalizedGameKey(cleanTitle)
+        val hasValidTitleKey = targetTitleKey.isNotBlank() && !CatalogMetadataHelper.isGenericGameName(cleanTitle)
         val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
         return items.any { item ->
             val sameSource = item.sourceUrl.isNotBlank() && isSameSuperPsxUrl(item.sourceUrl, originUrl)
-            val sameTitle = cleanTitle.length >= 3 && item.resolvedGameName().contains(cleanTitle, ignoreCase = true)
+            val sameTitle = hasValidTitleKey &&
+                CatalogMetadataHelper.normalizedGameKey(item.resolvedGameName()) == targetTitleKey
             val sameFileName = item.fileName.trim().equals(expectedFile, ignoreCase = true)
             val sameScope = versionCusa.isBlank() || item.resolvedCusa().isBlank() || item.resolvedCusa().equals(versionCusa, ignoreCase = true)
             (sameSource || sameTitle) && sameFileName && sameScope
@@ -3635,10 +3811,13 @@ class FormiguinhaCatalogCrawler(
     ): Boolean {
         val expectedFile = entry.fileName.trim()
         val cleanTitle = CatalogMetadataHelper.cleanGameName(postTitle)
+        val targetTitleKey = CatalogMetadataHelper.normalizedGameKey(cleanTitle)
+        val hasValidTitleKey = targetTitleKey.isNotBlank() && !CatalogMetadataHelper.isGenericGameName(cleanTitle)
         val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
         return items.any { item ->
             val sameSource = item.sourceUrl.isNotBlank() && isSameSuperPsxUrl(item.sourceUrl, originUrl)
-            val sameTitle = cleanTitle.length >= 3 && item.resolvedGameName().contains(cleanTitle, ignoreCase = true)
+            val sameTitle = hasValidTitleKey &&
+                CatalogMetadataHelper.normalizedGameKey(item.resolvedGameName()) == targetTitleKey
             val sameFileName = item.fileName.trim().equals(expectedFile, ignoreCase = true)
             val sameScope = versionCusa.isBlank() || item.resolvedCusa().isBlank() || item.resolvedCusa().equals(versionCusa, ignoreCase = true)
             (sameSource || sameTitle) && sameFileName && sameScope
@@ -3653,10 +3832,13 @@ class FormiguinhaCatalogCrawler(
     ): Boolean {
         val expectedFile = entry.fileName.trim()
         val cleanTitle = CatalogMetadataHelper.cleanGameName(postTitle)
+        val targetTitleKey = CatalogMetadataHelper.normalizedGameKey(cleanTitle)
+        val hasValidTitleKey = targetTitleKey.isNotBlank() && !CatalogMetadataHelper.isGenericGameName(cleanTitle)
         val items = runCatching { catalogManager.getAll() }.getOrDefault(emptyList())
         return items.any { item ->
             val sameSource = item.sourceUrl.isNotBlank() && isSameSuperPsxUrl(item.sourceUrl, originUrl)
-            val sameTitle = cleanTitle.length >= 3 && item.resolvedGameName().contains(cleanTitle, ignoreCase = true)
+            val sameTitle = hasValidTitleKey &&
+                CatalogMetadataHelper.normalizedGameKey(item.resolvedGameName()) == targetTitleKey
             val sameFileName = item.fileName.trim().equals(expectedFile, ignoreCase = true)
             val sameScope = versionCusa.isBlank() || item.resolvedCusa().isBlank() || item.resolvedCusa().equals(versionCusa, ignoreCase = true)
             (sameSource || sameTitle) && sameFileName && sameScope
@@ -5372,7 +5554,7 @@ class FormiguinhaCatalogCrawler(
                 currentCoroutineContext().ensureActive()
 
                 if (shouldSkipEntry(entry)) {
-                    log("[Mocha-Pasta] Pulando ${entry.fileName} (versão PT-BR equivalente já capturada/catalogada).")
+                    log("[Mocha-Pasta] Pulando ${entry.fileName} (dispensado por regra de prioridade/base).")
                     progress = progress.copy(skippedItems = progress.skippedItems + 1)
                     onProgress(progress)
                     continue

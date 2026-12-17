@@ -1110,7 +1110,10 @@ private fun buildGameCatalogGroups(
     sortAlphabetical: Boolean
 ): List<GameCatalogGroup> {
     if (items.isEmpty()) return emptyList()
-    val byGame = items.groupBy { item -> item.resolvedGameName().lowercase() }
+    val byGame = items.groupBy { item ->
+        CatalogMetadataHelper.normalizedGameKey(item.resolvedGameName())
+            .ifBlank { item.resolvedGameName().lowercase() }
+    }
     val groups = byGame.map { (gameKey, gameItems) ->
         val displayGameName = gameItems
             .firstOrNull { it.type.equals("GAME", ignoreCase = true) }

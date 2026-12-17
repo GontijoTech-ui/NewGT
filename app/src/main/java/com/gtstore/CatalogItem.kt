@@ -72,16 +72,61 @@ object CatalogMetadataHelper {
             .replace("™", "")
             .replace("®", "")
             .replace("©", "")
-            .replace(Regex("\\[(?:UPDATE|PATCH|DLC|PS4|PKG|BACKPORT|FIX)[^\\]]*]", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("\\s+(?:PS4|PKG)\\s*$", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("^download\\s+", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s*[-|]\\s*(?:superpsx(?:\\.com)?|download(?:\\s+links)?)\\s*$", RegexOption.IGNORE_CASE), "")
+            .replace(
+                Regex("\\[(?:UPDATE|PATCH|DLC|PS4|PKG|ISO|FPKG|BACKPORT|FIX|CUSA\\d{5}|USA|EUR|EU|US|PT[-_]?BR|JPN|JP|ASIA|v\\d[^\\]]*)[^\\]]*]", RegexOption.IGNORE_CASE),
+                " "
+            )
+            .replace(
+                Regex("\\((?:PS4|PKG|ISO|FPKG|CUSA\\d{5}|USA|EUR|EU|US|PT[-_]?BR|JPN|JP|ASIA)\\)", RegexOption.IGNORE_CASE),
+                " "
+            )
+            .replace(Regex("(?:\\s+(?:PS4|PKG|FPKG|ISO|FREE\\s+DOWNLOAD|DOWNLOAD))+\\s*$", RegexOption.IGNORE_CASE), " ")
             .replace(Regex("\\s+"), " ")
+            .trim()
+            .trim('-', '|', ':')
             .trim()
         return s
     }
 
+    fun isGenericGameName(raw: String): Boolean {
+        val norm = normalizedGameKey(raw)
+        if (norm.length < 2) return true
+        return norm in setOf(
+            "download",
+            "download links",
+            "downloads",
+            "links",
+            "superpsx",
+            "superpsx com",
+            "ps4",
+            "pkg",
+            "ps4 pkg",
+            "ps4 games",
+            "versao unica",
+            "post direto",
+            "arquivo ps4",
+            "sem titulo",
+            "jogo ps4",
+            "game",
+            "base"
+        )
+    }
+
+    fun normalizedGameKey(raw: String): String {
+        val cleaned = cleanGameName(raw).ifBlank { raw.trim() }
+        if (cleaned.isBlank()) return ""
+        val nfd = java.text.Normalizer.normalize(cleaned, java.text.Normalizer.Form.NFD)
+        return Regex("\\p{InCombiningDiacriticalMarks}+").replace(nfd, "")
+            .lowercase()
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .trim()
+    }
+
     fun resolveGameName(explicitGameName: String, title: String): String {
         val cleanExplicit = cleanGameName(explicitGameName)
-        if (cleanExplicit.isNotBlank()) return cleanExplicit
+        if (cleanExplicit.isNotBlank() && !isGenericGameName(cleanExplicit)) return cleanExplicit
         val fromTitle = cleanGameName(title)
         return fromTitle.ifBlank { title.trim().ifBlank { "Sem título" } }
     }

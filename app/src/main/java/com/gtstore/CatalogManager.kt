@@ -172,7 +172,10 @@ class CatalogManager(
                     !CatalogMetadataHelper.areVariantsConflicting(candVar, incomingVariant, strictFirmware = true)
                 }
             }
-            else -> sameIdentityItems.firstOrNull()
+            else -> sameIdentityItems.firstOrNull { cand ->
+                val candVar = CatalogMetadataHelper.variantSignature(cand.fileName, cand.versionLabel, cand.title)
+                !CatalogMetadataHelper.areVariantsConflicting(candVar, incomingVariant, strictFirmware = true)
+            } ?: sameIdentityItems.firstOrNull()
         }
 
         if (existing != null) {
@@ -195,8 +198,14 @@ class CatalogManager(
                 fileName = finalFileName,
                 contentId = remote.contentId
             )
+            val cleanIncomingGameName = CatalogMetadataHelper.cleanGameName(gameName)
+                .takeUnless { CatalogMetadataHelper.isGenericGameName(it) }
+                .orEmpty()
+            val cleanExistingGameName = CatalogMetadataHelper.cleanGameName(existing.gameName)
+                .takeUnless { CatalogMetadataHelper.isGenericGameName(it) }
+                .orEmpty()
             val finalGameName = CatalogMetadataHelper.resolveGameName(
-                explicitGameName = gameName.trim().ifBlank { existing.gameName },
+                explicitGameName = cleanIncomingGameName.ifBlank { cleanExistingGameName },
                 title = existing.title.ifBlank { remote.title }
             )
 
