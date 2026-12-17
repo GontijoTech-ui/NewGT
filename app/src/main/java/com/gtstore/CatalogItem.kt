@@ -197,6 +197,20 @@ object CatalogMetadataHelper {
             .containsMatchIn(combinedLower)
     }
 
+    private fun hasFpsVariantToken(combinedLower: String, fpsNumber: String): Boolean {
+        return Regex(
+            "(?:^|[^a-z0-9]|(?<=\\dp))(?:$fpsNumber)[._\\s-]*fps(?=$|[^a-z0-9]|(?:720|900|1080|1440)p)",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(combinedLower)
+    }
+
+    private fun hasResolutionVariantToken(combinedLower: String, resolution: String): Boolean {
+        return Regex(
+            "(?:^|[^a-z0-9]|(?<=fps))$resolution(?=$|[^a-z0-9]|(?:30|60|120)[._\\s-]*fps|fps)",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(combinedLower)
+    }
+
     fun isOptionalFixName(vararg sources: String): Boolean {
         val combined = sources.joinToString(" ").lowercase()
         return hasVariantToken(combined, "optional[._\\s-]*fix|fix[._\\s-]*only")
@@ -248,14 +262,26 @@ object CatalogMetadataHelper {
         if (hasVariantToken(combinedLower, "free[._\\s-]*cam")) {
             parts.add("free_cam")
         }
-        if (hasVariantToken(combinedLower, "30[._\\s-]*fps")) {
+        if (hasFpsVariantToken(combinedLower, "30")) {
             parts.add("30fps")
         }
-        if (hasVariantToken(combinedLower, "60[._\\s-]*fps")) {
+        if (hasFpsVariantToken(combinedLower, "60")) {
             parts.add("60fps")
         }
-        if (hasVariantToken(combinedLower, "120[._\\s-]*fps")) {
+        if (hasFpsVariantToken(combinedLower, "120")) {
             parts.add("120fps")
+        }
+        if (hasResolutionVariantToken(combinedLower, "720p")) {
+            parts.add("720p")
+        }
+        if (hasResolutionVariantToken(combinedLower, "900p")) {
+            parts.add("900p")
+        }
+        if (hasResolutionVariantToken(combinedLower, "1080p")) {
+            parts.add("1080p")
+        }
+        if (hasResolutionVariantToken(combinedLower, "1440p")) {
+            parts.add("1440p")
         }
         if (hasVariantToken(combinedLower, "frame[._\\s-]*pacing(?:[._\\s-]*fix)?")) {
             parts.add("frame_pacing")
@@ -284,6 +310,10 @@ object CatalogMetadataHelper {
             "30fps",
             "60fps",
             "120fps",
+            "720p",
+            "900p",
+            "1080p",
+            "1440p",
             "frame_pacing",
             "modded"
         )
@@ -332,6 +362,16 @@ object CatalogMetadataHelper {
                 tags.add("[120fps]")
             "frame_pacing" in tokens && !baseTitle.contains("Frame Pacing", ignoreCase = true) ->
                 tags.add("[Frame Pacing Fix]")
+        }
+        when {
+            "720p" in tokens && !baseTitle.contains("720p", ignoreCase = true) ->
+                tags.add("[720p]")
+            "900p" in tokens && !baseTitle.contains("900p", ignoreCase = true) ->
+                tags.add("[900p]")
+            "1080p" in tokens && !baseTitle.contains("1080p", ignoreCase = true) ->
+                tags.add("[1080p]")
+            "1440p" in tokens && !baseTitle.contains("1440p", ignoreCase = true) ->
+                tags.add("[1440p]")
         }
         if (includeFirmwareTag) {
             val rawFw = extractRawFirmwareBracketTag(fileName, versionLabel)

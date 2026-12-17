@@ -38,6 +38,44 @@ class CatalogManager(
         private val iconCache = object : LruCache<String, ByteArray>(4 * 1024 * 1024) {
             override fun sizeOf(key: String, value: ByteArray): Int = value.size
         }
+
+        internal fun normalizeVersionKey(v: String?): String {
+            return v?.trim()?.removePrefix("0")?.ifBlank { "0" } ?: "0"
+        }
+
+        internal fun findMatchingItemForSave(
+            items: List<CatalogItem>,
+            contentId: String,
+            category: String,
+            version: String,
+            fileName: String,
+            versionLabel: String
+        ): Pair<List<CatalogItem>, CatalogItem?> {
+            val incomingVariant = CatalogMetadataHelper.variantSignature(fileName, versionLabel)
+            val sameIdentityItems = items.filter {
+                it.contentId.equals(contentId, ignoreCase = true) &&
+                    it.category.equals(category, ignoreCase = true) &&
+                    normalizeVersionKey(it.version) == normalizeVersionKey(version)
+            }
+            val existing = when {
+                sameIdentityItems.isEmpty() -> null
+                fileName.isNotBlank() -> {
+                    val incomingBase = fileName.trim().removeSuffix(".pkg").removeSuffix(".PKG")
+                    sameIdentityItems.firstOrNull { cand ->
+                        val candBase = cand.fileName.trim().removeSuffix(".pkg").removeSuffix(".PKG")
+                        candBase.isNotBlank() && candBase.equals(incomingBase, ignoreCase = true)
+                    } ?: sameIdentityItems.firstOrNull { cand ->
+                        val candVar = CatalogMetadataHelper.variantSignature(cand.fileName, cand.versionLabel, cand.title)
+                        !CatalogMetadataHelper.areVariantsConflicting(candVar, incomingVariant, strictFirmware = true)
+                    }
+                }
+                else -> sameIdentityItems.firstOrNull { cand ->
+                    val candVar = CatalogMetadataHelper.variantSignature(cand.fileName, cand.versionLabel, cand.title)
+                    !CatalogMetadataHelper.areVariantsConflicting(candVar, incomingVariant, strictFirmware = true)
+                } ?: sameIdentityItems.firstOrNull()
+            }
+            return sameIdentityItems to existing
+        }
     }
 
     private val prefs =
@@ -152,31 +190,14 @@ class CatalogManager(
     ): OperationResult {
 
         val items = loadItemsInternal()
-        val incomingVariant = CatalogMetadataHelper.variantSignature(fileName, versionLabel)
-
-        val sameIdentityItems = items.filter {
-            it.contentId.equals(remote.contentId, ignoreCase = true) &&
-                it.category.equals(remote.category, ignoreCase = true) &&
-                normalizeVersion(it.version) == normalizeVersion(remote.version)
-        }
-
-        val existing = when {
-            sameIdentityItems.isEmpty() -> null
-            fileName.isNotBlank() -> {
-                val incomingBase = fileName.trim().removeSuffix(".pkg").removeSuffix(".PKG")
-                sameIdentityItems.firstOrNull { cand ->
-                    val candBase = cand.fileName.trim().removeSuffix(".pkg").removeSuffix(".PKG")
-                    candBase.isNotBlank() && candBase.equals(incomingBase, ignoreCase = true)
-                } ?: sameIdentityItems.firstOrNull { cand ->
-                    val candVar = CatalogMetadataHelper.variantSignature(cand.fileName, cand.versionLabel, cand.title)
-                    !CatalogMetadataHelper.areVariantsConflicting(candVar, incomingVariant, strictFirmware = true)
-                }
-            }
-            else -> sameIdentityItems.firstOrNull { cand ->
-                val candVar = CatalogMetadataHelper.variantSignature(cand.fileName, cand.versionLabel, cand.title)
-                !CatalogMetadataHelper.areVariantsConflicting(candVar, incomingVariant, strictFirmware = true)
-            } ?: sameIdentityItems.firstOrNull()
-        }
+        val (sameIdentityItems, existing) = findMatchingItemForSave(
+            items = items,
+            contentId = remote.contentId,
+            category = remote.category,
+            version = remote.version,
+            fileName = fileName,
+            versionLabel = versionLabel
+        )
 
         if (existing != null) {
             val finalSourceUrl = if (sourceUrl.isNotBlank()) {
