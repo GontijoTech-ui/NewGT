@@ -11,7 +11,7 @@
       title: "PKG PS4 — Licença Vitalícia",
       priceCents: 1999,
       priceFormatted: "R$ 19,99",
-      description: "Exclusiva para 1 console PS4 — desbloqueia toda a biblioteca de jogos, updates e DLCs sem limite de downloads."
+      description: "Direto no console, ideal para quem busca o menor preço."
     },
     gtstore_cliente_apk: {
       itemId: "gtstore_cliente_apk",
@@ -20,7 +20,32 @@
       title: "APK Android — Licença Vitalícia",
       priceCents: 4999,
       priceFormatted: "R$ 49,99",
-      description: "Exclusiva para 1 aparelho Android — catálogo completo e envio direto para o PS4 na rede local."
+      description: "Envie jogos pelo celular e continue jogando no PS4."
+    }
+  };
+
+  const MODAL_INFO = {
+    suporte: {
+      title: "WhatsApp Suporte",
+      body: "Nosso atendimento funciona 7 dias por semana em horário comercial para dúvidas antes da compra, ativação de licença e suporte técnico.",
+      showSupportCta: true,
+      supportMessage: "Olá! Preciso de ajuda com a GTSTORE."
+    },
+    termos: {
+      title: "Termos de Uso",
+      body: "Cada licença vitalícia da GTSTORE oferece pagamento único, sem mensalidades, para o plano escolhido (PKG PS4 ou APK Android).\n\nA chave é pessoal, intransferível e fica vinculada ao primeiro dispositivo ativado. Para uso no PS4, o console precisa estar com o desbloqueio GoldHEN ativo.",
+      showSupportCta: false
+    },
+    privacidade: {
+      title: "Política de Privacidade",
+      body: "Coletamos apenas os dados necessários para o pedido: nome, WhatsApp com DDD, e-mail (opcional) e a senha criada para a Área do Usuário (armazenada apenas com hash criptográfico, nunca em texto puro).\n\nEssas informações são usadas exclusivamente para emitir sua chave, liberar o acesso na aba Usuário e prestar suporte.",
+      showSupportCta: false
+    },
+    reembolso: {
+      title: "Política de Reembolso",
+      body: "Solicitações de reembolso são analisadas e realizadas exclusivamente entrando em contato com o nosso suporte oficial pelo WhatsApp em horário comercial.\n\nPara agilizar o atendimento, informe o telefone utilizado na compra e o número do pedido.",
+      showSupportCta: true,
+      supportMessage: "Olá! Gostaria de falar com o suporte sobre reembolso de um pedido na GTSTORE."
     }
   };
 
@@ -82,19 +107,95 @@
       });
     });
 
-    const navSupportLink = document.getElementById("nav-support-link");
-    if (navSupportLink && publicCfg?.supportWhatsapp) {
+    const footerSupportLink = document.getElementById("footer-support-link");
+    if (footerSupportLink && publicCfg?.supportWhatsapp) {
       const waUrl = buildSupportWhatsappUrl(
         publicCfg.supportWhatsapp,
-        "Olá! Preciso de ajuda com a GtStore."
+        "Olá! Preciso de ajuda com a GTSTORE."
       );
       if (isSafeHttpsUrl(waUrl)) {
-        navSupportLink.href = waUrl;
-        navSupportLink.target = "_blank";
-        navSupportLink.rel = "noopener noreferrer";
-        navSupportLink.classList.remove("hidden");
+        footerSupportLink.href = waUrl;
+        footerSupportLink.target = "_blank";
+        footerSupportLink.rel = "noopener noreferrer";
+        footerSupportLink.removeAttribute("data-modal");
       }
     }
+  }
+
+  // ========================================================
+  // MODAL DE INFORMAÇÕES E FAQ
+  // ========================================================
+  function initFaqAndModals(publicCfg) {
+    document.querySelectorAll(".faq-trigger").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = btn.closest(".faq-item");
+        if (!item) return;
+        const isOpen = item.getAttribute("data-open") === "true";
+        const nextOpen = !isOpen;
+        item.setAttribute("data-open", nextOpen ? "true" : "false");
+        btn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+      });
+    });
+
+    const modal = document.getElementById("info-modal");
+    const modalTitle = document.getElementById("modal-title");
+    const modalBody = document.getElementById("modal-body");
+    const modalSupportCta = document.getElementById("modal-support-cta");
+    const closeBtn = document.getElementById("modal-close-btn");
+    const closeX = document.getElementById("modal-close-x");
+
+    if (!modal || !modalTitle || !modalBody) return;
+
+    function openModal(info) {
+      modalTitle.textContent = info.title || "Aviso";
+      modalBody.textContent = info.body || "";
+
+      if (modalSupportCta) {
+        const waUrl =
+          info.showSupportCta && publicCfg?.supportWhatsapp
+            ? buildSupportWhatsappUrl(
+                publicCfg.supportWhatsapp,
+                info.supportMessage || "Olá! Preciso de ajuda com a GTSTORE."
+              )
+            : "";
+
+        if (isSafeHttpsUrl(waUrl)) {
+          modalSupportCta.href = waUrl;
+          modalSupportCta.classList.remove("hidden");
+        } else {
+          modalSupportCta.classList.add("hidden");
+          modalSupportCta.href = "#";
+        }
+      }
+
+      modal.classList.remove("hidden");
+    }
+
+    function closeModal() {
+      modal.classList.add("hidden");
+    }
+
+    document.querySelectorAll("[data-modal]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        const modalKey = el.getAttribute("data-modal");
+        if (!modalKey) return;
+        const info = MODAL_INFO[modalKey];
+        if (!info) return;
+        e.preventDefault();
+        openModal(info);
+      });
+    });
+
+    closeBtn?.addEventListener("click", closeModal);
+    closeX?.addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !modal.classList.contains("hidden")) {
+        closeModal();
+      }
+    });
   }
 
   // ========================================================
@@ -104,68 +205,80 @@
     const form = document.getElementById("checkout-form");
     if (!form) return;
 
-    const heroCtaBtn = document.getElementById("btn-hero-cta");
-    const plansSection = document.getElementById("etapa-planos");
+    const heroCtaPlanos = document.getElementById("hero-cta-planos");
+    const heroCtaFaq = document.getElementById("hero-cta-faq");
     const cardPs4 = document.getElementById("card-plan-ps4");
     const cardAndroid = document.getElementById("card-plan-android");
+    const btnSelectPkg = document.getElementById("btn-select-pkg");
+    const btnSelectApk = document.getElementById("btn-select-apk");
     const selectedItemInput = document.getElementById("selected-item-id");
 
-    const summaryBadge = document.getElementById("summary-product-badge");
     const summaryTitle = document.getElementById("summary-plan-title");
-    const summaryDesc = document.getElementById("summary-plan-desc");
     const summaryScope = document.getElementById("summary-device-scope");
     const summaryPrefix = document.getElementById("summary-prefix");
     const summaryPrice = document.getElementById("summary-price");
 
     const nameInput = document.getElementById("customer-name");
     const whatsappInput = document.getElementById("customer-whatsapp");
+    const passwordInput = document.getElementById("customer-password");
+    const confirmPasswordInput = document.getElementById("customer-password-confirm");
+    const toggleCheckoutPassBtn = document.getElementById("btn-toggle-checkout-pass");
     const emailInput = document.getElementById("customer-email");
     const submitBtn = document.getElementById("btn-gerar-pix");
+    const submitBtnLabel = document.getElementById("checkout-btn-label");
     const errorBox = document.getElementById("checkout-error");
     const redirectBox = document.getElementById("checkout-redirect-box");
     const manualLink = document.getElementById("checkout-manual-link");
     const statusLink = document.getElementById("checkout-status-link");
 
-    let currentItemId = "gtstore_ps4_pkg";
+    let currentItemId = "gtstore_cliente_apk";
 
     function updatePayButtonLabel(prod) {
       if (!submitBtn || submitBtn.disabled) return;
-      submitBtn.textContent = `Pagar ${prod.priceFormatted} via Pix (InfinitePay)`;
+      const label = `Pagar ${prod.priceFormatted} via Pix (InfinitePay)`;
+      if (submitBtnLabel) {
+        submitBtnLabel.textContent = label;
+      } else {
+        submitBtn.textContent = label;
+      }
     }
 
     function selectPlan(itemId, scrollToCheckout = false) {
-      const prod = products[itemId] || products.gtstore_ps4_pkg;
+      const prod = products[itemId] || products.gtstore_cliente_apk;
       currentItemId = prod.itemId;
       if (selectedItemInput) selectedItemInput.value = prod.itemId;
 
       const isPs4 = prod.product === "ps4";
 
       if (cardPs4 && cardAndroid) {
-        cardPs4.classList.toggle("selected-cobalt", isPs4);
+        cardPs4.classList.toggle("plan-selected-pkg", isPs4);
         cardPs4.setAttribute("aria-pressed", isPs4 ? "true" : "false");
-        cardAndroid.classList.toggle("selected-emerald", !isPs4);
+
+        cardAndroid.classList.toggle("plan-selected-apk", !isPs4);
         cardAndroid.setAttribute("aria-pressed", !isPs4 ? "true" : "false");
-
-        const btnPs4 = cardPs4.querySelector(".select-plan-btn");
-        const btnAndroid = cardAndroid.querySelector(".select-plan-btn");
-        if (btnPs4) {
-          btnPs4.className = isPs4 ? "btn btn-cobalt btn-full select-plan-btn" : "btn btn-outline btn-full select-plan-btn";
-          btnPs4.textContent = isPs4 ? "Selecionado · PKG PS4" : "Selecionar PKG PS4";
-        }
-        if (btnAndroid) {
-          btnAndroid.className = !isPs4 ? "btn btn-emerald btn-full select-plan-btn" : "btn btn-outline btn-full select-plan-btn";
-          btnAndroid.textContent = !isPs4 ? "Selecionado · APK Android" : "Selecionar APK Android";
-        }
       }
 
-      if (summaryBadge) {
-        summaryBadge.textContent = isPs4 ? "Opção A · PKG PS4" : "Opção B · APK Android";
-        summaryBadge.className = isPs4 ? "pill pill-cobalt" : "pill pill-emerald";
+      if (btnSelectPkg) {
+        btnSelectPkg.className = isPs4
+          ? "btn btn-cobalt btn-full plan-cta-btn select-plan-btn"
+          : "btn btn-outline btn-full plan-cta-btn select-plan-btn";
+        btnSelectPkg.textContent = isPs4 ? "Selecionado · PKG PS4" : "Escolher PKG PS4";
       }
+
+      if (btnSelectApk) {
+        btnSelectApk.className = !isPs4
+          ? "btn btn-emerald btn-full plan-cta-btn select-plan-btn"
+          : "btn btn-emerald-soft btn-full plan-cta-btn select-plan-btn";
+        btnSelectApk.textContent = !isPs4 ? "Selecionado · APK Android" : "Escolher APK Android";
+      }
+
       if (summaryTitle) summaryTitle.textContent = prod.title;
-      if (summaryDesc) summaryDesc.textContent = prod.description;
-      if (summaryScope) summaryScope.textContent = isPs4 ? "Vitalícia (1 console PS4)" : "Vitalícia (1 aparelho Android)";
-      if (summaryPrefix) summaryPrefix.textContent = `${prod.prefix}-`;
+      if (summaryScope) {
+        summaryScope.textContent = isPs4
+          ? "Vitalícia · 1 console PS4"
+          : "Vitalícia · 1 aparelho Android";
+      }
+      if (summaryPrefix) summaryPrefix.textContent = `${prod.prefix}-XXXX-XXXX-XXXX`;
       if (summaryPrice) summaryPrice.textContent = prod.priceFormatted;
 
       updatePayButtonLabel(prod);
@@ -175,18 +288,22 @@
       }
     }
 
-    function openPlansStep(focusSection = true) {
-      if (plansSection) {
-        plansSection.classList.remove("hidden");
-        if (focusSection) {
-          plansSection.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
-      }
+    if (heroCtaPlanos) {
+      heroCtaPlanos.addEventListener("click", () => {
+        document.getElementById("planos")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
     }
 
-    if (heroCtaBtn) {
-      heroCtaBtn.addEventListener("click", () => {
-        openPlansStep(true);
+    if (heroCtaFaq) {
+      heroCtaFaq.addEventListener("click", () => {
+        const faqSection = document.getElementById("faq");
+        if (!faqSection) return;
+        const items = faqSection.querySelectorAll(".faq-item");
+        if (items[1]) {
+          items[1].setAttribute("data-open", "true");
+          items[1].querySelector(".faq-trigger")?.setAttribute("aria-expanded", "true");
+        }
+        faqSection.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }
 
@@ -207,20 +324,47 @@
 
     const urlParams = new URLSearchParams(window.location.search);
     const preselectedPlan = urlParams.get("plano");
-    if (preselectedPlan === "android" || preselectedPlan === "gtstore_cliente_apk") {
-      openPlansStep(false);
-      selectPlan("gtstore_cliente_apk", false);
-    } else if (preselectedPlan === "ps4" || preselectedPlan === "gtstore_ps4_pkg") {
-      openPlansStep(false);
+    if (preselectedPlan === "ps4" || preselectedPlan === "gtstore_ps4_pkg") {
       selectPlan("gtstore_ps4_pkg", false);
     } else {
-      selectPlan("gtstore_ps4_pkg", false);
+      selectPlan("gtstore_cliente_apk", false);
     }
 
     if (whatsappInput) {
       whatsappInput.addEventListener("input", () => {
         whatsappInput.value = formatWhatsappInput(whatsappInput.value);
       });
+    }
+
+    if (toggleCheckoutPassBtn && passwordInput) {
+      toggleCheckoutPassBtn.addEventListener("click", () => {
+        const showing = passwordInput.type === "text";
+        const nextType = showing ? "password" : "text";
+        passwordInput.type = nextType;
+        if (confirmPasswordInput) confirmPasswordInput.type = nextType;
+        toggleCheckoutPassBtn.textContent = showing ? "Mostrar" : "Ocultar";
+      });
+    }
+
+    function isPasswordSameAsPhone(password, phoneDigits) {
+      const passDigits = String(password || "").replace(/\D/g, "");
+      if (!passDigits || !phoneDigits) return false;
+      const onlyPhoneChars = /^[0-9+\s().-]+$/.test(String(password || "").trim());
+      if (!onlyPhoneChars) return false;
+      const normalizedPhone =
+        (phoneDigits.length === 10 || phoneDigits.length === 11) && !phoneDigits.startsWith("55")
+          ? `55${phoneDigits}`
+          : phoneDigits;
+      const localPhone =
+        normalizedPhone.startsWith("55") && normalizedPhone.length >= 12
+          ? normalizedPhone.slice(2)
+          : normalizedPhone;
+      return (
+        passDigits === phoneDigits ||
+        passDigits === normalizedPhone ||
+        passDigits === localPhone ||
+        `55${passDigits}` === normalizedPhone
+      );
     }
 
     function showFormError(msg) {
@@ -239,10 +383,12 @@
       event.preventDefault();
       hideFormError();
 
-      const prod = products[currentItemId] || products.gtstore_ps4_pkg;
+      const prod = products[currentItemId] || products.gtstore_cliente_apk;
       const customerName = String(nameInput?.value || "").trim();
       const rawWhatsapp = String(whatsappInput?.value || "").trim();
       const digits = rawWhatsapp.replace(/\D/g, "");
+      const password = String(passwordInput?.value ?? "");
+      const confirmPassword = String(confirmPasswordInput?.value ?? "");
       const customerEmail = String(emailInput?.value || "").trim();
 
       if (customerName.length < 2) {
@@ -257,6 +403,36 @@
         return;
       }
 
+      if (password.length < 6) {
+        showFormError("Crie uma senha com pelo menos 6 caracteres para acessar suas chaves.");
+        passwordInput?.focus();
+        return;
+      }
+
+      if (password.length > 128) {
+        showFormError("A senha deve ter no máximo 128 caracteres.");
+        passwordInput?.focus();
+        return;
+      }
+
+      if (/^\s+$/.test(password)) {
+        showFormError("A senha não pode conter apenas espaços.");
+        passwordInput?.focus();
+        return;
+      }
+
+      if (isPasswordSameAsPhone(password, digits)) {
+        showFormError("Por segurança, a senha não pode ser igual ao seu número de telefone.");
+        passwordInput?.focus();
+        return;
+      }
+
+      if (password !== confirmPassword) {
+        showFormError("As senhas não conferem. Digite a mesma senha nos dois campos.");
+        confirmPasswordInput?.focus();
+        return;
+      }
+
       if (customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
         showFormError("Informe um e-mail válido ou deixe o campo em branco.");
         emailInput?.focus();
@@ -264,7 +440,11 @@
       }
 
       submitBtn.disabled = true;
-      submitBtn.textContent = "Gerando cobrança Pix InfinitePay...";
+      if (submitBtnLabel) {
+        submitBtnLabel.textContent = "Gerando cobrança Pix InfinitePay...";
+      } else {
+        submitBtn.textContent = "Gerando cobrança Pix InfinitePay...";
+      }
 
       try {
         const resp = await fetch("/api/criar-pix", {
@@ -274,6 +454,7 @@
             itemId: prod.itemId,
             customerName,
             whatsapp: digits,
+            password,
             customerEmail
           })
         });
@@ -365,7 +546,7 @@
       if (publicCfg?.supportWhatsapp) {
         const waUrl = buildSupportWhatsappUrl(
           publicCfg.supportWhatsapp,
-          `Olá! Preciso de ajuda com meu pedido GtStore (${orderNsu || "sem ID"}).`
+          `Olá! Preciso de ajuda com meu pedido GTSTORE (${orderNsu || "sem ID"}).`
         );
         if (isSafeHttpsUrl(waUrl)) {
           supportErrorBtn.href = waUrl;
@@ -410,7 +591,7 @@
       const isPs4 = product === "ps4";
 
       licenseKeyEl.textContent = licenseKey || "GERADA";
-      paidCustomerEl.textContent = data?.customerName || "Cliente GtStore";
+      paidCustomerEl.textContent = data?.customerName || "Cliente GTSTORE";
       paidOrderIdEl.textContent = orderNsu;
 
       const defaultTitle = isPs4
@@ -428,14 +609,14 @@
 
       if (paidSubtitleEl) {
         paidSubtitleEl.textContent = isPs4
-          ? "Copie sua chave abaixo e ative diretamente na GtStore do seu PS4."
-          : "Copie sua chave abaixo, baixe o APK e ative no aplicativo GtStore Android.";
+          ? "Copie sua chave abaixo e ative diretamente na GTSTORE do seu PS4."
+          : "Copie sua chave abaixo, baixe o APK e ative no aplicativo GTSTORE Android.";
       }
 
       if (activationInstructionEl) {
         activationInstructionEl.textContent = isPs4
-          ? "Abra a GtStore no seu PS4 -> Licença Vitalícia -> digite esta chave (ela ficará vinculada exclusivamente a este console)."
-          : "Abra o app GtStore Android -> Ativar Licença -> cole esta chave.";
+          ? "Abra a GTSTORE no seu PS4 -> Licença Vitalícia -> digite esta chave (ela ficará vinculada exclusivamente a este console)."
+          : "Abra o app GTSTORE Android -> Ativar Licença -> cole esta chave.";
       }
 
       const targetDownloadUrl = isPs4
@@ -456,7 +637,7 @@
       if (supportDigits) {
         const waUrl = buildSupportWhatsappUrl(
           supportDigits,
-          `Olá! Acabei de adquirir a licença vitalícia GtStore (${isPs4 ? "PKG PS4" : "APK Android"}). Pedido: ${orderNsu} | Chave: ${licenseKey}`
+          `Olá! Acabei de adquirir a licença vitalícia GTSTORE (${isPs4 ? "PKG PS4" : "APK Android"}). Pedido: ${orderNsu} | Chave: ${licenseKey}`
         );
         if (isSafeHttpsUrl(waUrl)) {
           supportPaidBtn.href = waUrl;
@@ -549,7 +730,7 @@
   }
 
   // ========================================================
-  // ABA USUÁRIO (LOGIN POR TELEFONE + CHAVES E DOWNLOADS)
+  // ABA USUÁRIO (LOGIN POR TELEFONE + SENHA + CHAVES)
   // ========================================================
   function formatDisplayDate(ts) {
     const n = Number(ts || 0);
@@ -577,6 +758,7 @@
   }
 
   function initUserTab() {
+    const brandHomeBtn = document.getElementById("brand-home-btn");
     const tabLojaBtn = document.getElementById("tab-btn-loja");
     const tabUsuarioBtn = document.getElementById("tab-btn-usuario");
     const viewLoja = document.getElementById("view-loja");
@@ -591,6 +773,7 @@
     const togglePassBtn = document.getElementById("btn-toggle-user-pass");
     const loginBtn = document.getElementById("btn-user-login");
     const loginErrorEl = document.getElementById("user-login-error");
+    const backToStoreBtn = document.getElementById("back-to-store-btn");
 
     const welcomeNameEl = document.getElementById("user-welcome-name");
     const welcomePhoneEl = document.getElementById("user-welcome-phone");
@@ -633,9 +816,20 @@
       }
     }
 
+    brandHomeBtn?.addEventListener("click", () => {
+      switchTab("loja");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
     tabLojaBtn.addEventListener("click", () => switchTab("loja"));
     tabUsuarioBtn.addEventListener("click", () => switchTab("usuario"));
-    emptyGoStoreBtn?.addEventListener("click", () => switchTab("loja"));
+    backToStoreBtn?.addEventListener("click", () => {
+      switchTab("loja");
+      document.getElementById("planos")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    emptyGoStoreBtn?.addEventListener("click", () => {
+      switchTab("loja");
+      document.getElementById("planos")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
 
     const initialParams = new URLSearchParams(window.location.search);
     if (
@@ -752,8 +946,8 @@
       const instruction = document.createElement("p");
       instruction.className = "user-key-instruction";
       instruction.textContent = isPs4
-        ? "No PS4: abra a GtStore -> Licença Vitalícia -> digite esta chave."
-        : "No Android: instale o APK GtStore -> Ativar Licença -> cole esta chave.";
+        ? "No PS4: abra a GTSTORE -> Licença Vitalícia -> digite esta chave."
+        : "No Android: instale o APK GTSTORE -> Ativar Licença -> cole esta chave.";
 
       topGroup.append(header, title, codeBox);
       if (meta.childNodes.length > 0) topGroup.appendChild(meta);
@@ -799,7 +993,7 @@
       if (welcomeNameEl) {
         welcomeNameEl.textContent = user.customerName
           ? `Olá, ${user.customerName}`
-          : "Suas licenças GtStore";
+          : "Suas licenças GTSTORE";
       }
       if (welcomePhoneEl) {
         welcomePhoneEl.textContent = user.phone
@@ -870,7 +1064,7 @@
       clearLoginError();
 
       const rawPhone = String(phoneInput?.value || "").trim();
-      const rawPassword = String(passInput?.value || "").trim();
+      const rawPassword = String(passInput?.value ?? "");
       const phoneDigits = rawPhone.replace(/\D/g, "");
 
       if (phoneDigits.length < 10 || phoneDigits.length > 15) {
@@ -879,7 +1073,7 @@
         return;
       }
       if (!rawPassword) {
-        showLoginError("Digite sua senha (o telefone cadastrado na compra).");
+        showLoginError("Digite a senha que você criou na hora da compra.");
         passInput?.focus();
         return;
       }
@@ -924,6 +1118,7 @@
     const publicCfg = await loadPublicConfig();
     const products = mergeProducts(publicCfg);
     applyPublicConfigToDom(publicCfg, products);
+    initFaqAndModals(publicCfg);
     initLandingPage(products);
     initUserTab();
     initReturnPage(publicCfg);

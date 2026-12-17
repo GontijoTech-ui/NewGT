@@ -27,9 +27,9 @@ Se o painel mostrar *"Variables/Bindings cannot be added to a Worker that only h
 ## 2. Rotas Disponíveis
 
 - `GET /api/config`: retorna os planos disponíveis (`gtstore_ps4_pkg` R$ 19,99 e `gtstore_cliente_apk` R$ 49,99) e metadados públicos da vitrine (sem segredos).
-- `POST /api/criar-pix`: valida `itemId`, Nome e WhatsApp, fixa o valor no servidor (`1999` ou `4999` centavos), registra o telefone para acesso futuro à aba **Usuário** e cria link da InfinitePay com retorno para `/retorno.html` e webhook em `/api/webhook`.
-- `POST /api/webhook`: recebe notificação da InfinitePay, realiza `payment_check`, valida valor, cria a licença (`PS4-XXXX-XXXX-XXXX` ou `GT-XXXX-XXXX-XXXX`) em `POST https://api.gontijotech.com.br/admin/licenses` e vincula a chave ao telefone do cliente.
+- `POST /api/criar-pix`: valida `itemId`, Nome, WhatsApp e a senha criada pelo cliente (mínimo 6 caracteres e diferente do telefone), fixa o valor no servidor (`1999` ou `4999` centavos), armazena apenas o hash PBKDF2 no pedido pendente e cria link da InfinitePay com retorno para `/retorno.html` e webhook em `/api/webhook`.
+- `POST /api/webhook`: recebe notificação da InfinitePay, realiza `payment_check`, valida valor, cria a licença (`PS4-XXXX-XXXX-XXXX` ou `GT-XXXX-XXXX-XXXX`) em `POST https://api.gontijotech.com.br/admin/licenses` e ativa/vincula a conta do cliente com a senha criada na compra.
 - `GET /api/status?id=<order_nsu>`: retorna `PENDENTE` ou `PAGO` com a chave gerada, links de download (PKG PS4 e APK Android) e instruções.
-- `POST /api/usuario/login`: autentica o cliente usando telefone (login) e telefone (senha) com proteção contra força bruta e retorna token de sessão temporário + lista de chaves vinculadas ao telefone.
+- `POST /api/usuario/login`: autentica o cliente usando telefone (login) e a senha criada na compra com proteção contra força bruta e retorna token de sessão temporário + lista de chaves vinculadas ao telefone.
 - `GET /api/usuario/chaves`: valida o token `Bearer` da sessão e retorna as licenças e links de download pertencentes apenas ao telefone autenticado.
 

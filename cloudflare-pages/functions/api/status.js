@@ -81,12 +81,13 @@ export async function onRequestGet({ request, env }) {
           liberacao
         };
 
-        await Promise.all([
-          env.PIX_KV.put(orderNsu, JSON.stringify(updatedOrder), {
-            expirationTtl: 86400
-          }),
-          upsertCustomerAccountFromPurchase(env, updatedOrder, liberacao)
-        ]);
+        await upsertCustomerAccountFromPurchase(env, updatedOrder, liberacao);
+        delete updatedOrder.passwordSalt;
+        delete updatedOrder.passwordHash;
+
+        await env.PIX_KV.put(orderNsu, JSON.stringify(updatedOrder), {
+          expirationTtl: 86400
+        });
 
         return jsonResponse({
           status: "PAGO",

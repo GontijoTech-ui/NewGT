@@ -3,27 +3,28 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GtStore — Licenças Vitalícias PKG PS4 &amp; APK Android</title>
-  <meta name="description" content="Adquira sua licença vitalícia da GtStore para PKG PS4 ou APK Android via Pix InfinitePay com liberação imediata na tela.">
-  <meta name="theme-color" content="#080C12">
+  <title>GTSTORE — Licenças Vitalícias PS4 &amp; Android</title>
+  <meta name="description" content="Adquira sua licença vitalícia da GTSTORE para PKG PS4 ou APK Android via Pix InfinitePay com liberação imediata na tela.">
+  <meta name="theme-color" content="#060b14">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <!-- Cabeçalho -->
   <header class="topbar">
     <div class="container topbar-inner">
-      <a href="/" class="brand" aria-label="GtStore Início">
+      <button type="button" id="brand-home-btn" class="brand" aria-label="GTSTORE Início">
         <span class="brand-mark">GT</span>
         <span>
-          GTSTORE
-          <span class="brand-sub">LOJA.GONTIJOTECH.COM.BR</span>
+          <span class="brand-title">GTSTORE</span>
+          <span class="brand-sub">loja.gontijotech.com.br</span>
         </span>
-      </a>
+      </button>
 
       <div class="topbar-right">
-        <div class="topbar-tabs" role="tablist" aria-label="Seções da loja">
+        <nav class="topbar-tabs" role="tablist" aria-label="Navegação principal">
           <button
             type="button"
             id="tab-btn-loja"
@@ -44,330 +45,500 @@
           >
             Usuário
           </button>
-        </div>
-
-        <nav class="nav-links" aria-label="Navegação">
-          <a id="nav-support-link" href="#etapa-planos" class="hidden">Suporte</a>
         </nav>
       </div>
     </div>
   </header>
 
-  <main>
-    <div id="view-loja" role="tabpanel" aria-labelledby="tab-btn-loja">
-    <section id="topo" class="hero">
-      <div class="container">
-        <div class="hero-shell">
-          <div>
-            <span class="pill pill-cobalt">
-              <span class="led-dot pulse"></span>
-              GtStore Oficial · Licenças Vitalícias
-            </span>
+  <main class="main-shell">
+    <div class="container">
+      <!-- ABA LOJA -->
+      <div id="view-loja" class="store-stack" role="tabpanel" aria-labelledby="tab-btn-loja">
+        <!-- Hero -->
+        <section class="glass-card hero-card">
+          <div class="hero-glow-emerald" aria-hidden="true"></div>
+          <div class="hero-glow-blue" aria-hidden="true"></div>
 
-            <h1 class="hero-title">
-              Sua biblioteca PS4 completa com <span class="accent">liberação imediata</span>
-            </h1>
+          <div class="hero-grid">
+            <div class="hero-copy">
+              <span class="pill pill-cobalt">
+                <span class="led-dot pulse"></span>
+                GTSTORE Oficial · Licenças Vitalícias
+              </span>
 
-            <p class="hero-desc">
-              Escolha a licença vitalícia ideal para o seu console PS4 ou aparelho Android. Pagamento único via Pix InfinitePay, sem mensalidades e com chave gerada na hora.
-            </p>
+              <h1 class="hero-title">
+                Sua biblioteca de PS4 completa, <span class="gradient-text">do seu jeito</span>
+              </h1>
 
-            <div class="hero-cta-wrap">
-              <button type="button" id="btn-hero-cta" class="btn btn-cta-hero">
-                Adquira já
-              </button>
-            </div>
-          </div>
-
-          <aside class="differentials-card" aria-label="Diferenciais da GtStore">
-            <div class="differentials-heading">Por que escolher a GtStore</div>
-            <ul class="diff-list">
-              <li>
-                <span class="diff-icon" aria-hidden="true">✓</span>
-                <div>
-                  <span class="diff-title">Biblioteca completa e atualizada</span>
-                  <span class="diff-sub">Jogos, updates e DLCs organizados e sempre atualizados.</span>
-                </div>
-              </li>
-              <li>
-                <span class="diff-icon" aria-hidden="true">✓</span>
-                <div>
-                  <span class="diff-title">Suporte 7 dias por semana</span>
-                  <span class="diff-sub">Atendimento em horário comercial, todos os dias da semana.</span>
-                </div>
-              </li>
-              <li>
-                <span class="diff-icon" aria-hidden="true">✓</span>
-                <div>
-                  <span class="diff-title">Liberação imediata</span>
-                  <span class="diff-sub">Chave gerada na hora na tela após a confirmação do pagamento.</span>
-                </div>
-              </li>
-            </ul>
-          </aside>
-        </div>
-      </div>
-    </section>
-
-    <section id="etapa-planos" class="section hidden" aria-label="Escolha sua licença vitalícia">
-      <div class="container">
-        <div class="section-header">
-          <h2 class="section-title">1. Escolha seu plano vitalício</h2>
-          <p class="section-subtitle">Selecione abaixo qual licença deseja adquirir. Cada chave é exclusiva e separada por plataforma (PS4 ou Android).</p>
-        </div>
-
-        <div class="plans-grid">
-          <!-- Opção A — PKG PS4 -->
-          <div
-            class="plan-card selected-cobalt"
-            id="card-plan-ps4"
-            data-item-id="gtstore_ps4_pkg"
-            role="button"
-            tabindex="0"
-            aria-pressed="true"
-          >
-            <div>
-              <div class="card-badges">
-                <span class="pill pill-cobalt">Opção A · Console PS4</span>
-                <span class="pill pill-emerald">Licença Vitalícia</span>
-              </div>
-              <h3 class="plan-name">PKG PS4 — Licença Vitalícia</h3>
-              <p class="plan-desc">
-                Exclusiva para 1 console PS4 — desbloqueia toda a biblioteca de jogos, updates e DLCs sem limite de downloads.
-              </p>
-              <div class="plan-meta-row">
-                <span>Formato da chave</span>
-                <span class="plan-prefix">PS4-XXXX-XXXX-XXXX</span>
-              </div>
-            </div>
-
-            <div class="plan-footer">
-              <div class="plan-price-row">
-                <span class="plan-price" data-price-item="gtstore_ps4_pkg">R$ 19,99</span>
-                <span class="plan-price-note">Pagamento único · 1 console PS4</span>
-              </div>
-              <button type="button" class="btn btn-cobalt btn-full select-plan-btn" data-select-item="gtstore_ps4_pkg">
-                Selecionar PKG PS4
-              </button>
-            </div>
-          </div>
-
-          <!-- Opção B — APK Android -->
-          <div
-            class="plan-card"
-            id="card-plan-android"
-            data-item-id="gtstore_cliente_apk"
-            role="button"
-            tabindex="0"
-            aria-pressed="false"
-          >
-            <div>
-              <div class="card-badges">
-                <span class="pill pill-emerald">Opção B · Celular Android</span>
-                <span class="pill pill-cobalt">Licença Vitalícia</span>
-              </div>
-              <h3 class="plan-name">APK Android — Licença Vitalícia</h3>
-              <p class="plan-desc">
-                Exclusiva para 1 aparelho Android — catálogo completo e envio direto para o PS4 na rede local.
-              </p>
-              <div class="plan-meta-row">
-                <span>Formato da chave</span>
-                <span class="plan-prefix">GT-XXXX-XXXX-XXXX</span>
-              </div>
-            </div>
-
-            <div class="plan-footer">
-              <div class="plan-price-row">
-                <span class="plan-price" data-price-item="gtstore_cliente_apk">R$ 49,99</span>
-                <span class="plan-price-note">Pagamento único · 1 aparelho Android</span>
-              </div>
-              <button type="button" class="btn btn-outline btn-full select-plan-btn" data-select-item="gtstore_cliente_apk">
-                Selecionar APK Android
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div id="checkout" class="checkout-wrapper">
-          <div class="checkout-summary">
-            <div>
-              <span id="summary-product-badge" class="pill pill-cobalt" style="margin-bottom: 12px;">Opção A · PKG PS4</span>
-              <h3 id="summary-plan-title" class="plan-name" style="font-size: 1.32rem;">PKG PS4 — Licença Vitalícia</h3>
-              <p id="summary-plan-desc" class="plan-desc" style="margin-bottom: 16px;">
-                Exclusiva para 1 console PS4 — desbloqueia toda a biblioteca de jogos, updates e DLCs sem limite de downloads.
+              <p class="hero-desc">
+                Escolha baixar direto no console ou enviar pelo celular em segundos. Pagamento único via Pix, sem mensalidade e com chave liberada na hora.
               </p>
 
-              <div>
-                <div class="summary-row">
-                  <span>Tipo de licença</span>
-                  <span id="summary-device-scope">Vitalícia (1 console PS4)</span>
-                </div>
-                <div class="summary-row">
-                  <span>Prefixo da chave</span>
-                  <span id="summary-prefix" class="plan-prefix">PS4-</span>
-                </div>
-                <div class="summary-row">
-                  <span>Atendimento</span>
-                  <span style="color: var(--emerald); font-weight: 700;">Horário comercial · 7 dias/sem</span>
-                </div>
-                <div class="summary-row">
-                  <span>Entrega</span>
-                  <span>Imediata após o Pix</span>
-                </div>
-                <div class="summary-row">
-                  <span>Total a Pagar (Pix)</span>
-                  <span id="summary-price" style="color: #fff;">R$ 19,99</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="alert-box">
-              Pagamento processado pela <strong>InfinitePay</strong>. Assim que o Pix for confirmado, sua chave exclusiva aparecerá na tela de retorno.
-            </div>
-          </div>
-
-          <form id="checkout-form" class="form-grid" novalidate>
-            <input type="hidden" id="selected-item-id" name="itemId" value="gtstore_ps4_pkg">
-
-            <div class="field-group">
-              <label for="customer-name">Nome completo</label>
-              <input
-                type="text"
-                id="customer-name"
-                name="customerName"
-                class="input-control"
-                placeholder="Ex.: João Silva"
-                autocomplete="name"
-                minlength="2"
-                maxlength="80"
-                required
-              >
-            </div>
-
-            <div class="field-group">
-              <label for="customer-whatsapp">WhatsApp (com DDD)</label>
-              <input
-                type="tel"
-                id="customer-whatsapp"
-                name="whatsapp"
-                class="input-control"
-                placeholder="Ex.: (31) 99999-9999"
-                autocomplete="tel"
-                inputmode="tel"
-                maxlength="20"
-                required
-              >
-              <span class="field-hint">Este telefone será seu login e senha na aba Usuário para acessar suas chaves quando quiser.</span>
-            </div>
-
-            <div class="field-group">
-              <label for="customer-email">E-mail (opcional)</label>
-              <input
-                type="email"
-                id="customer-email"
-                name="customerEmail"
-                class="input-control"
-                placeholder="Ex.: voce@email.com"
-                autocomplete="email"
-                maxlength="120"
-              >
-            </div>
-
-            <div id="checkout-error" class="alert-box alert-error hidden" role="alert"></div>
-
-            <button type="submit" id="btn-gerar-pix" class="btn btn-emerald btn-full">
-              Pagar R$ 19,99 via Pix (InfinitePay)
-            </button>
-
-            <div id="checkout-redirect-box" class="alert-box alert-info hidden">
-              <strong>Checkout criado!</strong> Caso não seja redirecionado automaticamente, clique abaixo:
-              <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 10px;">
-                <a id="checkout-manual-link" href="#" class="btn btn-emerald">Abrir Pagamento Pix</a>
-                <a id="checkout-status-link" href="/retorno.html" class="btn btn-outline">Ir para Tela de Liberação</a>
-              </div>
-            </div>
-          </form>
-        </div>
-      </div>
-    </section>
-    </div>
-
-    <!-- Aba Usuário (Área do Cliente) -->
-    <section id="aba-usuario" class="section hidden" role="tabpanel" aria-labelledby="tab-btn-usuario">
-      <div class="container">
-        <!-- Login do Cliente -->
-        <div id="user-login-panel" class="user-login-card">
-          <div style="margin-bottom: 16px;">
-            <span class="pill pill-cobalt">
-              <span class="led-dot"></span>
-              Área do Usuário
-            </span>
-          </div>
-
-          <h2 class="section-title">Acesse suas chaves e downloads</h2>
-          <p class="section-subtitle" style="margin-bottom: 22px;">
-            Entre usando o telefone com DDD cadastrado na hora da compra como <strong>login</strong> e <strong>senha</strong>.
-          </p>
-
-          <form id="user-login-form" class="form-grid" novalidate>
-            <div class="field-group">
-              <label for="user-login-phone">Login (Telefone com DDD)</label>
-              <input
-                type="tel"
-                id="user-login-phone"
-                name="telefone"
-                class="input-control"
-                placeholder="Ex.: (31) 99999-9999"
-                autocomplete="username"
-                inputmode="tel"
-                maxlength="20"
-                required
-              >
-            </div>
-
-            <div class="field-group">
-              <label for="user-login-password">Senha (seu telefone com DDD)</label>
-              <div class="password-wrap">
-                <input
-                  type="password"
-                  id="user-login-password"
-                  name="senha"
-                  class="input-control"
-                  placeholder="Digite o mesmo telefone da compra"
-                  autocomplete="current-password"
-                  inputmode="tel"
-                  maxlength="24"
-                  required
-                >
-                <button
-                  type="button"
-                  id="btn-toggle-user-pass"
-                  class="btn-toggle-pass"
-                  aria-label="Mostrar ou ocultar senha"
-                >
-                  Mostrar
+              <div class="hero-cta-wrap">
+                <button type="button" id="hero-cta-planos" class="btn btn-cobalt btn-lg">
+                  Ver planos
+                </button>
+                <button type="button" id="hero-cta-faq" class="btn btn-ghost btn-lg">
+                  Qual a diferença?
                 </button>
               </div>
-              <span class="field-hint">Use o mesmo número de WhatsApp informado ao realizar o pedido.</span>
             </div>
 
-            <div id="user-login-error" class="alert-box alert-error hidden" role="alert"></div>
+            <aside class="differentials-card" aria-label="Diferenciais da GTSTORE">
+              <div class="differentials-heading">Por que escolher a GTSTORE</div>
+              <ul class="diff-list">
+                <li>
+                  <span class="diff-icon-box diff-icon-blue" aria-hidden="true">
+                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+                    </svg>
+                  </span>
+                  <div>
+                    <span class="diff-title">Biblioteca completa e atualizada</span>
+                    <span class="diff-sub">Jogos, updates e DLCs sem limite de downloads.</span>
+                  </div>
+                </li>
+                <li>
+                  <span class="diff-icon-box diff-icon-emerald" aria-hidden="true">
+                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                  </span>
+                  <div>
+                    <span class="diff-title">Liberação imediata no Pix</span>
+                    <span class="diff-sub">Chave vitalícia gerada na hora via InfinitePay.</span>
+                  </div>
+                </li>
+                <li>
+                  <span class="diff-icon-box diff-icon-indigo" aria-hidden="true">
+                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  </span>
+                  <div>
+                    <span class="diff-title">Suporte 7 dias por semana</span>
+                    <span class="diff-sub">Atendimento direto em horário comercial.</span>
+                  </div>
+                </li>
+              </ul>
+            </aside>
+          </div>
+        </section>
 
-            <button type="submit" id="btn-user-login" class="btn btn-cobalt btn-full">
-              Entrar e ver minhas chaves
+        <!-- Seção de Planos -->
+        <section id="planos" class="section-block" aria-label="Escolha sua licença vitalícia">
+          <div class="section-header">
+            <h2 class="section-title">Escolha sua licença vitalícia</h2>
+            <p class="section-subtitle">Pagamento único, sem renovação. Chave vinculada ao primeiro dispositivo ativado.</p>
+          </div>
+
+          <div class="plans-grid">
+            <!-- Plano 1: PKG PS4 -->
+            <article
+              id="card-plan-ps4"
+              class="glass-card plan-card"
+              data-item-id="gtstore_ps4_pkg"
+              role="button"
+              tabindex="0"
+              aria-pressed="false"
+            >
+              <div>
+                <div class="plan-top-row">
+                  <span class="pill-tag pill-tag-muted">Economia</span>
+                  <span class="plan-device-tag">1 console PS4</span>
+                </div>
+
+                <h3 class="plan-name">PKG PS4</h3>
+                <p class="plan-desc">Direto no console, ideal para quem busca o menor preço.</p>
+
+                <div class="plan-price-block">
+                  <span class="plan-price" data-price-item="gtstore_ps4_pkg">R$ 19,99</span>
+                  <span class="plan-price-note">pagamento único</span>
+                </div>
+
+                <ul class="plan-features">
+                  <li>
+                    <svg class="icon-blue" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span>Baixa direto na memória interna do PS4</span>
+                  </li>
+                  <li>
+                    <svg class="icon-blue" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span>Instalação manual via GoldHEN (<strong>Debug Settings</strong>)</span>
+                  </li>
+                  <li class="muted-item">
+                    <svg class="icon-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path stroke-linecap="round" d="M12 8v4m0 4h.01" />
+                    </svg>
+                    <span>Mantém o app aberto durante o download</span>
+                  </li>
+                  <li class="muted-item">
+                    <svg class="icon-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path stroke-linecap="round" d="M12 8v4m0 4h.01" />
+                    </svg>
+                    <span>Velocidade padrão de download</span>
+                  </li>
+                </ul>
+              </div>
+
+              <button type="button" id="btn-select-pkg" class="btn btn-outline btn-full plan-cta-btn select-plan-btn" data-select-item="gtstore_ps4_pkg">
+                Escolher PKG PS4
+              </button>
+            </article>
+
+            <!-- Plano 2: APK Android (Recomendado) -->
+            <article
+              id="card-plan-android"
+              class="glass-card plan-card plan-selected-apk"
+              data-item-id="gtstore_cliente_apk"
+              role="button"
+              tabindex="0"
+              aria-pressed="true"
+            >
+              <div class="plan-card-glow" aria-hidden="true"></div>
+              <div style="position: relative;">
+                <div class="plan-top-row">
+                  <span class="pill-tag pill-tag-emerald">Recomendado</span>
+                  <span class="plan-device-tag plan-device-tag-emerald">1 aparelho Android</span>
+                </div>
+
+                <h3 class="plan-name">APK Android</h3>
+                <p class="plan-desc plan-desc-light">Envie jogos pelo celular e continue jogando no PS4.</p>
+
+                <div class="plan-price-block">
+                  <span class="plan-price" data-price-item="gtstore_cliente_apk">R$ 49,99</span>
+                  <span class="plan-price-note">pagamento único</span>
+                </div>
+
+                <ul class="plan-features">
+                  <li>
+                    <svg class="icon-emerald" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span>Envio direto pelo celular na rede local</span>
+                  </li>
+                  <li>
+                    <svg class="icon-emerald" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span>Downloads mais rápidos e em segundo plano</span>
+                  </li>
+                  <li>
+                    <svg class="icon-emerald" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span>Continue jogando enquanto o jogo instala</span>
+                  </li>
+                  <li>
+                    <svg class="icon-emerald" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span>Não depende de manter app aberto no PS4</span>
+                  </li>
+                </ul>
+              </div>
+
+              <button type="button" id="btn-select-apk" class="btn btn-emerald btn-full plan-cta-btn select-plan-btn" style="position: relative;" data-select-item="gtstore_cliente_apk">
+                Selecionado · APK Android
+              </button>
+            </article>
+          </div>
+        </section>
+
+        <!-- Seção de Checkout -->
+        <section id="checkout" class="glass-card checkout-card" aria-label="Finalizar compra">
+          <div class="checkout-grid">
+            <!-- Resumo do Pedido -->
+            <div class="checkout-summary-col">
+              <div class="kicker">Resumo da sua compra</div>
+              <h2 id="summary-plan-title" class="summary-title">APK Android — Licença Vitalícia</h2>
+
+              <div class="summary-box">
+                <div class="summary-row">
+                  <span class="summary-row-label">Licença</span>
+                  <span id="summary-device-scope" class="summary-row-val">Vitalícia · 1 aparelho Android</span>
+                </div>
+                <div class="summary-row">
+                  <span class="summary-row-label">Formato da chave</span>
+                  <span id="summary-prefix" class="summary-key-badge">GT-XXXX-XXXX-XXXX</span>
+                </div>
+                <div class="summary-row">
+                  <span class="summary-row-label">Entrega</span>
+                  <span class="summary-row-val emerald">Imediata na tela</span>
+                </div>
+                <div class="summary-row summary-total-row">
+                  <span class="summary-row-val">Total a pagar</span>
+                  <span id="summary-price" class="summary-total-price">R$ 49,99</span>
+                </div>
+              </div>
+
+              <div class="secure-note">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 11c0-1.657-1.343-3-3-3m6 3c0-3.314-2.686-6-6-6m9 6a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4" />
+                </svg>
+                <span>Pagamento processado com segurança via Pix (<strong>InfinitePay</strong>).</span>
+              </div>
+            </div>
+
+            <!-- Formulário Real -->
+            <form id="checkout-form" class="form-grid" novalidate>
+              <input type="hidden" id="selected-item-id" name="itemId" value="gtstore_cliente_apk">
+
+              <div class="form-row-2">
+                <div class="field-group">
+                  <label for="customer-name">Nome completo *</label>
+                  <input
+                    type="text"
+                    id="customer-name"
+                    name="customerName"
+                    class="input-control"
+                    placeholder="Ex.: Lucas Almeida"
+                    autocomplete="name"
+                    minlength="2"
+                    maxlength="80"
+                    required
+                  >
+                </div>
+
+                <div class="field-group">
+                  <label for="customer-whatsapp">WhatsApp com DDD *</label>
+                  <input
+                    type="tel"
+                    id="customer-whatsapp"
+                    name="whatsapp"
+                    class="input-control"
+                    placeholder="(31) 99999-9999"
+                    autocomplete="tel"
+                    inputmode="tel"
+                    maxlength="20"
+                    required
+                  >
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="field-group">
+                  <label for="customer-password">Crie uma senha (Área do Usuário) *</label>
+                  <div class="password-wrap">
+                    <input
+                      type="password"
+                      id="customer-password"
+                      name="password"
+                      class="input-control"
+                      placeholder="Mín. 6 caracteres"
+                      autocomplete="new-password"
+                      minlength="6"
+                      maxlength="128"
+                      required
+                    >
+                    <button
+                      type="button"
+                      id="btn-toggle-checkout-pass"
+                      class="btn-toggle-pass"
+                      aria-label="Mostrar ou ocultar senha"
+                    >
+                      Mostrar
+                    </button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label for="customer-password-confirm">Confirmar senha *</label>
+                  <input
+                    type="password"
+                    id="customer-password-confirm"
+                    name="confirmPassword"
+                    class="input-control"
+                    placeholder="Repita sua senha"
+                    autocomplete="new-password"
+                    minlength="6"
+                    maxlength="128"
+                    required
+                  >
+                </div>
+              </div>
+
+              <span class="field-hint" style="margin-top: -8px;">
+                Use seu WhatsApp + esta senha (diferente do telefone) para acessar suas chaves na aba <strong>Usuário</strong>. Se já tiver conta neste número, sua senha anterior será mantida.
+              </span>
+
+              <div class="field-group">
+                <label for="customer-email">E-mail <span class="label-opt">(opcional)</span></label>
+                <input
+                  type="email"
+                  id="customer-email"
+                  name="customerEmail"
+                  class="input-control"
+                  placeholder="voce@email.com"
+                  autocomplete="email"
+                  maxlength="120"
+                >
+              </div>
+
+              <div id="checkout-error" class="alert-box alert-error hidden" role="alert"></div>
+
+              <button type="submit" id="btn-gerar-pix" class="btn btn-emerald btn-lg btn-full">
+                <svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+                <span id="checkout-btn-label">Pagar R$ 49,99 via Pix (InfinitePay)</span>
+              </button>
+
+              <div id="checkout-redirect-box" class="alert-box alert-info hidden">
+                <strong>Checkout criado!</strong> Caso não seja redirecionado automaticamente, clique abaixo:
+                <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 10px;">
+                  <a id="checkout-manual-link" href="#" class="btn btn-emerald">Abrir Pagamento Pix</a>
+                  <a id="checkout-status-link" href="/retorno.html" class="btn btn-outline">Ir para Tela de Liberação</a>
+                </div>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- Mini FAQ em Acordeão -->
+        <section id="faq" class="section-block" aria-label="Dúvidas frequentes">
+          <div class="section-header">
+            <h2 class="section-title">Dúvidas frequentes</h2>
+          </div>
+
+          <div class="faq-list">
+            <div class="faq-item glass-card" data-open="false">
+              <button type="button" class="faq-trigger" aria-expanded="false">
+                <span>Meu PS4 precisa ser desbloqueado?</span>
+                <svg class="faq-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <div class="faq-content">
+                <div class="faq-inner">
+                  <div class="faq-body">
+                    Sim, o console precisa estar com o <strong>GoldHEN</strong> ativo. No plano <strong>PKG PS4</strong>, o arquivo é baixado no console e instalado em <em>Debug Settings</em>. No plano <strong>APK Android</strong>, o envio é feito pelo celular na mesma rede Wi-Fi.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="faq-item glass-card" data-open="false">
+              <button type="button" class="faq-trigger" aria-expanded="false">
+                <span>Qual a diferença prática entre PKG e APK?</span>
+                <svg class="faq-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <div class="faq-content">
+                <div class="faq-inner">
+                  <div class="faq-body">
+                    No <strong>PKG (R$ 19,99)</strong>, você baixa com o aplicativo aberto no PS4 em velocidade padrão e faz a instalação manual. No <strong>APK (R$ 49,99)</strong>, você controla tudo pelo celular com downloads mais rápidos em segundo plano enquanto continua jogando normalmente.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="faq-item glass-card" data-open="false">
+              <button type="button" class="faq-trigger" aria-expanded="false">
+                <span>E se eu formatar o PS4 ou trocar de celular?</span>
+                <svg class="faq-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <div class="faq-content">
+                <div class="faq-inner">
+                  <div class="faq-body">
+                    Cada chave fica vinculada ao primeiro dispositivo ativado para evitar uso indevido. Em caso de formatação do mesmo console ou suporte técnico, nossa equipe atende em horário comercial pelo WhatsApp.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ABA USUÁRIO -->
+      <section id="aba-usuario" class="hidden" role="tabpanel" aria-labelledby="tab-btn-usuario">
+        <!-- Login do Cliente -->
+        <div id="user-login-panel" class="user-login-wrap">
+          <div class="glass-card user-login-card">
+            <div class="user-login-header">
+              <div class="user-key-badge-icon" aria-hidden="true">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                </svg>
+              </div>
+              <h2 class="section-title">Acesse suas chaves e downloads</h2>
+              <p class="section-subtitle">
+                Entre com o <strong>telefone com DDD</strong> e a <strong>senha</strong> que você criou na hora da compra.
+              </p>
+            </div>
+
+            <form id="user-login-form" class="form-grid" novalidate>
+              <div class="field-group">
+                <label for="user-login-phone">Login (Telefone com DDD)</label>
+                <input
+                  type="tel"
+                  id="user-login-phone"
+                  name="telefone"
+                  class="input-control"
+                  placeholder="(31) 99999-9999"
+                  autocomplete="username"
+                  inputmode="tel"
+                  maxlength="20"
+                  required
+                >
+              </div>
+
+              <div class="field-group">
+                <label for="user-login-password">Senha</label>
+                <div class="password-wrap">
+                  <input
+                    type="password"
+                    id="user-login-password"
+                    name="senha"
+                    class="input-control"
+                    placeholder="Digite a senha criada na compra"
+                    autocomplete="current-password"
+                    maxlength="128"
+                    required
+                  >
+                  <button
+                    type="button"
+                    id="btn-toggle-user-pass"
+                    class="btn-toggle-pass"
+                    aria-label="Mostrar ou ocultar senha"
+                  >
+                    Mostrar
+                  </button>
+                </div>
+                <span class="field-hint">Use o WhatsApp informado no pedido e a senha cadastrada na compra.</span>
+              </div>
+
+              <div id="user-login-error" class="alert-box alert-error hidden" role="alert"></div>
+
+              <button type="submit" id="btn-user-login" class="btn btn-cobalt btn-full">
+                Entrar e ver minhas chaves
+              </button>
+            </form>
+
+            <button type="button" id="back-to-store-btn" class="back-link-btn">
+              ← Voltar para os planos
             </button>
-          </form>
+          </div>
         </div>
 
         <!-- Painel Autenticado do Cliente -->
-        <div id="user-dashboard-panel" class="user-dashboard-card hidden">
+        <div id="user-dashboard-panel" class="glass-card user-dashboard-card hidden">
           <div class="user-dashboard-header">
             <div>
               <span class="pill pill-emerald" style="margin-bottom: 10px;">
                 <span class="led-dot"></span>
                 Sessão Ativa
               </span>
-              <h2 id="user-welcome-name" class="section-title">Suas licenças GtStore</h2>
+              <h2 id="user-welcome-name" class="section-title">Suas licenças GTSTORE</h2>
               <p id="user-welcome-phone" class="section-subtitle"></p>
             </div>
 
@@ -389,27 +560,56 @@
           <div id="user-keys-empty" class="alert-box alert-info hidden">
             <strong>Nenhuma chave confirmada encontrada para este telefone ainda.</strong>
             <p style="margin: 8px 0 12px; color: var(--text-muted);">
-              Se você acabou de gerar um Pix, aguarde a confirmação do pagamento e clique em "Atualizar chaves".
+              Se você acabou de concluir um Pix, aguarde alguns instantes e clique em "Atualizar chaves".
             </p>
             <button type="button" id="btn-empty-go-store" class="btn btn-cobalt">
-              Ir para a Loja
+              Ir para os planos
             </button>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   </main>
 
+  <!-- Rodapé -->
   <footer class="footer">
     <div class="container footer-inner">
       <div>
-        <strong>GTSTORE</strong> · <span>loja.gontijotech.com.br</span> · Licenças Vitalícias PS4 &amp; Android
+        <span class="footer-brand">GTSTORE</span> · loja.gontijotech.com.br · Suporte em horário comercial, 7 dias por semana
       </div>
-      <div>
-        <span>Suporte em horário comercial, 7 dias por semana</span>
+      <div class="footer-links">
+        <a id="footer-support-link" href="#suporte" data-modal="suporte" class="footer-link footer-link-support">WhatsApp Suporte</a>
+        <button type="button" data-modal="termos" class="footer-link">Termos de Uso</button>
+        <button type="button" data-modal="privacidade" class="footer-link">Privacidade</button>
+        <button type="button" data-modal="reembolso" class="footer-link">Reembolso</button>
       </div>
     </div>
   </footer>
+
+  <!-- Modal de Informações -->
+  <div id="info-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="glass-card modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title" class="modal-title">Aviso</h3>
+        <button type="button" id="modal-close-x" class="modal-close-x" aria-label="Fechar janela">&times;</button>
+      </div>
+      <p id="modal-body" class="modal-body"></p>
+      <div class="modal-actions">
+        <a
+          id="modal-support-cta"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-emerald hidden"
+        >
+          Falar com o Suporte (WhatsApp)
+        </a>
+        <button type="button" id="modal-close-btn" class="btn btn-cobalt">
+          Entendi
+        </button>
+      </div>
+    </div>
+  </div>
 
   <script src="/app.js" defer></script>
 </body>

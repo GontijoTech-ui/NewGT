@@ -3,9 +3,7 @@ import {
   getUserKvKey,
   jsonResponse,
   normalizeWhatsapp,
-  safeEqualStrings,
   signUserSessionToken,
-  upsertCustomerAccountFromPurchase,
   verifyPasswordDigest
 } from "../../lib/gtstore.js";
 
@@ -41,12 +39,14 @@ export async function onRequestPost({ request, env }) {
     }
 
     const rawPhone = String(body?.telefone || body?.whatsapp || body?.phone || "").trim();
-    const rawPassword = String(body?.senha || body?.password || "").trim();
+    const rawPassword = typeof body?.senha === "string"
+      ? body.senha
+      : (typeof body?.password === "string" ? body.password : "");
 
     const normalizedPhone = normalizeWhatsapp(rawPhone);
     if (!normalizedPhone || !rawPassword) {
       return jsonResponse(
-        { error: "Informe seu telefone com DDD no login e na senha." },
+        { error: "Informe seu telefone com DDD e a senha cadastrada na compra." },
         400
       );
     }
@@ -64,42 +64,20 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    const normalizedPasswordPhone = normalizeWhatsapp(rawPassword);
     const kvKey = getUserKvKey(normalizedPhone);
     const userRecord = env?.PIX_KV
       ? await env.PIX_KV.get(kvKey, "json").catch(() => null)
       : null;
 
     let authenticated = false;
-    let customerName = userRecord?.customerName || "";
-    let fetchedData = null;
+    const customerName = userRecord?.customerName || "";
 
     if (userRecord && userRecord.passwordSalt && userRecord.passwordHash) {
-      if (normalizedPasswordPhone) {
-        authenticated = await verifyPasswordDigest(
-          normalizedPasswordPhone,
-          userRecord.passwordSalt,
-          userRecord.passwordHash
-        );
-      }
-      if (!authenticated) {
-        authenticated = await verifyPasswordDigest(
-          rawPassword,
-          userRecord.passwordSalt,
-          userRecord.passwordHash
-        );
-      }
-    } else if (normalizedPasswordPhone && safeEqualStrings(normalizedPasswordPhone, normalizedPhone)) {
-      // Compatibilidade para compras anteriores ou chaves cadastradas manualmente no Admin com WhatsApp
-      fetchedData = await fetchCustomerLicensesByPhone(env, normalizedPhone);
-      if (fetchedData.licenses.length > 0) {
-        authenticated = true;
-        customerName = fetchedData.customerName || "";
-        await upsertCustomerAccountFromPurchase(env, {
-          whatsapp: normalizedPhone,
-          customerName
-        }).catch(() => {});
-      }
+      authenticated = await verifyPasswordDigest(
+        rawPassword,
+        userRecord.passwordSalt,
+        userRecord.passwordHash
+      );
     }
 
     if (!authenticated) {
@@ -108,16 +86,14 @@ export async function onRequestPost({ request, env }) {
         recordFailedAttempt(env, phoneLimitKey)
       ]);
       return jsonResponse(
-        { error: "Telefone ou senha incorretos, ou nenhum cadastro encontrado para este número." },
+        { error: "Telefone ou senha incorretos, ou nenhuma conta ativa encontrada para este número." },
         401
       );
     }
 
     await clearFailedAttempts(env, phoneLimitKey);
 
-    if (!fetchedData) {
-      fetchedData = await fetchCustomerLicensesByPhone(env, normalizedPhone);
-    }
+    const fetchedData = await fetchCustomerLicensesByPhone(env, normalizedPhone);
     const finalName = fetchedData.customerName || customerName || "Cliente GtStore";
     const session = await signUserSessionToken(env, {
       phone: normalizedPhone,

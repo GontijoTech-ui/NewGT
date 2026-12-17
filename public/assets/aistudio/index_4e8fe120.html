@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GTSTORE — Preview da Página Inicial</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            bg: '#060b14',
+            surface: '#0d1526',
+            card: '#101a2e',
+            border: 'rgba(148, 163, 184, 0.16)',
+            brand: '#3b82f6',
+            emerald: {
+              accent: '#10b981'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #060b14;
+      color: #f1f5f9;
+      background-image:
+        radial-gradient(circle at 15% 12%, rgba(59, 130, 246, 0.16), transparent 36%),
+        radial-gradient(circle at 86% 24%, rgba(16, 185, 129, 0.13), transparent 34%),
+        linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: auto, auto, 44px 44px, 44px 44px;
+      background-attachment: fixed;
+    }
+
+    .glass-card {
+      background: rgba(13, 21, 38, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+    }
+
+    .plan-selected-apk {
+      border-color: rgba(16, 185, 129, 0.75) !important;
+      box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.35), 0 18px 42px -18px rgba(16, 185, 129, 0.45);
+    }
+
+    .plan-selected-pkg {
+      border-color: rgba(59, 130, 246, 0.75) !important;
+      box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35), 0 18px 42px -18px rgba(59, 130, 246, 0.45);
+    }
+
+    .faq-content {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.24s ease;
+    }
+    .faq-item[data-open="true"] .faq-content {
+      grid-template-rows: 1fr;
+    }
+    .faq-inner {
+      overflow: hidden;
+    }
+    .faq-chevron {
+      transition: transform 0.24s ease;
+    }
+    .faq-item[data-open="true"] .faq-chevron {
+      transform: rotate(180deg);
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Cabeçalho -->
+  <header class="sticky top-0 z-40 border-b border-white/10 bg-[#060b14]/80 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <button type="button" id="brand-home-btn" class="flex items-center gap-3 text-left group focus:outline-none">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-emerald-500 flex items-center justify-center font-extrabold text-sm text-white shadow-lg shadow-blue-500/20">
+          GT
+        </div>
+        <div class="leading-tight">
+          <div class="text-sm font-bold tracking-wide text-white group-hover:text-blue-300 transition">GTSTORE</div>
+          <div class="text-[11px] text-slate-400 hidden sm:block">loja.gontijotech.com.br</div>
+        </div>
+      </button>
+
+      <nav class="flex items-center bg-slate-900/90 border border-white/10 p-1 rounded-xl" aria-label="Navegação principal">
+        <button type="button" id="tab-loja" data-tab="loja"
+          class="px-4 py-1.5 rounded-lg text-sm font-semibold transition bg-blue-600 text-white shadow-sm">
+          Loja
+        </button>
+        <button type="button" id="tab-usuario" data-tab="usuario"
+          class="px-4 py-1.5 rounded-lg text-sm font-semibold transition text-slate-300 hover:text-white">
+          Usuário
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+
+    <!-- ABA LOJA -->
+    <div id="view-loja" class="space-y-12">
+
+      <!-- Hero -->
+      <section class="glass-card rounded-3xl p-6 sm:p-10 relative overflow-hidden">
+        <div class="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-emerald-500/10 blur-3xl"></div>
+        <div class="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-blue-500/10 blur-3xl"></div>
+
+        <div class="relative grid lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-7 space-y-5">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-400/25 text-blue-300 text-[11px] font-semibold tracking-wider uppercase">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              GTSTORE Oficial · Licenças Vitalícias
+            </div>
+
+            <h1 class="text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight text-white leading-[1.12]">
+              Sua biblioteca de PS4 completa, <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">do seu jeito</span>
+            </h1>
+
+            <p class="text-slate-300 text-base sm:text-lg leading-relaxed max-w-xl">
+              Escolha baixar direto no console ou enviar pelo celular em segundos. Pagamento único via Pix, sem mensalidade e com chave liberada na hora.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <button type="button" id="hero-cta-planos"
+                class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm sm:text-base transition shadow-lg shadow-blue-600/25">
+                Ver planos
+              </button>
+              <button type="button" id="hero-cta-faq"
+                class="px-5 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-medium text-sm sm:text-base transition">
+                Qual a diferença?
+              </button>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5">
+            <div class="rounded-2xl bg-slate-950/60 border border-white/10 p-5 sm:p-6 space-y-4">
+              <div class="text-xs font-bold tracking-wider uppercase text-slate-400">
+                Por que escolher a GTSTORE
+              </div>
+
+              <div class="space-y-3.5">
+                <div class="flex items-start gap-3">
+                  <div class="mt-0.5 w-8 h-8 rounded-lg bg-blue-500/15 border border-blue-400/20 flex items-center justify-center text-blue-300 shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+                  </div>
+                  <div>
+                    <div class="text-sm font-semibold text-white">Biblioteca completa e atualizada</div>
+                    <div class="text-xs text-slate-400 mt-0.5">Jogos, updates e DLCs sem limite de downloads.</div>
+                  </div>
+                </div>
+
+                <div class="flex items-start gap-3">
+                  <div class="mt-0.5 w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-400/20 flex items-center justify-center text-emerald-300 shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                  </div>
+                  <div>
+                    <div class="text-sm font-semibold text-white">Liberação imediata no Pix</div>
+                    <div class="text-xs text-slate-400 mt-0.5">Chave vitalícia gerada na hora via InfinitePay.</div>
+                  </div>
+                </div>
+
+                <div class="flex items-start gap-3">
+                  <div class="mt-0.5 w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-400/20 flex items-center justify-center text-indigo-300 shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                  </div>
+                  <div>
+                    <div class="text-sm font-semibold text-white">Suporte 7 dias por semana</div>
+                    <div class="text-xs text-slate-400 mt-0.5">Atendimento direto em horário comercial.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Seção de Planos (agora visível diretamente!) -->
+      <section id="planos" class="space-y-6 scroll-mt-24">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">Escolha sua licença vitalícia</h2>
+            <p class="text-sm text-slate-400 mt-1">Pagamento único, sem renovação. Chave vinculada ao primeiro dispositivo ativado.</p>
+          </div>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-5 items-stretch">
+
+          <!-- Plano 1: PKG PS4 -->
+          <article id="card-pkg" class="glass-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between transition duration-200 border border-white/10">
+            <div>
+              <div class="flex items-center justify-between gap-3 mb-4">
+                <span class="px-2.5 py-1 rounded-md text-[11px] font-bold tracking-wider uppercase bg-slate-800 text-slate-300 border border-white/10">
+                  Economia
+                </span>
+                <span class="text-xs text-slate-400 font-medium">1 console PS4</span>
+              </div>
+
+              <h3 class="text-xl font-bold text-white">PKG PS4</h3>
+              <p class="text-sm text-slate-400 mt-1">Direto no console, ideal para quem busca o menor preço.</p>
+
+              <div class="mt-5 pb-5 border-b border-white/10 flex items-baseline gap-2">
+                <span class="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">R$ 19,99</span>
+                <span class="text-xs text-slate-400 font-medium">pagamento único</span>
+              </div>
+
+              <ul class="mt-5 space-y-3 text-sm text-slate-300">
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                  <span>Baixa direto na memória interna do PS4</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                  <span>Instalação manual via GoldHEN (<span class="text-slate-200">Debug Settings</span>)</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-slate-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 8v4m0 4h.01"/></svg>
+                  <span class="text-slate-400">Mantém o app aberto durante o download</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-slate-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 8v4m0 4h.01"/></svg>
+                  <span class="text-slate-400">Velocidade padrão de download</span>
+                </li>
+              </ul>
+            </div>
+
+            <button type="button" id="btn-select-pkg" data-plan="pkg"
+              class="mt-7 w-full py-3 rounded-xl font-semibold text-sm transition border border-white/15 bg-white/5 hover:bg-white/10 text-white">
+              Escolher PKG PS4
+            </button>
+          </article>
+
+          <!-- Plano 2: APK Android (Recomendado) -->
+          <article id="card-apk" class="glass-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between transition duration-200 plan-selected-apk relative overflow-hidden">
+            <div class="pointer-events-none absolute top-0 right-0 w-44 h-44 bg-emerald-500/10 blur-2xl rounded-full"></div>
+
+            <div class="relative">
+              <div class="flex items-center justify-between gap-3 mb-4">
+                <span class="px-2.5 py-1 rounded-md text-[11px] font-bold tracking-wider uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">
+                  Recomendado
+                </span>
+                <span class="text-xs text-emerald-300/90 font-medium">1 aparelho Android</span>
+              </div>
+
+              <h3 class="text-xl font-bold text-white">APK Android</h3>
+              <p class="text-sm text-slate-300 mt-1">Envie jogos pelo celular e continue jogando no PS4.</p>
+
+              <div class="mt-5 pb-5 border-b border-white/10 flex items-baseline gap-2">
+                <span class="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">R$ 49,99</span>
+                <span class="text-xs text-slate-400 font-medium">pagamento único</span>
+              </div>
+
+              <ul class="mt-5 space-y-3 text-sm text-slate-200">
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                  <span>Envio direto pelo celular na rede local</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                  <span>Downloads mais rápidos e em segundo plano</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                  <span>Continue jogando enquanto o jogo instala</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                  <svg class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                  <span>Não depende de manter app aberto no PS4</span>
+                </li>
+              </ul>
+            </div>
+
+            <button type="button" id="btn-select-apk" data-plan="apk"
+              class="relative mt-7 w-full py-3 rounded-xl font-semibold text-sm transition bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20">
+              Selecionado · APK Android
+            </button>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- Seção de Checkout -->
+      <section id="checkout" class="glass-card rounded-3xl p-6 sm:p-8 scroll-mt-24">
+        <div class="grid lg:grid-cols-12 gap-8 items-start">
+
+          <!-- Resumo do Pedido -->
+          <div class="lg:col-span-5 space-y-4">
+            <div class="text-xs font-bold tracking-wider uppercase text-slate-400">Resumo da sua compra</div>
+            <h2 class="text-xl font-bold text-white" id="summary-title">APK Android — Licença Vitalícia</h2>
+
+            <div class="rounded-2xl bg-slate-950/60 border border-white/10 p-4 space-y-3 text-sm">
+              <div class="flex justify-between gap-4">
+                <span class="text-slate-400">Licença</span>
+                <span class="font-medium text-white" id="summary-device">Vitalícia · 1 aparelho Android</span>
+              </div>
+              <div class="flex justify-between gap-4">
+                <span class="text-slate-400">Formato da chave</span>
+                <span class="font-mono text-xs text-blue-300 bg-blue-500/10 px-2 py-0.5 rounded" id="summary-key">GT-XXXX-XXXX-XXXX</span>
+              </div>
+              <div class="flex justify-between gap-4">
+                <span class="text-slate-400">Entrega</span>
+                <span class="font-medium text-emerald-400">Imediata na tela</span>
+              </div>
+              <div class="flex justify-between gap-4 pt-3 border-t border-white/10 items-baseline">
+                <span class="text-slate-300 font-semibold">Total a pagar</span>
+                <span class="text-2xl font-extrabold text-white" id="summary-total">R$ 49,99</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 text-xs text-slate-400">
+              <svg class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 11c0-1.657-1.343-3-3-3m6 3c0-3.314-2.686-6-6-6m9 6a9 9 0 11-18 0 9 9 0 0118 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4"/></svg>
+              Pagamento processado com segurança via Pix (<span class="text-slate-200 font-medium">InfinitePay</span>).
+            </div>
+          </div>
+
+          <!-- Formulário -->
+          <form id="checkout-form" class="lg:col-span-7 space-y-4">
+            <div class="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label for="input-nome" class="block text-xs font-medium text-slate-300 mb-1.5">Nome completo *</label>
+                <input id="input-nome" type="text" required placeholder="Ex.: Lucas Almeida"
+                  class="w-full rounded-xl bg-slate-950/70 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition" />
+              </div>
+              <div>
+                <label for="input-whatsapp" class="block text-xs font-medium text-slate-300 mb-1.5">WhatsApp com DDD *</label>
+                <input id="input-whatsapp" type="tel" required placeholder="(62) 99999-9999"
+                  class="w-full rounded-xl bg-slate-950/70 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition" />
+              </div>
+            </div>
+
+            <div>
+              <label for="input-email" class="block text-xs font-medium text-slate-300 mb-1.5">E-mail <span class="text-slate-500">(opcional, para receber seu acesso)</span></label>
+              <input id="input-email" type="email" placeholder="voce@email.com"
+                class="w-full rounded-xl bg-slate-950/70 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition" />
+            </div>
+
+            <button type="submit" id="checkout-submit-btn"
+              class="w-full py-3.5 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm sm:text-base transition shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              <span id="checkout-btn-label">Pagar R$ 49,99 via Pix (InfinitePay)</span>
+            </button>
+
+            <p class="text-[11px] text-slate-500 text-center">
+              Simulação de preview — nenhuma cobrança real é gerada neste ambiente.
+            </p>
+          </form>
+        </div>
+      </section>
+
+      <!-- Mini FAQ em Acordeão -->
+      <section id="faq" class="space-y-4 scroll-mt-24">
+        <h2 class="text-xl sm:text-2xl font-bold text-white tracking-tight">Dúvidas frequentes</h2>
+
+        <div class="space-y-2.5">
+          <div class="faq-item glass-card rounded-2xl overflow-hidden" data-open="false">
+            <button type="button" class="faq-trigger w-full px-5 py-4 text-left flex items-center justify-between gap-4 hover:bg-white/[0.02] transition">
+              <span class="text-sm sm:text-base font-semibold text-white">Meu PS4 precisa ser desbloqueado?</span>
+              <svg class="faq-chevron w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div class="faq-content">
+              <div class="faq-inner px-5 pb-4 text-sm text-slate-300 leading-relaxed">
+                Sim, o console precisa estar com o <strong>GoldHEN</strong> ativo. No plano <strong>PKG PS4</strong>, o arquivo é baixado no console e instalado em <em>Debug Settings</em>. No plano <strong>APK Android</strong>, o envio é feito pelo celular na mesma rede Wi-Fi.
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item glass-card rounded-2xl overflow-hidden" data-open="false">
+            <button type="button" class="faq-trigger w-full px-5 py-4 text-left flex items-center justify-between gap-4 hover:bg-white/[0.02] transition">
+              <span class="text-sm sm:text-base font-semibold text-white">Qual a diferença prática entre PKG e APK?</span>
+              <svg class="faq-chevron w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div class="faq-content">
+              <div class="faq-inner px-5 pb-4 text-sm text-slate-300 leading-relaxed">
+                No <strong>PKG (R$ 19,99)</strong>, você baixa com o aplicativo aberto no PS4 em velocidade padrão e faz a instalação manual. No <strong>APK (R$ 49,99)</strong>, você controla tudo pelo celular com downloads mais rápidos em segundo plano enquanto continua jogando normalmente.
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item glass-card rounded-2xl overflow-hidden" data-open="false">
+            <button type="button" class="faq-trigger w-full px-5 py-4 text-left flex items-center justify-between gap-4 hover:bg-white/[0.02] transition">
+              <span class="text-sm sm:text-base font-semibold text-white">E se eu formatar o PS4 ou trocar de celular?</span>
+              <svg class="faq-chevron w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div class="faq-content">
+              <div class="faq-inner px-5 pb-4 text-sm text-slate-300 leading-relaxed">
+                Cada chave fica vinculada ao primeiro dispositivo ativado para evitar uso indevido. Em caso de formatação do mesmo console ou suporte técnico, nossa equipe atende em horário comercial pelo WhatsApp.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ABA USUÁRIO -->
+    <div id="view-usuario" class="hidden max-w-md mx-auto py-6">
+      <div class="glass-card rounded-3xl p-6 sm:p-8 space-y-6">
+        <div class="space-y-1.5 text-center">
+          <div class="w-12 h-12 rounded-2xl bg-blue-500/15 border border-blue-400/25 flex items-center justify-center text-blue-300 mx-auto mb-3">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+          </div>
+          <h2 class="text-2xl font-bold text-white">Acesse suas chaves e downloads</h2>
+          <p class="text-sm text-slate-400">Receba um código rápido de acesso no seu WhatsApp ou e-mail cadastrado.</p>
+        </div>
+
+        <form id="login-form" class="space-y-4">
+          <div>
+            <label for="login-contato" class="block text-xs font-medium text-slate-300 mb-1.5">WhatsApp ou e-mail da compra</label>
+            <input id="login-contato" type="text" required placeholder="(62) 99999-9999 ou voce@email.com"
+              class="w-full rounded-xl bg-slate-950/70 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition" />
+          </div>
+
+          <div id="otp-block" class="hidden space-y-1.5">
+            <label for="login-otp" class="block text-xs font-medium text-slate-300">Código de 6 dígitos enviado</label>
+            <input id="login-otp" type="text" inputmode="numeric" maxlength="6" placeholder="000000"
+              class="w-full rounded-xl bg-slate-950/70 border border-emerald-500/40 px-3.5 py-2.5 text-sm tracking-[0.35em] text-center font-mono text-white placeholder-slate-600 focus:outline-none focus:border-emerald-400 transition" />
+            <p class="text-[11px] text-emerald-400 text-center">Preview: digite qualquer 6 números (ex.: 123456)</p>
+          </div>
+
+          <button type="submit" id="login-submit-btn"
+            class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm transition shadow-lg shadow-blue-600/20">
+            Enviar código de acesso
+          </button>
+        </form>
+
+        <div id="user-keys-panel" class="hidden rounded-2xl bg-slate-950/70 border border-emerald-500/30 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Acesso validado (preview)</span>
+            <button type="button" id="logout-btn" class="text-xs text-slate-400 hover:text-white transition">Sair</button>
+          </div>
+          <div class="rounded-xl bg-slate-900 border border-white/10 p-3 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-semibold text-white">APK Android — Vitalícia</div>
+              <div class="font-mono text-xs text-blue-300 mt-0.5">GT-9K42-M81X-2026</div>
+            </div>
+            <button type="button" id="copy-demo-key"
+              class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition">
+              Copiar
+            </button>
+          </div>
+        </div>
+
+        <button type="button" id="back-to-store-btn" class="w-full text-xs text-slate-400 hover:text-white transition">
+          ← Voltar para os planos
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Rodapé com links -->
+  <footer class="border-t border-white/10 bg-[#060b14]/90 mt-10">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+      <div class="text-center sm:text-left">
+        <span class="text-slate-200 font-semibold">GTSTORE</span> · loja.gontijotech.com.br · Suporte em horário comercial, 7 dias por semana
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-4">
+        <button type="button" data-modal="suporte" class="footer-link hover:text-emerald-400 transition font-medium">WhatsApp Suporte</button>
+        <button type="button" data-modal="termos" class="footer-link hover:text-white transition">Termos de Uso</button>
+        <button type="button" data-modal="privacidade" class="footer-link hover:text-white transition">Privacidade</button>
+        <button type="button" data-modal="reembolso" class="footer-link hover:text-white transition">Reembolso</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Modal / Toast -->
+  <div id="info-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="glass-card rounded-2xl max-w-md w-full p-6 space-y-4 border border-white/15 shadow-2xl">
+      <div class="flex items-start justify-between gap-4">
+        <h3 id="modal-title" class="text-lg font-bold text-white">Aviso</h3>
+        <button type="button" id="modal-close-x" class="text-slate-400 hover:text-white transition text-xl leading-none">&times;</button>
+      </div>
+      <p id="modal-body" class="text-sm text-slate-300 leading-relaxed"></p>
+      <div class="flex justify-end">
+        <button type="button" id="modal-close-btn" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition">
+          Entendi
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PLANS = {
+      pkg: {
+        id: 'pkg',
+        title: 'PKG PS4 — Licença Vitalícia',
+        device: 'Vitalícia · 1 console PS4',
+        keyFormat: 'PS4-XXXX-XXXX-XXXX',
+        price: 'R$ 19,99'
+      },
+      apk: {
+        id: 'apk',
+        title: 'APK Android — Licença Vitalícia',
+        device: 'Vitalícia · 1 aparelho Android',
+        keyFormat: 'GT-XXXX-XXXX-XXXX',
+        price: 'R$ 49,99'
+      }
+    };
+
+    const MODAL_INFO = {
+      suporte: {
+        title: 'WhatsApp Suporte',
+        body: 'No site final, este botão pode abrir direto o seu link wa.me/55... com mensagem pronta para dúvidas pré-compra e atendimento em horário comercial.'
+      },
+      termos: {
+        title: 'Termos de Uso',
+        body: 'Espaço recomendado para informar a regra de licença vitalícia vinculada ao primeiro dispositivo ativado, pré-requisitos do GoldHEN e uso permitido.'
+      },
+      privacidade: {
+        title: 'Política de Privacidade',
+        body: 'Espaço recomendado para explicar quais dados são coletados no checkout (nome, WhatsApp e e-mail opcional) e como são usados apenas para liberar a chave e prestar suporte.'
+      },
+      reembolso: {
+        title: 'Política de Reembolso',
+        body: 'Espaço recomendado para deixar claro como funciona o suporte/garantia em caso de incompatibilidade técnica antes da ativação da chave.'
+      }
+    };
+
+    let selectedPlan = 'apk';
+    let otpStep = false;
+
+    function switchTab(tab) {
+      const lojaView = document.getElementById('view-loja');
+      const userView = document.getElementById('view-usuario');
+      const tabLoja = document.getElementById('tab-loja');
+      const tabUser = document.getElementById('tab-usuario');
+
+      if (tab === 'usuario') {
+        lojaView.classList.add('hidden');
+        userView.classList.remove('hidden');
+        tabUser.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+        tabUser.classList.remove('text-slate-300');
+        tabLoja.classList.remove('bg-blue-600', 'text-white', 'shadow-sm');
+        tabLoja.classList.add('text-slate-300');
+      } else {
+        userView.classList.add('hidden');
+        lojaView.classList.remove('hidden');
+        tabLoja.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+        tabLoja.classList.remove('text-slate-300');
+        tabUser.classList.remove('bg-blue-600', 'text-white', 'shadow-sm');
+        tabUser.classList.add('text-slate-300');
+      }
+    }
+
+    function selectPlan(planId, shouldScroll = false) {
+      selectedPlan = planId;
+      const plan = PLANS[planId];
+
+      const cardPkg = document.getElementById('card-pkg');
+      const cardApk = document.getElementById('card-apk');
+      const btnPkg = document.getElementById('btn-select-pkg');
+      const btnApk = document.getElementById('btn-select-apk');
+
+      if (planId === 'pkg') {
+        cardPkg.classList.add('plan-selected-pkg');
+        cardApk.classList.remove('plan-selected-apk');
+        cardApk.classList.add('border', 'border-white/10');
+
+        btnPkg.textContent = 'Selecionado · PKG PS4';
+        btnPkg.className = 'mt-7 w-full py-3 rounded-xl font-semibold text-sm transition bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20';
+
+        btnApk.textContent = 'Escolher APK Android';
+        btnApk.className = 'relative mt-7 w-full py-3 rounded-xl font-semibold text-sm transition border border-emerald-400/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300';
+      } else {
+        cardApk.classList.add('plan-selected-apk');
+        cardApk.classList.remove('border', 'border-white/10');
+        cardPkg.classList.remove('plan-selected-pkg');
+
+        btnApk.textContent = 'Selecionado · APK Android';
+        btnApk.className = 'relative mt-7 w-full py-3 rounded-xl font-semibold text-sm transition bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20';
+
+        btnPkg.textContent = 'Escolher PKG PS4';
+        btnPkg.className = 'mt-7 w-full py-3 rounded-xl font-semibold text-sm transition border border-white/15 bg-white/5 hover:bg-white/10 text-white';
+      }
+
+      document.getElementById('summary-title').textContent = plan.title;
+      document.getElementById('summary-device').textContent = plan.device;
+      document.getElementById('summary-key').textContent = plan.keyFormat;
+      document.getElementById('summary-total').textContent = plan.price;
+      document.getElementById('checkout-btn-label').textContent = `Pagar ${plan.price} via Pix (InfinitePay)`;
+
+      if (shouldScroll) {
+        document.getElementById('checkout').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    function openModal(title, body) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').textContent = body;
+      const modal = document.getElementById('info-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('info-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function copyTextFallback(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+    }
+
+    // Event listeners
+    document.getElementById('brand-home-btn').addEventListener('click', () => {
+      switchTab('loja');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    document.getElementById('tab-loja').addEventListener('click', () => switchTab('loja'));
+    document.getElementById('tab-usuario').addEventListener('click', () => switchTab('usuario'));
+    document.getElementById('back-to-store-btn').addEventListener('click', () => switchTab('loja'));
+
+    document.getElementById('hero-cta-planos').addEventListener('click', () => {
+      document.getElementById('planos').scrollIntoView({ behavior: 'smooth' });
+    });
+    document.getElementById('hero-cta-faq').addEventListener('click', () => {
+      const faqSection = document.getElementById('faq');
+      const items = faqSection.querySelectorAll('.faq-item');
+      if (items[1]) items[1].setAttribute('data-open', 'true');
+      faqSection.scrollIntoView({ behavior: 'smooth' });
+    });
+
+    document.getElementById('btn-select-pkg').addEventListener('click', () => selectPlan('pkg', true));
+    document.getElementById('btn-select-apk').addEventListener('click', () => selectPlan('apk', true));
+
+    document.querySelectorAll('.faq-trigger').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = btn.closest('.faq-item');
+        const isOpen = item.getAttribute('data-open') === 'true';
+        item.setAttribute('data-open', isOpen ? 'false' : 'true');
+      });
+    });
+
+    document.getElementById('checkout-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nome = document.getElementById('input-nome').value.trim();
+      const plan = PLANS[selectedPlan];
+      openModal(
+        'Simulação de Checkout Pix',
+        `Tudo pronto, ${nome || 'cliente'}! No site real, este clique abriria a cobrança de ${plan.price} via InfinitePay para o plano ${plan.title}.`
+      );
+    });
+
+    document.getElementById('login-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const otpBlock = document.getElementById('otp-block');
+      const btn = document.getElementById('login-submit-btn');
+      const keysPanel = document.getElementById('user-keys-panel');
+
+      if (!otpStep) {
+        otpStep = true;
+        otpBlock.classList.remove('hidden');
+        btn.textContent = 'Confirmar código e entrar';
+        btn.classList.remove('bg-blue-600', 'hover:bg-blue-500');
+        btn.classList.add('bg-emerald-500', 'hover:bg-emerald-400', 'text-slate-950');
+        document.getElementById('login-otp').focus();
+      } else {
+        const code = document.getElementById('login-otp').value.trim();
+        if (code.length < 4) {
+          openModal('Código incompleto', 'Digite pelo menos 4 dígitos (ex.: 123456) para simular a validação.');
+          return;
+        }
+        document.getElementById('login-form').classList.add('hidden');
+        keysPanel.classList.remove('hidden');
+      }
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      otpStep = false;
+      document.getElementById('login-form').classList.remove('hidden');
+      document.getElementById('user-keys-panel').classList.add('hidden');
+      document.getElementById('otp-block').classList.add('hidden');
+      document.getElementById('login-otp').value = '';
+      const btn = document.getElementById('login-submit-btn');
+      btn.textContent = 'Enviar código de acesso';
+      btn.className = 'w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm transition shadow-lg shadow-blue-600/20';
+    });
+
+    document.getElementById('copy-demo-key').addEventListener('click', (e) => {
+      copyTextFallback('GT-9K42-M81X-2026');
+      const btn = e.currentTarget;
+      btn.textContent = 'Copiado!';
+      setTimeout(() => { btn.textContent = 'Copiar'; }, 1600);
+    });
+
+    document.querySelectorAll('.footer-link').forEach(link => {
+      link.addEventListener('click', () => {
+        const info = MODAL_INFO[link.getAttribute('data-modal')];
+        if (info) openModal(info.title, info.body);
+      });
+    });
+
+    document.getElementById('modal-close-btn').addEventListener('click', closeModal);
+    document.getElementById('modal-close-x').addEventListener('click', closeModal);
+    document.getElementById('info-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'info-modal') closeModal();
+    });
+
+    // Estado inicial
+    selectPlan('apk', false);
+  </script>
+</body>
+</html>

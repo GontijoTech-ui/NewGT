@@ -1,13 +1,13 @@
 import {
   createInfinitePayLink,
+  createPasswordDigest,
   getProductById,
-  getUserKvKey,
   jsonResponse,
   normalizeCustomerEmail,
   normalizeCustomerName,
   normalizeWhatsapp,
   resolvePublicOrigin,
-  upsertCustomerAccountFromPurchase
+  validateCustomerPassword
 } from "../lib/gtstore.js";
 
 export async function onRequestPost({ request, env }) {
@@ -51,6 +51,14 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
+    const rawPassword = typeof body?.password === "string"
+      ? body.password
+      : (typeof body?.senha === "string" ? body.senha : "");
+    const passwordCheck = validateCustomerPassword(rawPassword, whatsapp);
+    if (!passwordCheck.ok) {
+      return jsonResponse({ error: passwordCheck.error }, 400);
+    }
+
     const rawEmail = String(body?.customerEmail || body?.email || "").trim();
     const customerEmail = normalizeCustomerEmail(rawEmail);
     if (rawEmail && !customerEmail) {
@@ -59,6 +67,8 @@ export async function onRequestPost({ request, env }) {
         400
       );
     }
+
+    const passwordDigest = await createPasswordDigest(passwordCheck.password);
 
     const orderNsu = crypto.randomUUID();
     const origin = resolvePublicOrigin(request, env);
@@ -73,6 +83,8 @@ export async function onRequestPost({ request, env }) {
       description: `${prod.title} (${customerName})`
     });
 
+    // A senha nunca é salva em texto puro; apenas o hash PBKDF2+salt fica vinculado ao pedido pendente
+    // e só é promovido para a conta do cliente após a confirmação real do pagamento na InfinitePay.
     const pedido = {
       orderNsu,
       status: "PENDENTE",
@@ -84,6 +96,8 @@ export async function onRequestPost({ request, env }) {
       customerName,
       customerEmail,
       whatsapp,
+      passwordSalt: passwordDigest.salt,
+      passwordHash: passwordDigest.hash,
       checkoutUrl,
       createdAt: Date.now()
     };
@@ -91,12 +105,6 @@ export async function onRequestPost({ request, env }) {
     await env.PIX_KV.put(orderNsu, JSON.stringify(pedido), {
       expirationTtl: 7200
     });
-
-    // Cadastra conta do cliente na hora da compra (login = telefone, senha = telefone) sem sobrescrever contas já existentes
-    const existingUser = await env.PIX_KV.get(getUserKvKey(whatsapp), "json").catch(() => null);
-    if (!existingUser) {
-      await upsertCustomerAccountFromPurchase(env, pedido).catch(() => {});
-    }
 
     return jsonResponse({
       orderNsu,

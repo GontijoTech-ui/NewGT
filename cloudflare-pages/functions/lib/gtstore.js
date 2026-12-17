@@ -597,8 +597,45 @@ export function getUserKvKey(normalizedPhone) {
   return `user:${normalizedPhone}`;
 }
 
+export function validateCustomerPassword(rawPassword, normalizedPhone = "") {
+  if (typeof rawPassword !== "string") {
+    return { ok: false, error: "Crie uma senha com pelo menos 6 caracteres." };
+  }
+  if (rawPassword.length < 6) {
+    return { ok: false, error: "A senha deve ter pelo menos 6 caracteres." };
+  }
+  if (rawPassword.length > 128) {
+    return { ok: false, error: "A senha deve ter no máximo 128 caracteres." };
+  }
+  if (/^\s+$/.test(rawPassword)) {
+    return { ok: false, error: "A senha não pode conter apenas espaços." };
+  }
+
+  const passDigits = rawPassword.replace(/\D/g, "");
+  const phoneDigits = String(normalizedPhone || "").replace(/\D/g, "");
+  if (passDigits && phoneDigits) {
+    const localPhone =
+      phoneDigits.startsWith("55") && phoneDigits.length >= 12
+        ? phoneDigits.slice(2)
+        : phoneDigits;
+    const onlyPhoneChars = /^[0-9+\s().-]+$/.test(rawPassword.trim());
+    if (
+      onlyPhoneChars &&
+      (passDigits === phoneDigits || passDigits === localPhone || `55${passDigits}` === phoneDigits)
+    ) {
+      return {
+        ok: false,
+        error: "Por segurança, a senha não pode ser igual ao seu número de telefone."
+      };
+    }
+  }
+
+  return { ok: true, password: rawPassword };
+}
+
 /**
- * Garante o cadastro do cliente no PIX_KV na hora da compra (login = telefone, senha inicial = telefone com hash PBKDF2).
+ * Garante o cadastro do cliente no PIX_KV após a confirmação da compra, preservando a senha criada
+ * pelo cliente (hash PBKDF2-SHA256) sem jamais usar o telefone como senha nem sobrescrever contas existentes.
  */
 export async function upsertCustomerAccountFromPurchase(env, pedido, liberacao = null) {
   if (!env?.PIX_KV) return null;
@@ -611,13 +648,9 @@ export async function upsertCustomerAccountFromPurchase(env, pedido, liberacao =
   const customerName = normalizeCustomerName(pedido?.customerName || existing?.customerName || "");
   const customerEmail = normalizeCustomerEmail(pedido?.customerEmail || existing?.customerEmail || "");
 
-  let passwordSalt = existing?.passwordSalt || "";
-  let passwordHash = existing?.passwordHash || "";
-  if (!passwordSalt || !passwordHash) {
-    const digest = await createPasswordDigest(phone);
-    passwordSalt = digest.salt;
-    passwordHash = digest.hash;
-  }
+  // Preserva credencial já existente; em contas novas, usa exclusivamente o hash da senha criada pelo cliente
+  const passwordSalt = existing?.passwordSalt || pedido?.passwordSalt || "";
+  const passwordHash = existing?.passwordHash || pedido?.passwordHash || "";
 
   const knownLicenses = Array.isArray(existing?.licenses) ? [...existing.licenses] : [];
   if (liberacao?.licenseKey) {
