@@ -16,7 +16,7 @@
 // - ANDROID_APK_SHA256    (opcional: SHA-256 esperado do APK Android)
 // - STRIP_CATALOG_URLS    (opcional: "false" para legado; padrão "true" remove URLs de /catalog)
 
-const WORKER_VERSION = "ps4-license-v4";
+const WORKER_VERSION = "ps4-license-v5";
 const CATALOG_CACHE_TTL_SEC = 300;        // 5 minutos de cache na Edge
 const LICENSE_CACHE_TTL_SEC = 120;        // 2 minutos para propagar revogações
 const TOKEN_TTL_SEC = 60 * 60 * 24 * 7;   // 7 dias por sessão Android
@@ -92,8 +92,9 @@ function b64urlEncode(bytes) {
 }
 
 function b64urlDecode(str) {
-  const pad = str.length % 4 === 0 ? "" : "=".repeat(4 - (str.length % 4));
-  const bin = atob(str.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  const clean = String(str || "").trim().replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+  const pad = clean.length % 4 === 0 ? "" : "=".repeat(4 - (clean.length % 4));
+  const bin = atob(clean + pad);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
@@ -1472,16 +1473,26 @@ async function handleRequest(request, env, ctx, reqState) {
       if (!publicKey || publicKey.length > 512) {
         return json({ error: "invalid_public_key" }, 400);
       }
-      const proofValid = await verifyAndroidKeystoreSig(
-        publicKey,
-        "POST",
-        "/android/activate",
-        tsStr,
-        `${rawKey}:${deviceId}`,
-        sigB64
-      );
-      if (!proofValid) {
-        return json({ error: "invalid_signature" }, 403);
+      try {
+        await importEcPublicKey(publicKey);
+      } catch {
+        return json({ error: "invalid_public_key" }, 400);
+      }
+      // Se o cliente enviar prova de posse (ts + sig) na ativação, valida estritamente;
+      // versões do GtStoreClient que enviam apenas licenseKey + deviceId + publicKey na ativação
+      // continuam protegidas pelo ECDSA P-256 obrigatório em todas as rotas autenticadas seguintes.
+      if (tsStr || sigB64) {
+        const proofValid = await verifyAndroidKeystoreSig(
+          publicKey,
+          "POST",
+          "/android/activate",
+          tsStr,
+          `${rawKey}:${deviceId}`,
+          sigB64
+        );
+        if (!proofValid) {
+          return json({ error: "invalid_signature" }, 403);
+        }
       }
 
       const fetched = await fetchLicenseRecord(env, rawKey, true);
