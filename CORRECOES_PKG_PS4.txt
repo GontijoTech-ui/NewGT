@@ -1,0 +1,171 @@
+================================================================================
+INSTRUÇÕES DE CORREÇÃO — APP PS4 (.PKG / gtstore-orbisweb)
+================================================================================
+
+CONTEXTO GERAL E REGRA DE ARQUITETURA
+--------------------------------------------------------------------------------
+1. O app Admin (Android) já foi atualizado para:
+   - Resolver páginas intermediárias `/dll-` do SuperPSX e ignorar promoções VIP.
+   - Separar variantes no catálogo por FPS, resolução e flags especiais
+     (ex.: `[720p60fps]`, `[1080p60fps]`, `[60Fps-720p]`, `[30fps Fix]`,
+     `[OptionalFix]`, `[Modded]`, `[Free Cam]`, backports `[5.05/6.72]`, etc.).
+   - Publicar no Worker campos extras em cada item: `gameName`, `region`,
+     `versionLabel`, `variantSignature`, `packageKey`, `stableId`, `catalogIndex`.
+
+2. REGRA IMPORTANTE DO BACKEND / RENOVAÇÃO:
+   No código do `.pkg` do PS4 (`gtstore_renewer.cpp`), ao renovar um link morto,
+   o app atualiza **SOMENTE a `url`** do pacote baixado (`POST /renew/{idx}` com
+   `cusa` e `fileName` apenas como trava de validação no Worker). Ele **NÃO
+   reescreve** título, versão, `contentId`, `fileName` nem outros campos do
+   catálogo — essa continua sendo a responsabilidade exclusiva do Admin.
+   Mantenha esse comportamento de atualizar apenas a `url`, garantindo porém
+   que a renovação nunca grave a `url` de uma variante errada no item errado.
+
+
+================================================================================
+1. RENOVAÇÃO DE LINKS E MATCH DE VARIANTES (`gtstore_renewer.cpp`)
+================================================================================
+Problema atual:
+- `rank_rows_for_request` pontua apenas `kind` (GAME/UPDATE/DLC), `cusa`,
+  `version`, `region` e substring de `file_name` em `row.name + row.note +
+  row.version_title`.
+- Nos posts do SuperPSX, a linha da tabela mostra nomes curtos (ex.:
+  `Game [720p60fps]`, `Game [1080p60fps]`, `Game [30fps Fix]`) e NÃO contém o
+  `file_name` completo (ex.: `PRELUDE-Bloodborne_GOTY_EUR_v1.09_720p60fps.pkg`).
+  Por isso, todas as variantes empatam na pontuação e o PS4 pode renovar/baixar
+  a variante errada (ex.: pegar `[1080p60fps]` quando o usuário pediu `[720p60fps]`).
+- Além disso, `patch_firebase_catalog_url_async` envia `req.file_name` (nome
+  esperado do catálogo) em vez de `renewed.detected_file_name` (nome real
+  obtido do hoster). Se o renovador errar a variante no SuperPSX ou na pasta do
+  hoster, o PS4 baixa o PKG errado e ainda grava a URL trocada no banco sem o
+  Worker acusar `filename_mismatch`.
+
+O que corrigir em `gtstore_renewer.cpp`:
+a) Incluir `version_label` e `variant_signature` em `RenewRequest` (carregando
+   do item selecionado no `gtstore_shell.cpp` e também em
+   `fetch_live_firebase_snapshot`).
+b) Criar um detector de assinatura de variantes equivalente ao do Admin,
+   extraindo tokens de `file_name`, `title`, `version_label`, `row.name`,
+   `row.note` e `row.version_title`:
+   - FPS: `30fps`, `60fps`, `120fps` — suportando formatos colados com resolução
+     como `720p60fps`, `1080p60fps`, `60fps720p`, `60fps-720p`, `30fps fix`.
+   - Resolução: `720p`, `900p`, `1080p`, `1440p` — inclusive colado a `fps`.
+   - Modificadores: `optionalfix` / `fix only`, `frame pacing`, `free cam`,
+     `modded` / `mod menu` / `mods` / `cheat` / `trainer`.
+   - Backport / Firmware: `5.05`, `6.72`, `7.xx`, `7.02`, `7.55`, `8.xx`,
+     `9.00`, `11.00` (inclusive quando vierem entre parênteses ou colados,
+     como `(Fix 5.056.727.027.55)`).
+c) Atualizar a pontuação e filtragem em:
+   - `rank_rows_for_request`
+   - `pick_best_folder_entry` (pastas do Filekeeper)
+   - `build_click_best_mocha_folder_js` (pastas do Mocha)
+   Aplicar bônus alto quando os tokens de variante do candidato baterem com a
+   variante esperada do `RenewRequest`, e penalidade forte (ou descarte quando
+   houver opção compatível) quando houver conflito (ex.: pedido tem `720p` e
+   candidato tem `1080p`; pedido tem `60fps` e candidato tem `30fps` ou
+   nenhum FPS; pedido é `OptionalFix` e candidato não é).
+d) Trava de segurança pós-resolução (antes de baixar e antes de atualizar o link):
+   - Comparar `renewed.detected_file_name` com a variante esperada do
+     `RenewRequest`.
+   - Se `renewed.detected_file_name` vier com variante conflitante (ex.: pediu
+     `720p60fps` e o arquivo real retornado for `1080p60fps`), REJEITAR esse
+     resultado (não iniciar o download e NÃO chamar
+     `patch_firebase_catalog_url_async`), passando para o próximo espelho/linha.
+   - Continuar atualizando somente a `url` no servidor quando o arquivo
+     confirmado for compatível.
+
+
+================================================================================
+2. AGRUPAMENTO DO CARROSSEL SEM MISTURAR JOGOS DIFERENTES (`gtstore_shell.cpp`)
+================================================================================
+Comportamento esperado:
+- Variantes/regiões do MESMO jogo (ex.: Bloodborne `CUSA00900` e `CUSA03173`,
+  `[720p60fps]`, `[1080p60fps]`, `[30fps Fix]`) devem ficar agrupadas em 1 única
+  capa do jogo no carrossel e separadas por CUSA / arquivo nas telas internas
+  (`CusaSelect` -> `Details`).
+- Jogos DIFERENTES nunca devem cair na mesma capa do carrossel.
+
+Problemas atuais em `game_family_key` (`gtstore_shell.cpp`):
+a) `if (norm.find("HITMAN") != std::string::npos) return "HITMAN_1";`
+   -> Mistura `Hitman` (2016), `Hitman 2`, `Hitman 3`, `Hitman: Blood Money`,
+   `Hitman: Absolution` e `Hitman: World of Assassination` na mesma capa.
+b) `if (norm.find("GOD OF WAR") != std::string::npos && norm.find("III") == std::string::npos) return "GOD_OF_WAR_2018";`
+   -> Mistura qualquer God of War sem `III` ou `RAGNAR` (ex.: `God of War II`,
+   `Chains of Olympus`, `Ghost of Sparta`, `Ascension`) na capa de 2018.
+c) O array `stops[]` corta a partir de `"REMAKE"`, `"EDITION"`, `"GOLD"`,
+   `"DELUXE"`, podendo colidir jogo clássico e Remake com mesmo prefixo (ex.:
+   `Resident Evil 4` vs `Resident Evil 4 Remake`, `Final Fantasy VII` vs
+   `Final Fantasy VII Remake`).
+
+O que corrigir em `gtstore_shell.cpp`:
+- Remover a regra genérica `HITMAN` -> `HITMAN_1`. Só unificar aliases exatos de
+  edições equivalentes do mesmo título (ex.: `World of Assassination` se desejado),
+  nunca títulos numerados/subtítulos diferentes.
+- Restringir `GOD_OF_WAR_2018` para NÃO capturar `GOD OF WAR 1/2/II`,
+  `CHAINS OF OLYMPUS`, `GHOST OF SPARTA`, `ASCENSION` ou `COLLECTION`.
+- Remover `"REMAKE"` (e evitar cortar sufixos de edição que identifiquem jogos/
+  versões distintas) do corte automático `stops[]` — manter o corte apenas para
+  marcadores reais de pacote/complemento (`UPDATE`, `PATCH`, `DLC`, `ADD-ON`,
+  `ADDON`, `SEASON PASS`).
+- Priorizar `pkg.game_name` quando vier preenchido e não genérico do Admin.
+
+
+================================================================================
+3. EXIBIÇÃO E NOMEAÇÃO DE VARIANTES NA UI E DOWNLOADS (`gtstore_shell.cpp`)
+================================================================================
+Problemas atuais:
+- `SaxPackageHandler` / `PackageItem` / `save_vault_index` não leem nem salvam
+  `variantSignature` e `packageKey`.
+- `make_dl_display_name(game_title, pkg)` retorna apenas `game_title` limpo
+  para itens `GAME` (ex.: `"Bloodborne"`), apagando as tags `[720p] [60fps]`,
+  `[1080p] [60fps]`, `[30fps Fix]`, `[OptionalFix]`, `[5.05/6.72]`.
+- Como consequência, na aba Downloads todos os arquivos ficam com o mesmo nome e
+  ao concluir em `/data/pkg` colidem virando `GtStore - Bloodborne (2).pkg`.
+
+O que corrigir em `gtstore_shell.cpp`:
+a) Ler `variantSignature` e `packageKey` no `SaxPackageHandler` e persistir no
+   `save_vault_index`.
+b) Criar helper para formatar as tags legíveis da variante (a partir de
+   `variantSignature`, `pkg.title`, `pkg.version_label`, `pkg.file_name`) e
+   incluí-las em:
+   - `make_dl_display_name` (ex.: `Bloodborne [720p] [60fps]`,
+     `Bloodborne [1080p] [60fps]`, `Bloodborne [30fps Fix]`).
+   - Nome do arquivo salvo/renomeado via `make_branded_pkg_filename` /
+     `maybe_rename_completed_downloads`, evitando perda de identificação e
+     colisões genéricas `(2).pkg`.
+   - `draw_details_tab` e `pkg_less` (ordenando e destacando claramente as
+     variantes dentro do mesmo CUSA).
+
+
+================================================================================
+4. PROTEÇÃO CONTRA .PUP, NÃO-PKG E LINKS PROMOCIONAIS `/dll-` (`gtstore_renewer.cpp`)
+================================================================================
+O que revisar e ajustar:
+a) Em `has_non_pkg_extension`: adicionar `"pup"` à lista `bad_exts` para impedir
+   que arquivos de firmware (`PS4UPDATE.PUP`) sejam tratados como `.pkg`
+   instalável no console.
+b) Em `looks_like_pkg_url` / `has_non_pkg_extension`: inspecionar também o
+   parâmetro `response-content-disposition` na query string de URLs assinadas
+   (comum em CDN/hosters), pois a extensão real pode estar dentro da query e
+   não no caminho da URL.
+c) Em `extract_candidate_rows_from_origin` (`find_dll_url`): priorizar links
+   `/dll-` e botões `Download` do corpo principal do post, ignorando páginas de
+   assinatura/promoção VIP sem blocos `spsx-ver` nem links de hosters válidos.
+d) Manter compatibilidade com o Worker no `/pkg/{catalog_index}` e
+   `/renew/{catalog_index}`, garantindo que `catalog_index` venha sempre
+   preenchido corretamente do JSON.
+
+
+================================================================================
+CHECKLIST RÁPIDO DE VALIDAÇÃO PARA O AGENTE DO .PKG
+================================================================================
+[ ] Bloodborne USA (`CUSA00900`) e EUR (`CUSA03173`): no carrossel aparece 1
+    capa `"Bloodborne"`; dentro do CUSA, `[720p] [60fps]`, `[1080p] [60fps]` e
+    `[30fps Fix]` aparecem distintos, baixam o arquivo exato da respectiva
+    variante e salvam com nome diferenciando a variante na fila e em `/data/pkg`.
+[ ] Renovação de link: tentar renovar `[720p60fps]` no SuperPSX/Filekeeper/Mocha
+    nunca pega o link de `[1080p60fps]` e nunca grava a URL trocada no servidor.
+[ ] Jogos diferentes no carrossel: `Hitman 1/2/3`, `God of War` clássicos vs
+    2018, e `Jogo` vs `Jogo Remake` ficam em capas separadas no carrossel.
+[ ] Arquivos `.pup` e páginas VIP promo são ignorados sem erro de falso PKG.
+================================================================================
