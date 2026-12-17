@@ -18,7 +18,7 @@ export const PRODUCTS = {
 };
 
 export const DEFAULT_WORKER_URL = "https://api.gontijotech.com.br";
-export const DEFAULT_APK_URL = "https://drive.google.com/file/d/1i79FTBG62YBaKGiF5PtoqZf2pQVwADFU/view?usp=drivesdk";
+export const DEFAULT_APK_URL = "https://drive.google.com/file/d/19BUoZgEgfL5wAjHTVBrSSb4zSZGFuSwr/view?usp=drivesdk";
 export const DEFAULT_PKG_URL = "https://drive.google.com/file/d/1s_oMQZaJf6pMiKl9_cF2Lte4DLw5sMrd/view?usp=drivesdk";
 
 const INFINITEPAY_CHECKOUT_URL = "https://api.infinitepay.io/invoices/public/checkout/links";
