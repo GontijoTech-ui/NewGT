@@ -107,6 +107,13 @@
       });
     });
 
+    if (isSafeHttpsUrl(publicCfg?.pkgDownloadUrl)) {
+      ["btn-trial-pkg-card", "btn-download-pkg-trial"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.href = publicCfg.pkgDownloadUrl;
+      });
+    }
+
     const footerSupportLink = document.getElementById("footer-support-link");
     if (footerSupportLink && publicCfg?.supportWhatsapp) {
       const waUrl = buildSupportWhatsappUrl(
@@ -311,6 +318,7 @@
       if (!card) return;
       const itemId = card.getAttribute("data-item-id");
       card.addEventListener("click", (e) => {
+        if (e.target?.closest("a")) return;
         const clickedBtn = e.target?.closest(".select-plan-btn");
         selectPlan(itemId, Boolean(clickedBtn));
       });

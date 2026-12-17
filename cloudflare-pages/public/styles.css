@@ -724,6 +724,67 @@ button {
   margin-top: 28px;
 }
 
+.plan-trial-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 6px 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--cobalt-light);
+  border-radius: 8px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.plan-trial-link:hover {
+  color: #ffffff;
+  background: rgba(59, 130, 246, 0.12);
+}
+
+/* Free Trial Banner (PKG PS4) */
+.trial-banner {
+  margin-top: 20px;
+  border-radius: var(--radius-lg);
+  padding: 20px 24px;
+  border-color: rgba(59, 130, 246, 0.32);
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(13, 28, 52, 0.88));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.trial-banner-copy {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trial-banner-title {
+  margin: 0;
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.trial-banner-desc {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.trial-banner-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 /* Checkout Panel */
 .checkout-card {
   border-radius: var(--radius-xl);
