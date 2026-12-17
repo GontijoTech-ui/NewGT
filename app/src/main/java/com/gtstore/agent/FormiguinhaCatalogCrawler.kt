@@ -263,7 +263,7 @@ class FormiguinhaCatalogCrawler(
 
         private val NON_PKG_EXTENSIONS = setOf(
             "rar", "zip", "7z", "tar", "gz", "bz2", "xz", "tgz", "tbz2",
-            "iso", "img", "nrg", "mds", "cue", "ccd",
+            "iso", "img", "nrg", "mds", "cue", "ccd", "pup",
             "txt", "nfo", "pdf", "doc", "docx", "rtf", "md",
             "exe", "msi", "bat", "cmd", "sh", "apk", "ipa", "dmg",
             "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg",
@@ -1660,7 +1660,10 @@ class FormiguinhaCatalogCrawler(
             onProgress(progress)
             log("[Atualizador] ($originIdx/${groupedByOrigin.size}) Abrindo origem: $originUrl (${groupItems.size} item(ns))")
 
-            val originHtml = fetchHtmlWithRetry(originUrl)
+            var originHtml = fetchHtmlWithRetry(originUrl)
+            if (originHtml.isNullOrBlank()) {
+                originHtml = fetchRenderedHtmlInWebView(originUrl)
+            }
             if (originHtml.isNullOrBlank()) {
                 progress = recordFailure(
                     progress,
@@ -1694,16 +1697,32 @@ class FormiguinhaCatalogCrawler(
             }
             val originPageTitle = resolveItemSafeGameName(groupItems.firstOrNull())
 
-            val extractedDownloadPageUrl = extractDownloadPageUrl(originHtml, originUrl)
+            var extractedDownloadPageUrl = extractDownloadPageUrl(originHtml, originUrl)
+            var directEntries = if (extractedDownloadPageUrl.isNullOrBlank()) {
+                extractDirectPostHostEntries(originHtml, originUrl)
+            } else {
+                emptyList()
+            }
+            if (extractedDownloadPageUrl.isNullOrBlank() && directEntries.isEmpty()) {
+                val renderedOrigin = fetchRenderedHtmlInWebView(originUrl)
+                if (!renderedOrigin.isNullOrBlank()) {
+                    originHtml = renderedOrigin
+                    extractedDownloadPageUrl = extractDownloadPageUrl(originHtml, originUrl)
+                    if (extractedDownloadPageUrl.isNullOrBlank()) {
+                        directEntries = extractDirectPostHostEntries(originHtml, originUrl)
+                    }
+                }
+            }
             val downloadPageUrl: String
             val versionBlocks: List<VersionBlock>
 
             if (!extractedDownloadPageUrl.isNullOrBlank()) {
                 downloadPageUrl = extractedDownloadPageUrl
-                val dllHtml = if (isSameSuperPsxUrl(downloadPageUrl, originUrl)) {
+                var dllHtml = if (isSameSuperPsxUrl(downloadPageUrl, originUrl)) {
                     originHtml
                 } else {
                     fetchHtmlWithRetry(downloadPageUrl, referer = originUrl)
+                        ?: fetchRenderedHtmlInWebView(downloadPageUrl)
                 }
                 if (dllHtml.isNullOrBlank()) {
                     progress = recordFailure(
@@ -1716,7 +1735,14 @@ class FormiguinhaCatalogCrawler(
                     onProgress(progress)
                     continue
                 }
-                val parsedBlocks = pickAllVersionsWithSupportedHosters(dllHtml)
+                var parsedBlocks = pickAllVersionsWithSupportedHosters(dllHtml)
+                if (parsedBlocks.isEmpty() && !isSameSuperPsxUrl(downloadPageUrl, originUrl)) {
+                    val renderedDll = fetchRenderedHtmlInWebView(downloadPageUrl)
+                    if (!renderedDll.isNullOrBlank()) {
+                        dllHtml = renderedDll
+                        parsedBlocks = pickAllVersionsWithSupportedHosters(dllHtml)
+                    }
+                }
                 versionBlocks = parsedBlocks.ifEmpty {
                     extractDirectPostHostEntries(originHtml, originUrl)
                         .takeIf { it.isNotEmpty() }
@@ -1724,7 +1750,6 @@ class FormiguinhaCatalogCrawler(
                         ?: emptyList()
                 }
             } else {
-                val directEntries = extractDirectPostHostEntries(originHtml, originUrl)
                 downloadPageUrl = originUrl
                 versionBlocks = directEntries
                     .takeIf { it.isNotEmpty() }
@@ -1737,7 +1762,7 @@ class FormiguinhaCatalogCrawler(
                     progress,
                     FailureCategory.INEVITABLE,
                     "SEM_FONTE_SUPORTADA",
-                    "[Atualizador] Nenhuma fonte suportada encontrada em $originUrl."
+                    "[Atualizador] Nenhuma fonte suportada encontrada em $originUrl | ${summarizePostLinksForDiag(originHtml, originUrl)}."
                 )
                 progress = progress.copy(processedGames = progress.processedGames + groupItems.size)
                 onProgress(progress)
@@ -2160,7 +2185,10 @@ class FormiguinhaCatalogCrawler(
     ): FormiguinhaProgress {
         var progress = initialProgress
         log("Abrindo post: ${post.postUrl}")
-        val postHtml = fetchHtmlWithRetry(post.postUrl)
+        var postHtml = fetchHtmlWithRetry(post.postUrl)
+        if (postHtml.isNullOrBlank()) {
+            postHtml = fetchRenderedHtmlInWebView(post.postUrl)
+        }
         if (postHtml.isNullOrBlank()) {
             return recordFailure(
                 progress,
@@ -2170,17 +2198,33 @@ class FormiguinhaCatalogCrawler(
             )
         }
 
-        val extractedDownloadPageUrl = extractDownloadPageUrl(postHtml, post.postUrl)
+        var extractedDownloadPageUrl = extractDownloadPageUrl(postHtml, post.postUrl)
+        var directEntries = if (extractedDownloadPageUrl.isNullOrBlank()) {
+            extractDirectPostHostEntries(postHtml, post.postUrl)
+        } else {
+            emptyList()
+        }
+        if (extractedDownloadPageUrl.isNullOrBlank() && directEntries.isEmpty()) {
+            val renderedPostHtml = fetchRenderedHtmlInWebView(post.postUrl)
+            if (!renderedPostHtml.isNullOrBlank()) {
+                postHtml = renderedPostHtml
+                extractedDownloadPageUrl = extractDownloadPageUrl(postHtml, post.postUrl)
+                if (extractedDownloadPageUrl.isNullOrBlank()) {
+                    directEntries = extractDirectPostHostEntries(postHtml, post.postUrl)
+                }
+            }
+        }
         val downloadPageUrl: String
         val allVersions: List<VersionBlock>
 
         if (!extractedDownloadPageUrl.isNullOrBlank()) {
             downloadPageUrl = extractedDownloadPageUrl
             log("Inspecionando página de links: $downloadPageUrl")
-            val dllHtml = if (isSameSuperPsxUrl(downloadPageUrl, post.postUrl)) {
+            var dllHtml = if (isSameSuperPsxUrl(downloadPageUrl, post.postUrl)) {
                 postHtml
             } else {
                 fetchHtmlWithRetry(downloadPageUrl, referer = post.postUrl)
+                    ?: fetchRenderedHtmlInWebView(downloadPageUrl)
             }
             if (dllHtml.isNullOrBlank()) {
                 return recordFailure(
@@ -2191,7 +2235,14 @@ class FormiguinhaCatalogCrawler(
                 )
             }
 
-            val parsedVersions = pickAllVersionsWithSupportedHosters(dllHtml)
+            var parsedVersions = pickAllVersionsWithSupportedHosters(dllHtml)
+            if (parsedVersions.isEmpty() && !isSameSuperPsxUrl(downloadPageUrl, post.postUrl)) {
+                val renderedDll = fetchRenderedHtmlInWebView(downloadPageUrl)
+                if (!renderedDll.isNullOrBlank()) {
+                    dllHtml = renderedDll
+                    parsedVersions = pickAllVersionsWithSupportedHosters(dllHtml)
+                }
+            }
             allVersions = parsedVersions.ifEmpty {
                 extractDirectPostHostEntries(postHtml, post.postUrl)
                     .takeIf { it.isNotEmpty() }
@@ -2199,13 +2250,12 @@ class FormiguinhaCatalogCrawler(
                     ?: emptyList()
             }
             if (allVersions.isEmpty()) {
-                log("[FALHA-INEVITÁVEL | SEM_FONTE_SUPORTADA] Nenhuma versão com Filekeeper, Akirabox, VikingFile ou Mocha em ${post.title}. Pulando.")
+                log("[FALHA-INEVITÁVEL | SEM_FONTE_SUPORTADA] Nenhuma versão com Filekeeper, Akirabox, VikingFile ou Mocha em ${post.title} | ${summarizePostLinksForDiag(dllHtml, downloadPageUrl)}. Pulando.")
                 return progress.copy(skippedItems = progress.skippedItems + 1)
             }
         } else {
-            val directEntries = extractDirectPostHostEntries(postHtml, post.postUrl)
             if (directEntries.isEmpty()) {
-                log("[INFO | SEM_FONTE_SUPORTADA] Post sem link /dll- ou servidor suportado (${post.title}). Pulando.")
+                log("[INFO | SEM_FONTE_SUPORTADA] Post sem link /dll- ou servidor suportado (${post.title}) | ${summarizePostLinksForDiag(postHtml, post.postUrl)}. Pulando.")
                 return progress.copy(skippedItems = progress.skippedItems + 1)
             }
             downloadPageUrl = post.postUrl
@@ -3294,22 +3344,59 @@ class FormiguinhaCatalogCrawler(
     }
 
     private fun isExcludedLayoutChrome(el: org.jsoup.nodes.Element): Boolean {
-        return el.closest(
-            "header, nav, footer, aside, #sidebar, .penci-sidebar-content, .penci-related-posts, " +
-                ".post-share-box, .spsx-hdr, .comments-area, #comments, .penci-pagination"
-        ) != null
+        val chrome = el.closest(
+            "header#header, header.site-header, header.penci-header-wrap, nav, footer, aside, #sidebar, " +
+                ".penci-sidebar-content, .penci-related-posts, .post-share-box, .spsx-hdr, " +
+                ".comments-area, #comments, .penci-pagination"
+        )
+        if (chrome != null) return true
+        val headerEl = el.closest("header") ?: return false
+        return headerEl.closest("article, .entry-content, .post-entry, .post-content, .spsx-ph") == null
+    }
+
+    private fun extractCandidateUrlFromElement(el: org.jsoup.nodes.Element, baseUrl: String): String {
+        val href = el.absUrl("href").trim().ifBlank { el.attr("href").trim() }
+        if (href.isNotBlank() && !href.startsWith("#") && !href.startsWith("javascript:", ignoreCase = true)) {
+            return href
+        }
+        val dataAttr = listOf("data-url", "data-href", "data-link", "action")
+            .firstNotNullOfOrNull { attr ->
+                val raw = el.absUrl(attr).trim().ifBlank { el.attr(attr).trim() }
+                raw.takeIf { it.isNotBlank() && !it.startsWith("#") && !it.startsWith("javascript:", ignoreCase = true) }
+            }
+        if (!dataAttr.isNullOrBlank()) {
+            return if (dataAttr.startsWith("http", ignoreCase = true)) dataAttr
+            else runCatching { URL(URL(baseUrl), dataAttr).toString() }.getOrDefault(dataAttr)
+        }
+        val onclick = el.attr("onclick").trim()
+        if (onclick.isNotBlank()) {
+            val absMatch = Regex("""['"](https?://[^'"]+)['"]""", RegexOption.IGNORE_CASE).find(onclick)
+            if (absMatch != null) return absMatch.groupValues[1].trim()
+            val relMatch = Regex("""['"](/[^'"]+)['"]""").find(onclick)
+            if (relMatch != null) {
+                return runCatching { URL(URL(baseUrl), relMatch.groupValues[1].trim()).toString() }
+                    .getOrDefault(relMatch.groupValues[1].trim())
+            }
+        }
+        return ""
     }
 
     private fun extractDownloadPageUrl(postHtml: String, postUrl: String): String? {
         val doc = Jsoup.parse(postHtml, postUrl)
-        val scopedAnchors = doc.select(
-            ".entry-content a[href], article .post-entry a[href], .post-content a[href], main article a[href]"
-        ).ifEmpty { doc.select("a[href]") }
+        val prioritizedCandidates = doc.select(
+            "a.spsx-cta[href], a.spsx-btn[href], a.spsx-host[href], " +
+                ".spsx-ph a[href], .spsx-ph-act a[href], .spsx-dl a[href], " +
+                ".entry-content a[href], article .post-entry a[href], .post-content a[href], main article a[href], " +
+                "article button[data-url], article button[data-href], article [onclick], " +
+                ".spsx-ph [data-url], .spsx-ph [data-href], .spsx-ph [onclick], " +
+                ".entry-content [data-url], .entry-content [data-href], .entry-content form[action]"
+        )
+        val scopedElements = prioritizedCandidates.ifEmpty { doc.select("a[href]") }.distinct()
 
-        val eligibleAnchors = scopedAnchors
+        val eligibleAnchors = scopedElements
             .filterNot { isExcludedLayoutChrome(it) }
             .mapNotNull { el ->
-                val href = el.absUrl("href").trim()
+                val href = extractCandidateUrlFromElement(el, postUrl)
                 if (href.isBlank() || isSameSuperPsxUrl(href, postUrl) || isHosterRedirectOrShareUrl(href)) {
                     return@mapNotNull null
                 }
@@ -3318,26 +3405,44 @@ class FormiguinhaCatalogCrawler(
                     lower.contains("/tag/") ||
                     lower.contains("/author/") ||
                     lower.contains("/page/") ||
-                    lower.contains("?s=")
+                    lower.contains("?s=") ||
+                    lower.contains("/wp-login") ||
+                    lower.contains("/feed")
                 ) {
                     return@mapNotNull null
                 }
                 val parsed = runCatching { Uri.parse(href) }.getOrNull() ?: return@mapNotNull null
                 val host = parsed.host?.lowercase().orEmpty()
                 val path = parsed.path?.trim('/').orEmpty()
-                if (!host.contains("superpsx.com") || path.isBlank()) {
+                if (!host.contains("superpsx") || path.isBlank()) {
                     return@mapNotNull null
                 }
                 el to href
             }
 
         val explicitDllLink = eligibleAnchors.firstOrNull { (_, href) ->
-            href.contains("superpsx.com/dll-", ignoreCase = true)
+            href.contains("superpsx.com/dll-", ignoreCase = true) ||
+                href.contains("/dll-", ignoreCase = true)
         }?.second
         if (!explicitDllLink.isNullOrBlank()) return explicitDllLink
 
+        val dlSlugRegex = Regex("""(?:^|/)(?:dll?-[^/]+|[^/]+-dll?)(?:/|$)""", RegexOption.IGNORE_CASE)
+        val dlSlugLink = eligibleAnchors.firstOrNull { (_, href) ->
+            val path = runCatching { Uri.parse(href).path.orEmpty() }.getOrDefault(href)
+            dlSlugRegex.containsMatchIn(path)
+        }?.second
+        if (!dlSlugLink.isNullOrBlank()) return dlSlugLink
+
+        val downloadTextRegex = Regex(
+            """^(?:free\s+)?download(?:\s+(?:links?|now|pkg|fpkg|game|here))?$""",
+            RegexOption.IGNORE_CASE
+        )
         val downloadTextLink = eligibleAnchors.firstOrNull { (el, _) ->
-            el.text().trim().equals("Download", ignoreCase = true)
+            val txt = el.text().trim()
+            val isSpsxCta = el.hasClass("spsx-cta") || el.hasClass("spsx-btn") ||
+                el.closest(".spsx-ph-act, .spsx-dl") != null
+            downloadTextRegex.matches(txt) ||
+                (isSpsxCta && (txt.isBlank() || txt.contains("download", ignoreCase = true) || txt.contains("link", ignoreCase = true)))
         }?.second
         if (!downloadTextLink.isNullOrBlank()) return downloadTextLink
 
@@ -3350,7 +3455,9 @@ class FormiguinhaCatalogCrawler(
         val doc = Jsoup.parse(postHtml, postUrl)
         val candidateAnchors = doc.select(
             "a.spsx-cta[href], a.spsx-btn[href], a.spsx-host[href], " +
-                ".spsx-ph-act a[href], .entry-content a[href], article a[href]"
+                ".spsx-ph-act a[href], .entry-content a[href], article a[href], " +
+                ".spsx-ph-act [data-url], .spsx-ph-act [data-href], .entry-content [data-url], .entry-content [data-href], " +
+                ".entry-content [onclick], article [onclick]"
         )
         var mochaUrl: String? = null
         var akiraUrl: String? = null
@@ -3358,10 +3465,10 @@ class FormiguinhaCatalogCrawler(
         var vikingUrl: String? = null
 
         for (a in candidateAnchors) {
-            if (a.closest("header, nav, footer, aside, #sidebar, .penci-sidebar-content, .penci-related-posts, .post-share-box, .spsx-hdr") != null) {
+            if (isExcludedLayoutChrome(a)) {
                 continue
             }
-            val href = a.absUrl("href").trim().ifBlank { a.attr("href").trim() }
+            val href = extractCandidateUrlFromElement(a, postUrl)
             if (!href.startsWith("http", ignoreCase = true)) continue
             val lowerHref = href.lowercase()
             if (lowerHref.contains("keeplinks.") || lowerHref.contains("filecrypt.")) continue
@@ -3393,6 +3500,122 @@ class FormiguinhaCatalogCrawler(
                 vikingUrl = vikingUrl
             )
         )
+    }
+
+    private fun summarizePostLinksForDiag(postHtml: String, postUrl: String): String {
+        return runCatching {
+            val doc = Jsoup.parse(postHtml, postUrl)
+            val title = doc.title().trim().take(48)
+            val spsxCount = doc.select("[class*=spsx-]").size
+            val sampleLinks = doc.select(
+                ".spsx-ph a[href], .entry-content a[href], article .post-entry a[href], main article a[href]"
+            )
+                .filterNot { isExcludedLayoutChrome(it) }
+                .mapNotNull { el ->
+                    val href = extractCandidateUrlFromElement(el, postUrl)
+                    if (href.isBlank() || isSameSuperPsxUrl(href, postUrl)) return@mapNotNull null
+                    val lower = href.lowercase()
+                    if (lower.contains("/category/") || lower.contains("/tag/") || lower.contains("/author/")) {
+                        return@mapNotNull null
+                    }
+                    val txt = el.text().trim().take(18)
+                    "$txt->$href".take(72)
+                }
+                .distinct()
+                .take(4)
+            "html=${postHtml.length}, title='$title', spsx=$spsxCount, links=${sampleLinks.joinToString(" | ")}"
+        }.getOrDefault("html=${postHtml.length}")
+    }
+
+    private suspend fun fetchRenderedHtmlInWebView(targetUrl: String): String? {
+        return withContext(Dispatchers.Main) {
+            val pageSettled = AtomicBoolean(false)
+            val pageFailed = AtomicBoolean(false)
+            val hostContainer = hostContainerProvider()
+            val webContext = hostContainer?.context ?: appContext
+            val webView = WebView(webContext)
+            try {
+                configureHosterWebView(webView, hostContainer, webContext)
+                webView.webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = true
+                }
+                webView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        val urlStr = request?.url?.toString()?.trim().orEmpty()
+                        if (urlStr.isBlank() || request?.isForMainFrame == false) return false
+                        val host = runCatching { Uri.parse(urlStr).host?.lowercase().orEmpty() }.getOrDefault("")
+                        return !(host.contains("superpsx") || host.contains("cloudflare"))
+                    }
+
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        pageSettled.set(true)
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?
+                    ) {
+                        super.onReceivedError(view, request, error)
+                        if (request?.isForMainFrame == true) {
+                            pageFailed.set(true)
+                        }
+                    }
+                }
+                webView.loadUrl(targetUrl)
+
+                var elapsed = 0L
+                var settledSinceMs = -1L
+                var bestHtml: String? = null
+                while (elapsed < 8_000L && !pageFailed.get()) {
+                    currentCoroutineContext().ensureActive()
+                    delay(400L)
+                    elapsed += 400L
+                    if (pageSettled.get()) {
+                        if (settledSinceMs < 0L) settledSinceMs = elapsed
+                        val dom = evaluateJs(
+                            webView,
+                            "(function(){try{return document.documentElement?document.documentElement.outerHTML:'';}catch(e){return '';}})()"
+                        )
+                        if (dom.isNotBlank()) bestHtml = dom
+                        val lowerDom = dom.lowercase()
+                        val isChallenge = lowerDom.contains("just a moment") ||
+                            lowerDom.contains("checking your browser") ||
+                            lowerDom.contains("challenges.cloudflare.com")
+                        val hasDownloadSignals = lowerDom.contains("/dll-") ||
+                            lowerDom.contains("/dl-") ||
+                            lowerDom.contains("spsx-ver") ||
+                            lowerDom.contains("spsx-file") ||
+                            lowerDom.contains("spsx-cta") ||
+                            lowerDom.contains("vikingfile") ||
+                            lowerDom.contains("filekeeper") ||
+                            lowerDom.contains("akirabox") ||
+                            lowerDom.contains("mocha.my")
+                        if (!isChallenge && (hasDownloadSignals || elapsed - settledSinceMs >= 1_200L)) {
+                            break
+                        }
+                    }
+                }
+                CookieManager.getInstance().flush()
+                bestHtml?.takeIf { it.isNotBlank() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            } finally {
+                withContext(NonCancellable) {
+                    runCatching {
+                        webView.stopLoading()
+                        hostContainer?.removeView(webView)
+                        webView.destroy()
+                    }
+                }
+            }
+        }
     }
 
     private fun pickAllVersionsWithSupportedHosters(dllHtml: String): List<VersionBlock> {
@@ -4274,6 +4497,9 @@ class FormiguinhaCatalogCrawler(
     private fun isNonPkgDownload(url: String, contentDisposition: String? = null): Boolean {
         val dispName = extractFilenameFromDisposition(contentDisposition)
         if (dispName.isNotBlank() && hasNonPkgExtension(dispName)) return true
+        val queryDisp = runCatching { Uri.parse(url).getQueryParameter("response-content-disposition") }.getOrNull()
+        val queryName = extractFilenameFromDisposition(queryDisp)
+        if (queryName.isNotBlank() && hasNonPkgExtension(queryName)) return true
         return hasNonPkgExtension(url)
     }
 
