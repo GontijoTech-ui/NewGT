@@ -1,0 +1,61 @@
+name: Limpar Artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep_latest:
+        description: "Quantos artifacts mais recentes manter (0 = apagar todos)"
+        required: false
+        default: "0"
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    name: Apagar Artifacts do Repositório
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Remover artifacts via API do GitHub
+        uses: actions/github-script@v7
+        env:
+          KEEP_LATEST: ${{ github.event.inputs.keep_latest }}
+        with:
+          script: |
+            const rawKeep = parseInt(process.env.KEEP_LATEST || "0", 10);
+            const keepLatest = Number.isFinite(rawKeep) && rawKeep > 0 ? rawKeep : 0;
+
+            const artifacts = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                per_page: 100
+              }
+            );
+
+            // Ordena do mais recente para o mais antigo
+            artifacts.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+            const toDelete = artifacts.slice(keepLatest);
+            console.log(`Total encontrado: ${artifacts.length} | Mantendo: ${Math.min(keepLatest, artifacts.length)} | Apagando: ${toDelete.length}`);
+
+            let deleted = 0;
+            let totalBytes = 0;
+            for (const art of toDelete) {
+              try {
+                await github.rest.actions.deleteArtifact({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  artifact_id: art.id
+                });
+                deleted++;
+                totalBytes += Number(art.size_in_bytes || 0);
+                console.log(`Apagado: #${art.id} (${art.name}) - ${(art.size_in_bytes / (1024 * 1024)).toFixed(2)} MB`);
+              } catch (err) {
+                console.log(`Falha ao apagar #${art.id} (${art.name}): ${err.message}`);
+              }
+            }
+
+            console.log(`Concluído! ${deleted} artifact(s) apagado(s), liberando aprox. ${(totalBytes / (1024 * 1024)).toFixed(2)} MB.`);
