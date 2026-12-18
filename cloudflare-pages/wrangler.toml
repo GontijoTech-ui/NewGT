@@ -12,7 +12,7 @@ GTSTORE_WORKER_URL = "https://api.gontijotech.com.br"
 PS4_PRICE_CENTS = "1999"
 APK_PRICE_CENTS = "4999"
 APK_DOWNLOAD_URL = "https://drive.google.com/file/d/1jWwX0c519JyUBIGW9G_FPMjP9WNV2LoE/view?usp=drivesdk"
-PKG_DOWNLOAD_URL = "https://drive.google.com/file/d/1zFzs0SI6hVh77zMMkFWvMDUPLDOsbIJy/view?usp=drivesdk"
+PKG_DOWNLOAD_URL = "https://drive.google.com/file/d/1LQjaLCEYzyq7r8UZZHJlPXIhynlKjMzd/view?usp=drivesdk"
 PUBLIC_BASE_URL = "https://loja.gontijotech.com.br"
 
 [[kv_namespaces]]
