@@ -251,6 +251,101 @@ function selectTrialCatalogEntries(parsed) {
   return withSizes.slice(0, 24);
 }
 
+function isBaseGameCatalogItem(item) {
+  if (!item || typeof item !== "object") return false;
+  const rawType = String(item.type || item.kind || "").trim().toUpperCase();
+  const rawCategory = String(item.category || "").trim().toLowerCase();
+
+  if (rawType === "GAME" || rawType === "BASE" || rawType === "BASE_GAME") {
+    return true;
+  }
+  if (
+    rawType === "UPDATE" ||
+    rawType === "PATCH" ||
+    rawType === "DLC" ||
+    rawType === "ADDON" ||
+    rawType === "AC" ||
+    rawType === "GP"
+  ) {
+    return false;
+  }
+  if (rawCategory) {
+    if (
+      rawCategory === "gp" ||
+      rawCategory === "ac" ||
+      rawCategory.startsWith("gp") ||
+      rawCategory.startsWith("ac")
+    ) {
+      return false;
+    }
+    if (rawCategory === "gd" || rawCategory.startsWith("gd")) {
+      return true;
+    }
+  }
+  return !rawType;
+}
+
+function extractCleanBaseGameName(item) {
+  const raw = String(item?.gameName || item?.title || item?.name || "").trim();
+  if (!raw) return "";
+  let cleaned = raw
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/\.pkg$/i, "")
+    .replace(/[\[(]\s*CUSA\d{5}[^\])]*[\])]/gi, " ")
+    .replace(/\bCUSA\d{5}\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s\-–—:|]+|[\s\-–—:|]+$/g, "")
+    .trim();
+  if (!cleaned) return "";
+  return cleaned.slice(0, 140);
+}
+
+function normalizeGameSortKey(name) {
+  return String(name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function buildCatalogSummary(parsed) {
+  const entries = [];
+  if (Array.isArray(parsed)) {
+    for (const it of parsed) {
+      if (it && typeof it === "object") entries.push(it);
+    }
+  } else if (parsed && typeof parsed === "object") {
+    for (const v of Object.values(parsed)) {
+      if (v && typeof v === "object") entries.push(v);
+    }
+  }
+
+  const uniqueGames = new Map();
+  for (const item of entries) {
+    if (!isBaseGameCatalogItem(item)) continue;
+    const cleanName = extractCleanBaseGameName(item);
+    if (!cleanName) continue;
+    const key = normalizeGameSortKey(cleanName);
+    if (!key) continue;
+    const prev = uniqueGames.get(key);
+    if (!prev || cleanName.length < prev.length) {
+      uniqueGames.set(key, cleanName);
+    }
+  }
+
+  const games = Array.from(uniqueGames.values()).sort((a, b) =>
+    a.localeCompare(b, "pt-BR", { sensitivity: "base" })
+  );
+
+  return {
+    totalItems: entries.length,
+    totalGames: games.length,
+    games,
+    updatedAt: Date.now()
+  };
+}
+
 function filterTrialCatalogJson(rawText, stripUrls) {
   const parsed = JSON.parse(rawText);
   const selected = selectTrialCatalogEntries(parsed);
@@ -903,7 +998,8 @@ async function purgeCatalogEdgeCaches() {
     caches.default.delete(new Request(`${CACHE_ORIGIN}/__cache/catalog_public_trial.json`)),
     caches.default.delete(new Request(`${CACHE_ORIGIN}/__cache/catalog_full_all.json`)),
     caches.default.delete(new Request(`${CACHE_ORIGIN}/__cache/catalog_full_trial.json`)),
-    caches.default.delete(new Request(`${CACHE_ORIGIN}/__cache/trial_eligible_keys.json`))
+    caches.default.delete(new Request(`${CACHE_ORIGIN}/__cache/trial_eligible_keys.json`)),
+    caches.default.delete(new Request(`${CACHE_ORIGIN}/__cache/catalog_summary.json`))
   ]);
 }
 
@@ -1101,7 +1197,8 @@ async function handleRequest(request, env, ctx, reqState) {
           "ps4_refresh",
           "ps4_trial_strict",
           "android_ecdsa",
-          "admin_catalog"
+          "admin_catalog",
+          "catalog_summary"
         ]
       });
     }
@@ -1191,11 +1288,86 @@ async function handleRequest(request, env, ctx, reqState) {
           body: JSON.stringify(finalPackages)
         });
         if (!writeRes.ok) return json({ error: "db_write_failed" }, 502);
+
+        const summary = buildCatalogSummary(finalPackages);
+        try {
+          await fbFetch(env, "/catalog_summary.json", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(summary)
+          });
+        } catch {
+          // Não bloqueia sincronização principal; /admin/catalog-summary possui fallback automático
+        }
+
         await purgeCatalogEdgeCaches();
         return json({
           ok: true,
-          count: Array.isArray(finalPackages) ? finalPackages.length : Object.keys(finalPackages).length
+          count: summary.totalItems,
+          totalGames: summary.totalGames
         });
+      }
+
+      if (request.method === "GET" && path === "/admin/catalog-summary") {
+        const forceRefresh = url.searchParams.get("refresh") === "1";
+        const cache = caches.default;
+        const summaryCacheKey = new Request(`${CACHE_ORIGIN}/__cache/catalog_summary.json`);
+
+        if (!forceRefresh) {
+          const cached = await cache.match(summaryCacheKey);
+          if (cached) return cached;
+        }
+
+        let summary = null;
+        if (!forceRefresh) {
+          const summaryRes = await fbFetch(env, "/catalog_summary.json");
+          if (summaryRes.ok) {
+            const parsedSummary = await summaryRes.json().catch(() => null);
+            if (
+              parsedSummary &&
+              typeof parsedSummary === "object" &&
+              typeof parsedSummary.totalItems === "number" &&
+              Array.isArray(parsedSummary.games)
+            ) {
+              summary = {
+                totalItems: Math.max(0, Math.floor(parsedSummary.totalItems)),
+                totalGames: parsedSummary.games.length,
+                games: parsedSummary.games
+                  .map((g) => String(g || "").trim())
+                  .filter(Boolean),
+                updatedAt: Number(parsedSummary.updatedAt || 0) || Date.now()
+              };
+            }
+          }
+        }
+
+        if (!summary) {
+          const upstream = await fbFetch(env, "/packages.json");
+          if (!upstream.ok) return json({ error: "upstream_error" }, 502);
+          const packages = await upstream.json().catch(() => null);
+          if (!packages || typeof packages !== "object") {
+            summary = { totalItems: 0, totalGames: 0, games: [], updatedAt: Date.now() };
+          } else {
+            summary = buildCatalogSummary(packages);
+            ctx.waitUntil(
+              fbFetch(env, "/catalog_summary.json", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(summary)
+              }).catch(() => {})
+            );
+          }
+        }
+
+        const resp = new Response(JSON.stringify({ ok: true, ...summary }), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": `public, max-age=${CATALOG_CACHE_TTL_SEC}`
+          }
+        });
+        ctx.waitUntil(cache.put(summaryCacheKey, resp.clone()));
+        return resp;
       }
 
       if (request.method === "GET" && path === "/admin/licenses") {

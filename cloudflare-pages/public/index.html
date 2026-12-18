@@ -71,12 +71,15 @@
               </h1>
 
               <p class="hero-desc">
-                Escolha baixar direto no console ou enviar pelo celular em segundos. Pagamento único via Pix, sem mensalidade e com chave liberada na hora.
+                Sem PC, sem pendrive/HD externo e sem encurtadores cheios de anúncio. Baixe direto no console ou envie pelo celular em segundos — pagamento único via Pix, sem mensalidade e com chave liberada na hora.
               </p>
 
               <div class="hero-cta-wrap">
                 <button type="button" id="hero-cta-planos" class="btn btn-cobalt btn-lg">
                   Ver planos
+                </button>
+                <button type="button" id="hero-cta-catalogo" class="btn btn-ghost btn-lg">
+                  Ver catálogo
                 </button>
                 <button type="button" id="hero-cta-faq" class="btn btn-ghost btn-lg">
                   Qual a diferença?
@@ -94,8 +97,8 @@
                     </svg>
                   </span>
                   <div>
-                    <span class="diff-title">Biblioteca completa e atualizada</span>
-                    <span class="diff-sub">Jogos, updates e DLCs sem limite de downloads.</span>
+                    <span class="diff-title">Sem PC, pendrive ou encurtadores</span>
+                    <span class="diff-sub">Jogos, updates e DLCs sem anúncios invasivos e sem limite de downloads.</span>
                   </div>
                 </li>
                 <li>
@@ -112,7 +115,7 @@
                 <li>
                   <span class="diff-icon-box diff-icon-indigo" aria-hidden="true">
                     <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                   </span>
                   <div>
@@ -122,6 +125,95 @@
                 </li>
               </ul>
             </aside>
+          </div>
+        </section>
+
+        <!-- Janela Embutida do Catálogo -->
+        <section id="catalogo" class="section-block" aria-label="Catálogo de jogos GTSTORE">
+          <div class="glass-card catalog-card">
+            <div class="catalog-top">
+              <div class="catalog-heading-group">
+                <span class="pill pill-emerald">
+                  <span class="led-dot"></span>
+                  Catálogo GTSTORE
+                </span>
+                <h2 class="section-title">Jogos base cadastrados</h2>
+                <p class="section-subtitle">
+                  Confira em tempo real os jogos base disponíveis na biblioteca. Updates e DLCs completos ficam inclusos nas Soluções GTSTORE.
+                </p>
+              </div>
+
+              <div class="catalog-metric-box" aria-live="polite">
+                <span class="catalog-metric-label">Itens cadastrados</span>
+                <span id="catalog-total-items" class="catalog-metric-value">—</span>
+                <span class="catalog-metric-hint">Jogos base, updates e DLCs</span>
+              </div>
+            </div>
+
+            <div class="catalog-toolbar">
+              <div class="catalog-search-wrap">
+                <svg class="catalog-search-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path stroke-linecap="round" d="M20 20l-3.5-3.5" />
+                </svg>
+                <input
+                  type="search"
+                  id="catalog-search-input"
+                  class="input-control catalog-search-input"
+                  placeholder="Pesquisar jogo base (ex.: God of War, Red Dead, Resident Evil)..."
+                  autocomplete="off"
+                  aria-label="Pesquisar nome do jogo base no catálogo"
+                >
+                <button
+                  type="button"
+                  id="catalog-search-clear"
+                  class="catalog-clear-btn hidden"
+                  aria-label="Limpar busca"
+                >
+                  Limpar
+                </button>
+              </div>
+              <div id="catalog-filter-status" class="catalog-filter-status">
+                Carregando lista de jogos base...
+              </div>
+            </div>
+
+            <div class="catalog-scroll-window" role="region" aria-label="Lista de jogos base cadastrados">
+              <div id="catalog-loading" class="catalog-skeleton-grid" aria-hidden="true">
+                <div class="catalog-skeleton-row"></div>
+                <div class="catalog-skeleton-row"></div>
+                <div class="catalog-skeleton-row"></div>
+                <div class="catalog-skeleton-row"></div>
+                <div class="catalog-skeleton-row"></div>
+                <div class="catalog-skeleton-row"></div>
+                <div class="catalog-skeleton-row"></div>
+                <div class="catalog-skeleton-row"></div>
+              </div>
+
+              <div id="catalog-error" class="catalog-state-box hidden" role="alert">
+                <p id="catalog-error-text" class="catalog-state-text">
+                  Não foi possível carregar o catálogo agora.
+                </p>
+                <button type="button" id="btn-catalog-retry" class="btn btn-outline">
+                  Tentar novamente
+                </button>
+              </div>
+
+              <div id="catalog-empty" class="catalog-state-box hidden">
+                <p class="catalog-state-text">Nenhum jogo base encontrado com esse termo.</p>
+              </div>
+
+              <ul id="catalog-games-list" class="catalog-games-grid hidden"></ul>
+            </div>
+
+            <div class="catalog-footer">
+              <span class="catalog-footer-note">
+                Somente títulos base listados acima · Biblioteca completa sem limite de downloads nas Soluções GTSTORE.
+              </span>
+              <button type="button" id="catalog-cta-planos" class="btn btn-cobalt">
+                Escolher licença ↓
+              </button>
+            </div>
           </div>
         </section>
 
@@ -291,6 +383,59 @@
           </div>
         </section>
 
+        <!-- Seção Projeto Independente e Manutenção -->
+        <section id="projeto" class="section-block" aria-label="Projeto independente GTSTORE">
+          <div class="glass-card project-card">
+            <div class="project-header">
+              <div>
+                <span class="pill pill-cobalt">Projeto Independente · Sem Mensalidades</span>
+                <h2 class="section-title project-title">Por que a GTSTORE funciona com licença vitalícia?</h2>
+                <p class="project-desc">
+                  A <strong>GTSTORE</strong> é um projeto independente mantido sem anúncios invasivos, sem encurtadores cheios de pop-ups e sem assinaturas mensais. O valor único da sua licença vai diretamente para os fundos que mantêm os servidores no ar, o catálogo atualizado e a evolução contínua das <strong>Soluções GTSTORE</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div class="project-pillars-grid">
+              <div class="project-pillar">
+                <span class="diff-icon-box diff-icon-blue" aria-hidden="true">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2" />
+                  </svg>
+                </span>
+                <h3 class="project-pillar-title">Infraestrutura e servidores ativos</h3>
+                <p class="project-pillar-desc">
+                  Custos mensais de servidores, API e proteção para manter a GTSTORE online, estável e sem quedas.
+                </p>
+              </div>
+
+              <div class="project-pillar">
+                <span class="diff-icon-box diff-icon-emerald" aria-hidden="true">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                </span>
+                <h3 class="project-pillar-title">Manutenção contínua do catálogo</h3>
+                <p class="project-pillar-desc">
+                  Verificação frequente de links, organização dos arquivos e inclusão constante de jogos, updates e DLCs.
+                </p>
+              </div>
+
+              <div class="project-pillar">
+                <span class="diff-icon-box diff-icon-indigo" aria-hidden="true">
+                  <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                  </svg>
+                </span>
+                <h3 class="project-pillar-title">Evolução das Soluções GTSTORE</h3>
+                <p class="project-pillar-desc">
+                  Desenvolvimento contínuo de melhorias, recursos novos e suporte dedicado 7 dias por semana, pagando apenas uma vez.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- Seção de Checkout -->
         <section id="checkout" class="glass-card checkout-card" aria-label="Finalizar compra">
           <div class="checkout-grid">
@@ -424,6 +569,15 @@
 
               <div id="checkout-error" class="alert-box alert-error hidden" role="alert"></div>
 
+              <div class="checkout-reassurance">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                </svg>
+                <span>
+                  Pagamento único, sem mensalidades · Liberação imediata na tela · Você apoia diretamente a manutenção da <strong>GTSTORE</strong>.
+                </span>
+              </div>
+
               <button type="submit" id="btn-gerar-pix" class="btn btn-emerald btn-lg btn-full">
                 <svg fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -508,6 +662,22 @@
                 <div class="faq-inner">
                   <div class="faq-body">
                     Cada chave fica vinculada ao primeiro dispositivo ativado para evitar uso indevido. Em caso de formatação do mesmo console ou suporte técnico, nossa equipe atende em horário comercial pelo WhatsApp.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="faq-item glass-card" data-open="false">
+              <button type="button" class="faq-trigger" aria-expanded="false">
+                <span>Por que a GTSTORE cobra licença vitalícia em vez de ser gratuita?</span>
+                <svg class="faq-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              <div class="faq-content">
+                <div class="faq-inner">
+                  <div class="faq-body">
+                    A <strong>GTSTORE</strong> é um projeto independente, sem anúncios invasivos, sem encurtadores e sem mensalidades. O valor único da licença garante os fundos necessários para manter os servidores estáveis, atualizar o catálogo com frequência e continuar evoluindo as <strong>Soluções GTSTORE</strong> com suporte 7 dias por semana.
                   </div>
                 </div>
               </div>

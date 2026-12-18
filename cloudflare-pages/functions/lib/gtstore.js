@@ -799,3 +799,42 @@ export async function fetchCustomerLicensesByPhone(env, normalizedPhone) {
   };
 }
 
+/**
+ * Consulta o resumo leve do catálogo no Worker da API (somente total de itens cadastrados + nomes dos Game Base).
+ */
+export async function fetchCatalogSummaryFromWorker(env) {
+  const cfg = getProductConfig(env);
+  const headers = await buildWorkerAdminHeaders(env);
+
+  const resp = await fetch(`${cfg.workerUrl}/admin/catalog-summary`, {
+    method: "GET",
+    headers
+  });
+
+  if (!resp.ok) {
+    throw new Error(`Worker retornou HTTP ${resp.status}`);
+  }
+
+  const data = await resp.json().catch(() => null);
+  if (!data || typeof data !== "object" || !Array.isArray(data.games)) {
+    throw new Error("Resposta inválida do resumo de catálogo.");
+  }
+
+  const games = data.games
+    .map((name) => String(name || "").replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, 140))
+    .filter(Boolean);
+
+  const totalItems = Math.max(
+    games.length,
+    Number.isFinite(Number(data.totalItems)) ? Math.floor(Number(data.totalItems)) : games.length
+  );
+
+  return {
+    totalItems,
+    totalGames: games.length,
+    games,
+    updatedAt: Number(data.updatedAt || 0) || Date.now()
+  };
+}
+
+

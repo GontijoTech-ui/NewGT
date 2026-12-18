@@ -213,7 +213,9 @@
     if (!form) return;
 
     const heroCtaPlanos = document.getElementById("hero-cta-planos");
+    const heroCtaCatalogo = document.getElementById("hero-cta-catalogo");
     const heroCtaFaq = document.getElementById("hero-cta-faq");
+    const catalogCtaPlanos = document.getElementById("catalog-cta-planos");
     const cardPs4 = document.getElementById("card-plan-ps4");
     const cardAndroid = document.getElementById("card-plan-android");
     const btnSelectPkg = document.getElementById("btn-select-pkg");
@@ -297,6 +299,18 @@
 
     if (heroCtaPlanos) {
       heroCtaPlanos.addEventListener("click", () => {
+        document.getElementById("planos")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+
+    if (heroCtaCatalogo) {
+      heroCtaCatalogo.addEventListener("click", () => {
+        document.getElementById("catalogo")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+
+    if (catalogCtaPlanos) {
+      catalogCtaPlanos.addEventListener("click", () => {
         document.getElementById("planos")?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }
@@ -1122,12 +1136,145 @@
     });
   }
 
+  // ========================================================
+  // JANELA EMBUTIDA DO CATÁLOGO (TOTAL DE ITENS + GAME BASE)
+  // ========================================================
+  function normalizeSearchText(str) {
+    return String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
+  function initCatalogWindow() {
+    const totalEl = document.getElementById("catalog-total-items");
+    const searchInput = document.getElementById("catalog-search-input");
+    const clearBtn = document.getElementById("catalog-search-clear");
+    const filterStatusEl = document.getElementById("catalog-filter-status");
+    const loadingEl = document.getElementById("catalog-loading");
+    const errorEl = document.getElementById("catalog-error");
+    const errorTextEl = document.getElementById("catalog-error-text");
+    const retryBtn = document.getElementById("btn-catalog-retry");
+    const emptyEl = document.getElementById("catalog-empty");
+    const listEl = document.getElementById("catalog-games-list");
+
+    if (!totalEl || !listEl) return;
+
+    let catalogGames = [];
+    let isLoading = false;
+
+    function showCatalogState(state) {
+      loadingEl?.classList.toggle("hidden", state !== "loading");
+      errorEl?.classList.toggle("hidden", state !== "error");
+      emptyEl?.classList.toggle("hidden", state !== "empty");
+      listEl.classList.toggle("hidden", state !== "list");
+    }
+
+    function renderGamesList(queryRaw = "") {
+      const q = normalizeSearchText(queryRaw);
+      clearBtn?.classList.toggle("hidden", !queryRaw.trim());
+
+      const filtered = q
+        ? catalogGames.filter((entry) => entry.norm.includes(q))
+        : catalogGames;
+
+      if (filtered.length === 0) {
+        listEl.replaceChildren();
+        showCatalogState("empty");
+        if (filterStatusEl) {
+          filterStatusEl.textContent = q
+            ? `Nenhum jogo base encontrado para "${queryRaw.trim()}".`
+            : "Nenhum jogo base listado no momento.";
+        }
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      for (const entry of filtered) {
+        const li = document.createElement("li");
+        li.className = "catalog-game-item";
+        li.textContent = entry.name;
+        frag.appendChild(li);
+      }
+      listEl.replaceChildren(frag);
+      showCatalogState("list");
+
+      if (filterStatusEl) {
+        if (q) {
+          filterStatusEl.textContent = `${filtered.length.toLocaleString("pt-BR")} jogo(s) base encontrado(s) para "${queryRaw.trim()}"`;
+        } else {
+          filterStatusEl.textContent = "Lista de jogos base em ordem alfabética (A–Z) · Role para explorar ou pesquise acima.";
+        }
+      }
+    }
+
+    async function loadCatalogSummary() {
+      if (isLoading) return;
+      isLoading = true;
+      showCatalogState("loading");
+      if (filterStatusEl) {
+        filterStatusEl.textContent = "Carregando lista de jogos base...";
+      }
+
+      try {
+        const resp = await fetch("/api/catalogo", {
+          headers: { Accept: "application/json" }
+        });
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok || !data?.ok || !Array.isArray(data.games)) {
+          throw new Error(data?.error || "Não foi possível carregar o catálogo agora.");
+        }
+
+        const totalItems = Math.max(0, Number(data.totalItems || 0) || 0);
+        totalEl.textContent = totalItems.toLocaleString("pt-BR");
+
+        catalogGames = data.games
+          .map((raw) => String(raw || "").trim())
+          .filter(Boolean)
+          .map((name) => ({ name, norm: normalizeSearchText(name) }));
+
+        renderGamesList(searchInput?.value || "");
+      } catch (err) {
+        totalEl.textContent = "—";
+        if (errorTextEl) {
+          errorTextEl.textContent =
+            err?.message || "Não foi possível carregar o catálogo agora. Tente novamente em instantes.";
+        }
+        if (filterStatusEl) {
+          filterStatusEl.textContent = "Catálogo temporariamente indisponível.";
+        }
+        showCatalogState("error");
+      } finally {
+        isLoading = false;
+      }
+    }
+
+    searchInput?.addEventListener("input", () => {
+      if (catalogGames.length > 0) {
+        renderGamesList(searchInput.value);
+      }
+    });
+
+    clearBtn?.addEventListener("click", () => {
+      if (!searchInput) return;
+      searchInput.value = "";
+      renderGamesList("");
+      searchInput.focus();
+    });
+
+    retryBtn?.addEventListener("click", loadCatalogSummary);
+
+    loadCatalogSummary();
+  }
+
   document.addEventListener("DOMContentLoaded", async () => {
     const publicCfg = await loadPublicConfig();
     const products = mergeProducts(publicCfg);
     applyPublicConfigToDom(publicCfg, products);
     initFaqAndModals(publicCfg);
     initLandingPage(products);
+    initCatalogWindow();
     initUserTab();
     initReturnPage(publicCfg);
   });

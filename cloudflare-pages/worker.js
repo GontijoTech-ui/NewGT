@@ -1,4 +1,5 @@
 import { onRequestGet as handleConfigGet } from "./functions/api/config.js";
+import { onRequestGet as handleCatalogoGet } from "./functions/api/catalogo.js";
 import { onRequestPost as handleCriarPixPost } from "./functions/api/criar-pix.js";
 import { onRequestPost as handleWebhookPost } from "./functions/api/webhook.js";
 import { onRequestGet as handleStatusGet } from "./functions/api/status.js";
@@ -17,6 +18,13 @@ export default {
         return jsonResponse({ error: "Method Not Allowed" }, 405);
       }
       return handleConfigGet({ request, env, ctx });
+    }
+
+    if (path === "/api/catalogo") {
+      if (method !== "GET") {
+        return jsonResponse({ error: "Method Not Allowed" }, 405);
+      }
+      return handleCatalogoGet({ request, env, ctx });
     }
 
     if (path === "/api/criar-pix") {
