@@ -6,6 +6,13 @@ on:
     branches:
       - main
       - master
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/android.yml"
 
 permissions:
   contents: read
@@ -99,4 +106,4 @@ jobs:
           name: GTSTORE-Android-Debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
