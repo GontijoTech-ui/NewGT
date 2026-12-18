@@ -119,6 +119,18 @@ const server = http.createServer(async (req, res) => {
     const host = req.headers.host || "localhost:3000";
     const fullUrl = new URL(req.url || "/", `http://${host}`);
 
+    if (fullUrl.pathname === "/prompt-video-gtstore.txt") {
+      const promptPath = path.join(__dirname, "prompt-video-gtstore.txt");
+      if (fs.existsSync(promptPath)) {
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.setHeader("Content-Disposition", 'attachment; filename="prompt-video-gtstore.txt"');
+        res.setHeader("Cache-Control", "no-store");
+        fs.createReadStream(promptPath).pipe(res);
+        return;
+      }
+    }
+
     if (fullUrl.pathname.startsWith("/api/")) {
       const method = (req.method || "GET").toUpperCase();
       const body = method === "GET" || method === "HEAD" ? undefined : await readRequestBody(req);

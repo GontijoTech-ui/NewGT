@@ -182,12 +182,13 @@ function stripPkgSecrets(item) {
 
 function sanitizeCatalogJson(rawText) {
   const parsed = JSON.parse(rawText);
-  if (Array.isArray(parsed)) {
-    return JSON.stringify(parsed.map((it) => (it ? stripPkgSecrets(it) : null)));
+  const { optimized } = optimizeCatalogIcons(parsed);
+  if (Array.isArray(optimized)) {
+    return JSON.stringify(optimized.map((it) => (it ? stripPkgSecrets(it) : null)));
   }
-  if (parsed && typeof parsed === "object") {
+  if (optimized && typeof optimized === "object") {
     const out = {};
-    for (const [k, v] of Object.entries(parsed)) {
+    for (const [k, v] of Object.entries(optimized)) {
       out[k] = v ? stripPkgSecrets(v) : null;
     }
     return JSON.stringify(out);
@@ -346,15 +347,92 @@ function buildCatalogSummary(parsed) {
   };
 }
 
+function optimizeCatalogIcons(parsed) {
+  if (!parsed || typeof parsed !== "object") {
+    return { optimized: parsed, iconsKept: 0, iconsStripped: 0 };
+  }
+
+  const isArr = Array.isArray(parsed);
+  const entries = isArr
+    ? parsed.map((it, idx) => [idx, it])
+    : Object.entries(parsed);
+
+  // Escolhe 1 única versão Game Base vencedora por jogo para manter a capa (preferindo versão elegível ao Modo Teste se houver)
+  const winnerByGameKey = new Map();
+  for (const [entryKey, item] of entries) {
+    if (!item || typeof item !== "object") continue;
+    if (!isBaseGameCatalogItem(item)) continue;
+    const icon = typeof item.iconUrl === "string" ? item.iconUrl.trim() : "";
+    if (!icon) continue;
+
+    const gameKey = normalizeGameSortKey(extractCleanBaseGameName(item));
+    if (!gameKey) continue;
+
+    const bytes = parsePkgSizeBytes(item);
+    const trialEligible = bytes > 0 && bytes <= PS4_TRIAL_MAX_BYTES;
+    const prev = winnerByGameKey.get(gameKey);
+    if (!prev || (!prev.trialEligible && trialEligible)) {
+      winnerByGameKey.set(gameKey, { entryKey, trialEligible });
+    }
+  }
+
+  let iconsKept = 0;
+  let iconsStripped = 0;
+
+  const processItem = (entryKey, item) => {
+    if (!item || typeof item !== "object") return item;
+    const hasIcon = typeof item.iconUrl === "string" && item.iconUrl.trim().length > 0;
+
+    if (!isBaseGameCatalogItem(item)) {
+      if (hasIcon) iconsStripped++;
+      return hasIcon ? { ...item, iconUrl: "" } : item;
+    }
+
+    if (!hasIcon) return item;
+
+    const gameKey = normalizeGameSortKey(extractCleanBaseGameName(item));
+    if (!gameKey) {
+      iconsKept++;
+      return item;
+    }
+
+    const winner = winnerByGameKey.get(gameKey);
+    if (winner && winner.entryKey === entryKey) {
+      iconsKept++;
+      return item;
+    }
+
+    iconsStripped++;
+    return { ...item, iconUrl: "" };
+  };
+
+  if (isArr) {
+    const optimized = parsed.map((it, idx) => processItem(idx, it));
+    return { optimized, iconsKept, iconsStripped };
+  }
+
+  const optimized = {};
+  for (const [k, v] of entries) {
+    optimized[k] = processItem(k, v);
+  }
+  return { optimized, iconsKept, iconsStripped };
+}
+
 function filterTrialCatalogJson(rawText, stripUrls) {
   const parsed = JSON.parse(rawText);
   const selected = selectTrialCatalogEntries(parsed);
   if (Array.isArray(parsed)) {
-    return JSON.stringify(selected.map((x) => (stripUrls ? stripPkgSecrets(x.it) : x.it)));
+    const { optimized } = optimizeCatalogIcons(selected.map((x) => x.it));
+    return JSON.stringify(optimized.map((it) => (stripUrls ? stripPkgSecrets(it) : it)));
   }
-  const out = {};
+  const rawOut = {};
   for (const x of selected) {
-    out[x.k] = stripUrls ? stripPkgSecrets(x.it) : x.it;
+    rawOut[x.k] = x.it;
+  }
+  const { optimized } = optimizeCatalogIcons(rawOut);
+  const out = {};
+  for (const [k, it] of Object.entries(optimized)) {
+    out[k] = stripUrls ? stripPkgSecrets(it) : it;
   }
   return JSON.stringify(out);
 }
@@ -1282,6 +1360,9 @@ async function handleRequest(request, env, ctx, reqState) {
           }
         }
 
+        const iconOpt = optimizeCatalogIcons(finalPackages);
+        finalPackages = iconOpt.optimized;
+
         const writeRes = await fbFetch(env, "/packages.json", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -1304,7 +1385,9 @@ async function handleRequest(request, env, ctx, reqState) {
         return json({
           ok: true,
           count: summary.totalItems,
-          totalGames: summary.totalGames
+          totalGames: summary.totalGames,
+          iconsKept: iconOpt.iconsKept,
+          iconsStripped: iconOpt.iconsStripped
         });
       }
 

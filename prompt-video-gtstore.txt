@@ -1,0 +1,85 @@
+PROMPT PARA VÍDEO PROMOCIONAL GTSTORE (9:16 · ~30 SEGUNDOS · SEM ÁUDIO · COM LEGENDAS)
+======================================================================================
+
+OBJETIVO E ESTILO GERAL:
+Crie um vídeo promocional vertical no formato 9:16 (aprox. 30 segundos), dinâmico, moderno e 100% visual, em Português do Brasil (PT-BR).
+- ÁUDIO: COMPLETAMENTE MUDO — SEM narração, SEM voz, SEM música de fundo e SEM efeitos sonoros.
+- LEGENDAS NA TELA: obrigatórias em todas as cenas, grandes, nítidas, com fundo translúcido escuro sutil para leitura imediata, posicionadas na zona segura inferior-central (acima da área de botões do Reels/TikTok/Status) e com palavras-chave destacadas em azul cobalto (#3b82f6) ou verde esmeralda (#10b981).
+- Estética: dark-tech gamer fiel à identidade da GTSTORE (fundo azul-marinho escuro #060b14, detalhes luminosos em azul cobalto #2563eb e verde esmeralda #10b981, cartões translúcidos modernos).
+- Público-alvo: Exclusivo para PS4 desbloqueado (GoldHEN).
+
+IMAGENS DE REFERÊNCIA PARA ANEXAR NA CENA 2:
+- Imagem 1: Foto real da TV mostrando o aplicativo PKG PS4 (GtStore) com o carrossel de jogos e "763 jogos · 2768 arquivos".
+- Imagem 2: Print real do celular mostrando o aplicativo APK Android (GTSTORE) com "TOTAL PKGS 2768", busca "god" (God of War / Ragnarok) e envio por IP do PS4.
+
+--------------------------------------------------------------------------------------
+CENA 1 — PROJETO INDEPENDENTE (0s a 7s)
+--------------------------------------------------------------------------------------
+Visual:
+Abertura em fundo dark-tech escuro com a marca "GTSTORE" (ícone GT em degradê azul/verde) brilhando no topo.
+Selo superior: "EXCLUSIVO PS4 DESBLOQUEADO"
+Surgem 3 cartões rápidos e limpos:
+• Servidores ativos
+• Manutenção do catálogo
+• Evolução das Soluções GTSTORE
+
+Legendas na tela (sequência cronometrada):
+- [0s–3.5s]: "GTSTORE: um projeto independente, sem mensalidades e sem anúncios."
+- [3.5s–7s]: "Sua licença vitalícia mantém os servidores, o catálogo e as Soluções GTSTORE sempre ativos."
+
+--------------------------------------------------------------------------------------
+CENA 2 — PKG PS4 E APK ANDROID (7s a 17s)
+--------------------------------------------------------------------------------------
+Parte A — PKG PS4 (7s a 12s):
+Visual:
+Exibir a IMAGEM 1 (tela real do PKG PS4 na TV) dentro de uma moldura neon azul cobalto com zoom suave, mantendo a interface real 100% nítida.
+Etiqueta superior: "PKG PS4 · Direto no console"
+
+Legendas na tela:
+- [7s–9.5s]: "No PKG PS4, você baixa jogos direto na memória do console."
+- [9.5s–12s]: "E já vem com Modo Teste Grátis incluso (até 5 downloads)."
+
+Parte B — APK Android (12s a 17s):
+Visual:
+Transição fluida exibindo a IMAGEM 2 (tela real do APK Android no celular) dentro de uma moldura neon verde esmeralda com rolagem vertical suave mostrando os jogos e o envio via IP do PS4.
+Etiqueta superior: "APK ANDROID · Envio pelo celular"
+
+Legendas na tela:
+- [12s–14.5s]: "No APK Android, escolha pelo celular e envie direto para o PS4 no Wi-Fi."
+- [14.5s–17s]: "Downloads mais rápidos em segundo plano enquanto você continua jogando."
+
+--------------------------------------------------------------------------------------
+CENA 3 — BENEFÍCIOS, CATÁLOGO E VALORES (17s a 25s)
+--------------------------------------------------------------------------------------
+Visual:
+Contador animado subindo até "2.768 ARQUIVOS" (+750 jogos base, updates e DLCs).
+Em seguida entram dois cartões limpos com os valores:
+- Cartão Azul:
+  PKG PS4 — R$ 19,99 (Pagamento único vitalício · Teste grátis)
+- Cartão Verde (selo "RECOMENDADO"):
+  APK Android — R$ 49,99 (Pagamento único vitalício · Mais rápido)
+
+Legendas na tela:
+- [17s–21s]: "Mais de 2.768 arquivos sem PC, sem pendrive e sem encurtadores."
+- [21s–25s]: "Pagamento único no Pix com chave na hora: PKG R$ 19,99 ou APK R$ 49,99."
+
+--------------------------------------------------------------------------------------
+CENA 4 — TELA FINAL / CHAMADA PARA AÇÃO (25s a 30s)
+--------------------------------------------------------------------------------------
+Visual:
+Fundo escuro elegante com brilho azul e verde, logo "GTSTORE" em destaque, selo verde pulsante "TESTE GRÁTIS DISPONÍVEL" e botão central grande exibindo:
+
+loja.gontijotech.com.br
+
+Texto abaixo do botão: "Suporte 7 dias por semana"
+
+Legendas na tela:
+- [25s–30s]: "Confira o catálogo completo e teste grátis em loja.gontijotech.com.br"
+
+--------------------------------------------------------------------------------------
+OBSERVAÇÕES TÉCNICAS PARA A IA:
+- Vídeo 100% silencioso: SEM narração, SEM música de fundo e SEM efeitos sonoros.
+- Legendas sincronizadas visíveis do início ao fim, com tempo confortável de leitura e alto contraste.
+- Formato vertical 9:16 (1080x1920), 30 fps, respeitando margens seguras de Reels/TikTok/Shorts/Status.
+- Manter grafia exata em português de todos os textos, valores (R$ 19,99 e R$ 49,99) e do domínio: loja.gontijotech.com.br.
+- Não distorcer nem recriar as interfaces das Imagens 1 e 2; usar as telas reais fornecidas.

@@ -17,6 +17,7 @@ import java.net.Proxy
 import java.net.URI
 import java.net.URLEncoder
 import java.security.SecureRandom
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -228,6 +229,9 @@ object WorkerAdminClient {
             val jpegQuality = if (largeCatalog) 65 else 72
             val packagesObj = JSONObject()
             val usedKeys = HashSet<String>()
+            val encodedGameIconKeys = HashSet<String>()
+            var iconsEncoded = 0
+            var iconsSkipped = 0
 
             items.forEach { item ->
                 val rawStableKey = buildStablePackageKey(item)
@@ -249,12 +253,27 @@ object WorkerAdminClient {
                     "0".repeat(64)
                 }
 
-                val iconBase64 = encodeCatalogIcon(
-                    iconBytes = catalogManager.getIcon(item),
-                    stableKey = stableKey,
-                    targetWidth = targetIconWidth,
-                    jpegQuality = jpegQuality
-                )
+                val isBaseGame = isBaseGameCatalogItem(item)
+                val gameIconKey = if (isBaseGame) normalizeGameIconKey(item) else ""
+                val shouldEncodeIcon = isBaseGame && (gameIconKey.isEmpty() || !encodedGameIconKeys.contains(gameIconKey))
+                val iconBase64 = if (shouldEncodeIcon) {
+                    encodeCatalogIcon(
+                        iconBytes = catalogManager.getIcon(item),
+                        stableKey = stableKey,
+                        targetWidth = targetIconWidth,
+                        jpegQuality = jpegQuality
+                    ).also { encoded ->
+                        if (encoded.isNotBlank()) {
+                            iconsEncoded++
+                            if (gameIconKey.isNotEmpty()) {
+                                encodedGameIconKeys.add(gameIconKey)
+                            }
+                        }
+                    }
+                } else {
+                    iconsSkipped++
+                    ""
+                }
 
                 val itemJson = JSONObject().apply {
                     put("packageKey", stableKey)
@@ -284,6 +303,8 @@ object WorkerAdminClient {
                 }
                 packagesObj.put(stableKey, itemJson)
             }
+
+            AppLogger.log("[WorkerAdmin] Capas otimizadas: $iconsEncoded enviadas | $iconsSkipped omitidas (updates/DLCs/versões repetidas).")
 
             val payload = JSONObject().apply {
                 put("mergeMode", if (items.isEmpty()) "replace" else "preserve_newer_urls")
@@ -687,6 +708,43 @@ object WorkerAdminClient {
         return client.newCall(reqBuilder.build()).execute().use { resp ->
             HttpResp(resp.code, resp.body?.string().orEmpty())
         }
+    }
+
+    private fun isBaseGameCatalogItem(item: CatalogItem): Boolean {
+        val rawType = item.type.trim().uppercase(Locale.ROOT)
+        val rawCat = item.category.trim().lowercase(Locale.ROOT)
+        if (rawType == "GAME" || rawType == "BASE" || rawType == "BASE_GAME") {
+            return true
+        }
+        if (rawType in setOf("UPDATE", "PATCH", "DLC", "ADDON", "AC", "GP")) {
+            return false
+        }
+        if (rawCat.isNotEmpty()) {
+            if (rawCat == "gp" || rawCat == "ac" || rawCat.startsWith("gp") || rawCat.startsWith("ac")) {
+                return false
+            }
+            if (rawCat == "gd" || rawCat.startsWith("gd")) {
+                return true
+            }
+        }
+        return rawType.isEmpty()
+    }
+
+    private fun normalizeGameIconKey(item: CatalogItem): String {
+        val raw = item.resolvedGameName().ifBlank { item.title }.trim()
+        if (raw.isBlank()) return ""
+        val cleaned = raw
+            .replace(Regex("\\.pkg$", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("[\\[\\(]\\s*CUSA\\d{5}[^\\]\\)]*[\\]\\)]", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("\\bCUSA\\d{5}\\b", RegexOption.IGNORE_CASE), " ")
+            .trim()
+        if (cleaned.isBlank()) return ""
+        val nfd = Normalizer.normalize(cleaned, Normalizer.Form.NFD)
+        return nfd
+            .replace(Regex("[\\u0300-\\u036f]"), "")
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .trim()
     }
 
     private fun encodeCatalogIcon(
