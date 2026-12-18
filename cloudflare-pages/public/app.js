@@ -214,7 +214,6 @@
 
     const heroCtaPlanos = document.getElementById("hero-cta-planos");
     const heroCtaCatalogo = document.getElementById("hero-cta-catalogo");
-    const heroCtaFaq = document.getElementById("hero-cta-faq");
     const catalogCtaPlanos = document.getElementById("catalog-cta-planos");
     const cardPs4 = document.getElementById("card-plan-ps4");
     const cardAndroid = document.getElementById("card-plan-android");
@@ -312,19 +311,6 @@
     if (catalogCtaPlanos) {
       catalogCtaPlanos.addEventListener("click", () => {
         document.getElementById("planos")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    }
-
-    if (heroCtaFaq) {
-      heroCtaFaq.addEventListener("click", () => {
-        const faqSection = document.getElementById("faq");
-        if (!faqSection) return;
-        const items = faqSection.querySelectorAll(".faq-item");
-        if (items[1]) {
-          items[1].setAttribute("data-open", "true");
-          items[1].querySelector(".faq-trigger")?.setAttribute("aria-expanded", "true");
-        }
-        faqSection.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }
 

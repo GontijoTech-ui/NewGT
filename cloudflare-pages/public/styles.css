@@ -357,7 +357,7 @@ button {
 }
 
 .gradient-text {
-  background: linear-gradient(90deg, #60a5fa, #34d399);
+  background: linear-gradient(90deg, #93c5fd, #6ee7b7);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -367,8 +367,41 @@ button {
   margin: 0;
   max-width: 560px;
   color: var(--text-secondary);
-  font-size: 1.04rem;
+  font-size: 1.02rem;
   line-height: 1.65;
+}
+
+.hero-desc strong {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.hero-funding-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hero-funding-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(96, 165, 250, 0.22);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.hero-funding-tag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--emerald-hover);
+  flex-shrink: 0;
 }
 
 .hero-cta-wrap {
@@ -866,9 +899,14 @@ button {
   pointer-events: none;
 }
 
-.catalog-search-input {
-  padding-left: 42px;
+.catalog-search-wrap .catalog-search-input {
+  padding-left: 44px;
   padding-right: 84px;
+}
+
+.catalog-search-wrap .catalog-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .catalog-clear-btn {
@@ -1012,65 +1050,6 @@ button {
 .catalog-footer-note {
   font-size: 0.8rem;
   color: var(--text-muted);
-}
-
-/* Independent Project Section */
-.project-card {
-  border-radius: var(--radius-xl);
-  padding: 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  border-color: rgba(96, 165, 250, 0.24);
-  background: linear-gradient(155deg, rgba(13, 21, 38, 0.92), rgba(8, 17, 34, 0.9));
-}
-
-.project-header {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.project-title {
-  margin-top: 10px;
-}
-
-.project-desc {
-  margin: 10px 0 0;
-  max-width: 780px;
-  font-size: 0.95rem;
-  color: var(--text-secondary);
-  line-height: 1.65;
-}
-
-.project-pillars-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.project-pillar {
-  padding: 20px;
-  border-radius: var(--radius-lg);
-  background: rgba(2, 6, 23, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.project-pillar-title {
-  margin: 2px 0 0;
-  font-size: 0.98rem;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.project-pillar-desc {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  line-height: 1.55;
 }
 
 /* Checkout Reassurance */
@@ -1724,8 +1703,7 @@ button {
 @media (max-width: 900px) {
   .hero-grid,
   .checkout-grid,
-  .user-keys-grid,
-  .project-pillars-grid {
+  .user-keys-grid {
     grid-template-columns: 1fr;
   }
 
@@ -1760,7 +1738,6 @@ button {
 
   .hero-card,
   .catalog-card,
-  .project-card,
   .checkout-card,
   .plan-card,
   .user-login-card,
